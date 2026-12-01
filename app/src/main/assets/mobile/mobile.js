@@ -25,7 +25,9 @@ const apiBase=value=>{
   return v && v.endsWith('/api') ? v : (v ? `${v}/api` : '');
 };
 const connectionMode=()=>localStorage.getItem(CONNECTION_MODE_KEY)||'auto';
-const configuredCloudApi=()=>apiBase(localStorage.getItem(CLOUD_API_KEY)||MOBILE_CONFIG.cloudApiUrl||'');
+// Android SharedPreferences is authoritative for Cloud: native discovery/login
+// may have refreshed the rendezvous URL since WebView LocalStorage was last written.
+const configuredCloudApi=()=>apiBase(nativeStartupCloudApi()||localStorage.getItem(CLOUD_API_KEY)||MOBILE_CONFIG.cloudApiUrl||'');
 const configuredLocalApi=()=>apiBase(localStorage.getItem(LOCAL_API_KEY)||'');
 const configuredWifiApi=()=>apiBase(localStorage.getItem(WIFI_API_KEY)||'');
 const uniqueCandidates=list=>[...new Set((list||[]).map(apiBase).filter(Boolean))];
