@@ -79,9 +79,9 @@ class MainActivity : AppCompatActivity() {
         private const val SAVE_EXPORT_REQUEST = 4104
         private const val NOTIFICATION_PERMISSION_REQUEST = 4102
         private const val NOTIFICATION_CHANNEL_ID = "bazaar_notifications"
-        // Read the source file directly to avoid GitHub Pages' deployment/cache delay.
+        // GitHub Pages remains the published rendezvous endpoint for remote.json.
         private const val REMOTE_JSON_URL =
-            "https://raw.githubusercontent.com/hamadz1992/BazaarKolchiBelMa3qoul/main/remote.json"
+            "https://hamadz1992.github.io/BazaarKolchiBelMa3qoul/remote.json"
     }
 
     @Deprecated("Deprecated by Android; retained for WebView file chooser compatibility")
