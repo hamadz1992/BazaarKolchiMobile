@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#17324d">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http: https:; media-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="mobile.css?v=20260902-v15">
+  <title>بزار كل شيء بالمعقول</title>
+</head>
+<body>
+<div id="loginView" class="shell loginShell">
+  <div class="brand"><div class="brandMark">ب</div><h1>بزار كل شيء بالمعقول</h1><p>إدارة متجرك من الهاتف</p></div>
+  <section class="card loginCard">
+    <h2>تسجيل الدخول</h2>
+    <div class="formStack">
+      <label>اسم المستخدم<input id="username" autocomplete="username" placeholder="اسم المستخدم"></label>
+      <label>كلمة المرور<input id="password" autocomplete="current-password" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="6 أرقام"></label>
+      <button id="loginBtn" class="primary bigBtn" type="button">دخول</button>
+    </div>
+    <div id="loginStatus" class="status" role="status" aria-live="polite"></div>
+    <div class="loginHint">كلمة المرور تتكون من 6 أرقام.</div>
+  </section>
+</div>
+
+<div id="appView" class="appShell" hidden>
+  <header class="topbar">
+    <button id="notificationsBtn" class="topIcon" type="button" title="الإشعارات" aria-label="الإشعارات">🔔</button>
+    <div class="topShop"><strong id="shopNameLabel">بزار</strong><small id="userLabel">متصل</small></div>
+    <span id="online" class="pill topConnection">...</span>
+    <button id="syncBtn" class="topIcon" type="button" title="مزامنة" aria-label="مزامنة">↻</button>
+    <button id="logoutBtn" class="topIcon logout" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج">⇥</button>
+  </header>
+
+  <main class="content">
+    <section id="homeScreen" class="screen">
+
+
+      <div class="statsGrid">
+        <button class="statCard" data-tab="saleScreen"><span>↗</span><small>مبيعات اليوم</small><strong id="statSales">0.00</strong><em>دج</em></button>
+        <button class="statCard" data-tab="inventoryScreen"><span>📦</span><small>المنتجات</small><strong id="statProducts">0</strong><em>منتج</em></button>
+        <button class="statCard" data-tab="customersScreen"><span>👥</span><small>العملاء</small><strong id="statCustomers">0</strong><em>عميل</em></button>
+        <button class="statCard" data-tab="inventoryScreen"><span>!</span><small>مخزون منخفض</small><strong id="statLowStock">0</strong><em>سلع</em></button>
+      </div>
+      <div class="card quickCard">
+  <div class="sectionTitle"><span class="sectionIcon">⚡</span><h3>الوصول السريع</h3></div>
+  <div class="quickGrid">
+    <button class="quickBtn primary" data-tab="saleScreen">🛒 نقطة البيع</button>
+    <button class="quickBtn" data-tab="inventoryScreen">📦 السلع</button>
+    <button class="quickBtn" data-tab="customersScreen">👥 العملاء</button>
+    <button class="quickBtn" id="homeInvoicesBtn" type="button">🧾 فواتير نقطة البيع</button>
+  </div>
+</div>
+
+      <div class="homeModulesHeader"><div class="homeSlogan">توكلت في رزقي على الله خالقي</div></div>
+      <div class="homeModuleGrid">
+        <button class="homeModuleCard accent" data-tab="saleScreen"><span class="moduleIcon">🛒</span><b>نقطة البيع</b><small>بيع سريع وسلة</small></button>
+        <button class="homeModuleCard" data-tab="connectionScreen"><span class="moduleIcon">📶</span><b>الاتصال</b><small>الكمبيوتر والشبكة</small></button>
+        <button class="homeModuleCard" data-tab="inventoryScreen"><span class="moduleIcon">📦</span><b>المخزون</b><small>المنتجات والكميات</small></button>
+        <button class="homeModuleCard" data-tab="customersScreen"><span class="moduleIcon">👥</span><b>العملاء</b><small>العملاء والديون</small></button>
+        <button class="homeModuleCard" data-tab="salesManagementScreen"><span class="moduleIcon">🧾</span><b>المبيعات والفواتير</b><small>المبيعات والفواتير</small></button>
+        <button class="homeModuleCard" data-tab="reportsScreen"><span class="moduleIcon">📊</span><b>التحليل والتقارير</b><small>الأرباح والمبيعات</small></button>
+        <button class="homeModuleCard" data-tab="expensesScreen"><span class="moduleIcon">💳</span><b>المصاريف</b><small>المصاريف والتصنيفات</small></button>
+        <button class="homeModuleCard" data-tab="inventoryMovementsScreen"><span class="moduleIcon">↕️</span><b>حركات المخزون</b><small>الإدخال والإخراج</small></button>
+        <button class="homeModuleCard" data-tab="inventoryHistoryScreen"><span class="moduleIcon">📁</span><b>سجل المخزون</b><small>السجل التفصيلي</small></button>
+        <button class="homeModuleCard" data-tab="catalogScreen"><span class="moduleIcon">🏷️</span><b>الأصناف والوحدات</b><small>التصنيفات والوحدات</small></button>
+        <button class="homeModuleCard" data-tab="barcodeLabelsScreen"><span class="moduleIcon">▥</span><b>الباركود</b><small>الملصقات والبحث</small></button>
+        <button class="homeModuleCard" data-tab="printScreen"><span class="moduleIcon">🖨️</span><b>الطباعة</b><small>الفواتير والملصقات</small></button>
+        <button class="homeModuleCard" data-tab="settingsScreen"><span class="moduleIcon">⚙️</span><b>الإعدادات</b><small>المحل والفواتير</small></button>
+        <button class="homeModuleCard" data-tab="usersScreen"><span class="moduleIcon">👤</span><b>المستخدمون</b><small>حسابات المستخدمين</small></button>
+        <button class="homeModuleCard" data-tab="permissionsScreen"><span class="moduleIcon">✓</span><b>الصلاحيات</b><small>الأدوار والصلاحيات</small></button>
+        <button class="homeModuleCard" data-tab="backupScreen"><span class="moduleIcon">🛡️</span><b>النسخ الاحتياطي</b><small>حماية البيانات</small></button>
+        <button class="homeModuleCard" data-tab="zakatScreen"><span class="moduleIcon">☪️</span><b>الزكاة</b><small>النصاب والحول والحساب</small></button>
+        <button class="homeModuleCard" data-tab="stocktakeScreen"><span class="moduleIcon">📋</span><b>الجرد</b><small>قيمة وكميات المخزون</small></button>
+        <button class="homeModuleCard" data-tab="suppliersScreen"><span class="moduleIcon">🚚</span><b>الموردون</b><small>الديون والتسديدات</small></button>
+      </div>
+    </section>
+
+    <section id="saleScreen" class="screen saleScreen" hidden>
+      <div class="posTopActions">
+        <button id="clearCartBtn" class="posAction dangerAction" type="button"><span>⌫</span>مسح السلة</button>
+        <button id="todayInvoicesBtn" class="posAction" type="button"><span>▤</span>فواتير اليوم <b id="todayInvoiceCount">0</b></button>
+      </div>
+      <div class="posSearch card">
+        <input id="productSearch" placeholder="ابحث عن منتج أو باركود" autocomplete="off">
+        <button id="barcodeBtn" class="cameraBtn" type="button" title="فتح الكاميرا">⌁</button>
+      </div>
+      <div class="favoriteStrip card"><div class="favoriteStripHead"><span>★ المفضلة</span><small>اضغط النجمة بجانب المنتج لإضافته</small></div><div id="favoriteProducts" class="favoriteProducts"></div></div>
+      <div id="productsList" class="posSearchResults"></div>
+      <div class="posCart card">
+        <div id="cartTabs" class="cartTabs" aria-label="السلال المؤقتة"></div><div id="cartList" class="cart"></div>
+        <div id="cartEmpty" class="posEmpty">السلة فارغة. إبحث عن منتج لإضافته.</div>
+      </div>
+      <div class="posCheckout card">
+        <div class="posSummary"><div><span>الإجمالي</span><strong id="cartTotal">0 دج</strong></div><div><span>المنتجات</span><strong id="cartCount">0</strong></div></div>
+        <button id="saleBtn" class="completeSaleBtn" type="button">إتمام البيع</button>
+      </div>
+    </section>
+
+    <section id="todayInvoicesScreen" class="screen invoiceScreen" hidden>
+      <div class="invoiceHeader"><button id="invoiceBackBtn" class="plainBack" type="button">‹</button><div><h2>فواتير اليوم</h2></div><span id="invoiceCountLabel" class="invoiceCountLabel">0 فاتورة</span></div>
+<div class="invoiceFilters card">
+  <input id="invoiceSearch" placeholder="بحث برقم الفاتورة أو اسم العميل" autocomplete="off">
+  <div class="invoiceFilterButtons">
+    <button class="invoiceFilter active" data-invoice-filter="all" type="button">الكل</button>
+    <button class="invoiceFilter" data-invoice-filter="guest" type="button">زبون</button>
+    <button class="invoiceFilter" data-invoice-filter="customer" type="button">عميل</button>
+  </div>
+</div>
+      <div id="todayInvoicesList" class="invoiceList"></div>
+    </section>
+
+    <section id="invoiceDetailScreen" class="screen invoiceDetailScreen" hidden>
+      <div class="invoiceDetailTop"><button id="invoiceDetailBackBtn" class="plainBack" type="button">‹</button><h2>تفاصيل الفاتورة</h2></div>
+      <div id="invoiceDetailCard" class="invoicePaper"></div>
+      <div class="invoiceActions"><button id="printInvoiceBtn" class="primary bigBtn" type="button">🖨️ طباعة</button><button id="saveInvoicePdfBtn" class="bigBtn" type="button">حفظ PDF</button><button id="continueSaleBtn" class="bigBtn" type="button">متابعة بدون طباعة</button></div>
+    </section>
+
+
+    <div id="quantityModal" class="quantityModal" hidden>
+      <div class="quantityPanel">
+        <div class="scannerHead"><strong>تعديل الكمية</strong><button id="closeQuantityBtn" type="button">×</button></div>
+        <div class="quantityProductName" id="quantityProductName"></div>
+        <label class="quantityLabel">الكمية<input id="quantityInput" type="number" min="1" step="1" inputmode="numeric" placeholder="أدخل الكمية"></label>
+        <div class="grid2"><button id="removeCartItemBtn" class="bigBtn dangerAction" type="button">حذف من السلة</button><button id="saveQuantityBtn" class="primary bigBtn" type="button">حفظ الكمية</button></div>
+      </div>
+    </div>
+    <div id="paymentModal" class="paymentModal" hidden>
+      <div class="paymentPanel">
+        <div class="scannerHead"><strong>إتمام البيع</strong><button id="closePaymentBtn" type="button">×</button></div>
+        <div class="formStack">
+          <select id="saleCustomer"></select><div class="invoiceTypeHint">الفاتورة: <b>زبون</b> إذا لم تختر عميلاً، و<b>عميل</b> عند اختيار عميل مسجل.</div>
+          <div class="grid2"><input id="salePaid" type="number" min="0" step="0.01" placeholder="المدفوع"><input id="saleDiscount" type="number" min="0" step="0.01" placeholder="الخصم"></div>
+          <select id="saleMethod"><option value="cash">نقدي</option><option value="card">بطاقة</option><option value="credit">دين</option></select>
+          <button id="confirmSaleBtn" class="primary bigBtn" type="button">تأكيد البيع</button>
+        </div>
+      </div>
+    </div>
+    <div id="scannerModal" class="scannerModal" hidden>
+      <div class="scannerPanel">
+        <div class="scannerHead"><strong>مسح الباركود</strong><button id="closeScannerBtn" type="button">×</button></div>
+        <div class="scannerViewport">
+          <video id="scannerVideo" autoplay playsinline muted></video>
+          <div class="scannerFrame" aria-hidden="true"><span></span></div>
+          <div id="scannerTorchBadge" class="scannerTorchBadge" hidden>⚡ الفلاش تلقائي</div>
+        </div>
+        <p id="scannerHint" class="subtle">وجّه الكاميرا نحو الباركود. سيتم تشغيل الفلاش تلقائياً عند ضعف الإضاءة.</p>
+      </div>
+    </div>
+
+    <section id="customersScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">العلاقات</span><h2>العملاء</h2><p class="subtle">إدارة العملاء النشطين والمعطّلين وكشوف حساباتهم</p></div><button id="refreshCustomersBtn" class="iconBtn" type="button" title="تحديث العملاء">↻</button></div>
+      <div class="card customerDirectoryCard">
+        <div class="customerDirectoryFilters"><button class="customerDirectoryFilter active" data-customer-status="active" type="button">النشطون</button><button class="customerDirectoryFilter" data-customer-status="inactive" type="button">المعطّلون</button></div>
+        <div class="customerDirectorySummary" id="customerDirectorySummary">جارٍ تحميل ملخص العملاء…</div>
+        <input id="customerSearch" type="search" placeholder="بحث باسم العميل أو الهاتف">
+        <div id="customersList" class="list"></div>
+      </div>
+      <div class="splitCards"><div class="card"><h3>إضافة عميل</h3><div class="formStack"><input id="newCustomerName" placeholder="اسم العميل"><input id="newCustomerPhone" placeholder="الهاتف"><button id="newCustomerBtn" class="primary" type="button">حفظ العميل</button></div></div>
+      <div class="card"><h3>دفعة دين</h3><div class="formStack"><select id="paymentCustomer"></select><input id="paymentAmount" type="number" step="1" inputmode="decimal" placeholder="المبلغ"><input id="paymentNote" placeholder="ملاحظة"><button id="paymentBtn" class="primary" type="button">تسجيل الدفعة</button></div></div></div>
+      <div class="card"><div class="sectionTitle"><span class="sectionIcon">💳</span><h3>المدينون</h3></div><div id="debtorsList" class="list"></div></div>
+    </section>
+
+    <section id="inventoryScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">المخزون</span><h2>المنتجات والمخزون</h2></div><div><span class="countBadge" id="inventoryCount">0</span><button id="addProductBtn" class="primary" type="button">+ سلعة</button></div></div>
+      <div id="productForm" class="card" hidden>
+        <div class="sectionTitle"><span class="sectionIcon">📦</span><h3 id="productFormTitle">إضافة سلعة</h3></div>
+        <div class="formStack">
+          <input id="productName" placeholder="اسم السلعة">
+          <div class="barcodeField"><input id="productBarcode" placeholder="الباركود الرئيسي" inputmode="numeric" autocomplete="off"><button id="productBarcodeScanBtn" class="iconBtn" type="button" title="مسح باركود السلعة">⌁</button></div>
+          <textarea id="productBarcodesExtra" rows="2" placeholder="باركودات إضافية (كل باركود في سطر أو افصل بينها بفاصلة)"></textarea>
+          <div class="grid2"><input id="productPurchase" type="number" min="0" step="0.01" placeholder="سعر الشراء"><input id="productSale" type="number" min="0" step="0.01" placeholder="سعر البيع"></div>
+          <div class="grid2"><input id="productStock" type="number" min="0" step="1" placeholder="المخزون"><input id="productMinimum" type="number" min="0" step="1" placeholder="الحد الأدنى"></div>
+          <div class="grid2"><select id="productCategory"><option value="">بدون تصنيف</option></select><select id="productUnit"><option value="">بدون وحدة</option></select></div>
+          <div class="grid2"><button id="productSaveBtn" class="primary bigBtn" type="button">حفظ السلعة</button><button id="cancelProductBtn" class="bigBtn" type="button">إلغاء</button></div>
+        </div>
+      </div>
+      <div class="card excelCard">
+        <div class="sectionTitle"><span class="sectionIcon">📊</span><h3>Excel</h3></div>
+        <input id="excelFile" type="file" accept=".xlsx" hidden>
+        <div class="grid2"><button id="excelPickBtn" class="bigBtn" type="button">اختيار ملف Excel</button><button id="excelImportBtn" class="primary bigBtn" type="button" disabled>استيراد</button></div>
+        <button id="exportProductsBtn" class="secondaryAction productExportBtn" type="button">تصدير جميع السلع والمخزون Excel (XLSX)</button>
+        <p id="excelFileName" class="subtle">لم يتم اختيار ملف.</p>
+        <div id="excelPreview" class="subtle"></div><div id="excelPreviewDetails" class="excelPreviewDetails"></div>
+      </div>
+      <div class="card"><div class="sectionTitle"><h3>قائمة المنتجات وحالة المخزون</h3><button id="refreshInventoryBtn" class="smallAction" type="button">تحديث البيانات</button></div><p id="inventorySummary" class="subtle">جارٍ تحميل بيانات المخزون…</p><input id="inventorySearch" placeholder="بحث بالاسم أو أي باركود أو التصنيف"><div class="inventoryFilters"><button class="invoiceFilter active" data-inventory-filter="all" data-filter-label="الكل" type="button">الكل (0)</button><button class="invoiceFilter" data-inventory-filter="low" data-filter-label="مخزون منخفض" type="button">مخزون منخفض (0)</button><button class="invoiceFilter" data-inventory-filter="out" data-filter-label="نافد" type="button">نافد (0)</button><button class="invoiceFilter" data-inventory-filter="favorites" data-filter-label="المفضلة" type="button">المفضلة (0)</button></div><div class="grid2 inventoryBulkControls"><button id="selectVisibleProductsBtn" class="secondaryAction" type="button">تحديد نتائج القائمة</button><button id="clearSelectedProductsBtn" class="secondaryAction" type="button" disabled>إلغاء التحديد</button></div><p id="selectedProductsSummary" class="subtle" aria-live="polite">لم يتم تحديد منتجات.</p><button id="bulkDeleteProductsBtn" class="secondaryAction" type="button" disabled>حذف المحدد (0)</button><div id="productsListInventory" class="list"></div></div>
+    </section>
+
+    <section id="reportsScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">التحليل</span><h2>التقارير والتحليل</h2><p class="subtle">نفس بيانات التقارير في برنامج سطح المكتب</p></div><button id="refreshReportsBtn" class="iconBtn" type="button" title="تحديث">↻</button></div>
+      <div class="reportPeriods" id="reportPeriods">
+        <button class="reportPeriod active" data-report-period="today" type="button">اليوم</button>
+        <button class="reportPeriod" data-report-period="7" type="button">7 أيام</button>
+        <button class="reportPeriod" data-report-period="30" type="button">30 يوم</button>
+        <button class="reportPeriod" data-report-period="all" type="button">الكل</button>
+      </div>
+      <div class="reportKpis">
+        <div class="reportKpi"><small>صافي المبيعات</small><strong id="reportNetSales">0.00</strong><span>دج</span></div>
+        <div class="reportKpi"><small>صافي الربح</small><strong id="reportNetProfit">0.00</strong><span>دج</span></div>
+        <div class="reportKpi"><small>المصاريف</small><strong id="reportExpenses">0.00</strong><span>دج</span></div>
+        <div class="reportKpi"><small>الديون</small><strong id="reportDebt">0.00</strong><span>دج</span></div><div class="reportKpi"><small>مجمل الربح</small><strong id="reportGrossProfit">0.00</strong><span>دج</span></div><div class="reportKpi"><small>المدفوع</small><strong id="reportPaid">0.00</strong><span>دج</span></div>
+      </div>
+      <div class="card reportPanelMobile"><div class="reportCustomRange"><label>من<input id="reportFrom" type="date"></label><label>إلى<input id="reportTo" type="date"></label></div><div class="grid2"><button id="applyReportRange" class="secondaryAction" type="button">تطبيق الفترة</button><button id="resetReportRange" class="secondaryAction" type="button">إعادة ضبط</button></div><div class="sectionTitle"><span class="sectionIcon">↗</span><h3>المبيعات خلال الفترة</h3></div><div id="reportDailySales" class="reportBars"></div></div><div class="card"><button id="exportReportsMobile" class="primary bigBtn" type="button">تصدير التقرير الكامل Excel</button></div>
+      <div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">★</span><h3>الأكثر مبيعًا</h3></div><div id="reportTopProducts" class="reportListMobile"></div></div>
+      <div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">!</span><h3>تنبيهات المخزون</h3></div><div id="reportInventoryAlerts" class="reportListMobile"></div></div>
+      <div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">−</span><h3>المصاريف حسب النوع</h3></div><div id="reportExpenseBreakdown" class="reportListMobile"></div></div><div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">◉</span><h3>أعلى المدينين</h3></div><div id="reportDebtors" class="reportListMobile"></div></div><div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">◷</span><h3>السلع الراكدة</h3></div><div id="reportStagnant" class="reportListMobile"></div></div>
+      <div id="reportsStatus" class="subtle"></div>
+    </section>
+
+    <section id="inventoryHistoryScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">المخزون</span><h2>سجل المخزون</h2><p class="subtle">سجل تفصيلي لحركات المخزون.</p></div><button id="refreshInventoryHistoryBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card inventoryHistoryTools">
+        <input id="inventoryHistorySearch" type="search" placeholder="بحث باسم السلعة أو الباركود أو الملاحظة">
+        <div class="grid2"><label class="fieldLabel">من تاريخ<input id="inventoryHistoryFrom" type="date"></label><label class="fieldLabel">إلى تاريخ<input id="inventoryHistoryTo" type="date"></label></div>
+        <div class="grid2"><select id="inventoryHistoryType" aria-label="نوع الحركة"><option value="all">كل الحركات</option><option value="in">إدخال المخزون</option><option value="out">إخراج المخزون</option></select><button id="exportInventoryHistoryBtn" class="secondaryAction" type="button">تصدير السجل Excel</button></div>
+        <p id="inventoryHistorySummary" class="subtle" aria-live="polite"></p>
+        <div id="inventoryHistoryList" class="list"></div><div id="inventoryHistoryPagination" class="inventoryHistoryPagination"></div>
+      </div>
+    </section>
+    <section id="printScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">الأدوات</span><h2>الطباعة</h2><p class="subtle">طباعة الفواتير وملصقات الباركود من الهاتف.</p></div></div>
+      <div class="card"><div class="sectionTitle"><span class="sectionIcon">🖨</span><h3>الفواتير</h3></div><p class="subtle">افتح الفاتورة من المبيعات ثم اضغط طباعة، أو اطبع آخر فاتورة.</p><button id="printLatestInvoiceBtn" class="primary bigBtn" type="button">طباعة آخر فاتورة</button></div>
+      <div class="card"><div class="sectionTitle"><span class="sectionIcon">⚙</span><h3>تخصيص وصل البيع</h3></div>
+        <div class="formStack">
+          <label>اسم المحل<input id="printShopNameMobile" maxlength="120" placeholder="اسم المحل"></label>
+          <label>الوصف أسفل الاسم<input id="printShopSubtitleMobile" maxlength="120" placeholder="نقطة بيع"></label>
+          <label>العنوان<textarea id="printAddressMobile" rows="2" maxlength="500" placeholder="عنوان المحل"></textarea></label>
+          <label>الهاتف<input id="printPhoneMobile" maxlength="40" placeholder="رقم الهاتف"></label>
+          <label>نص أسفل الوصل<textarea id="printFooterMobile" rows="2" maxlength="500" placeholder="شكراً لتسوقكم معنا"></textarea></label>
+          <label>شعار المحل<input id="printLogoMobile" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          <div id="printLogoPreviewMobile" class="printLogoPreview"><span class="subtle">لم يتم اختيار شعار.</span></div>
+          <button id="removePrintLogoMobile" class="secondaryAction" type="button">حذف الشعار الحالي</button>
+          <label>النص بجانب باركود الفاتورة<input id="printBarcodeTextMobile" maxlength="80" placeholder="رقم الفاتورة"></label>
+        </div>
+        <div class="printOptionsGrid">
+          <label class="checkRow"><input id="printShowLogoMobile" type="checkbox"> إظهار الشعار</label>
+          <label class="checkRow"><input id="printShowInvoiceMobile" type="checkbox"> رقم الفاتورة</label>
+          <label class="checkRow"><input id="printShowDateMobile" type="checkbox"> التاريخ</label>
+          <label class="checkRow"><input id="printShowItemsMobile" type="checkbox"> تفاصيل السلع</label>
+          <label class="checkRow"><input id="printShowDiscountMobile" type="checkbox"> الخصم</label>
+          <label class="checkRow"><input id="printShowPaidMobile" type="checkbox"> المدفوع</label>
+          <label class="checkRow"><input id="printShowChangeMobile" type="checkbox"> المتبقي</label>
+          <label class="checkRow"><input id="printBarcodeEnabledMobile" type="checkbox"> باركود الفاتورة</label>
+        </div>
+        <div class="grid2"><button id="savePrintSettingsMobile" class="primary bigBtn" type="button">حفظ إعدادات الوصل</button><button id="resetPrintSettingsMobile" class="secondaryAction" type="button">استعادة الافتراضي</button></div>
+        <p id="printSettingsStatusMobile" class="subtle" aria-live="polite"></p>
+        <p class="subtle">تُحفظ هذه الإعدادات في إعدادات المتجر المشتركة، وتؤثر على الوصل المطبوع من الهاتف. اختيار الطابعة وعدد النسخ يتم من نافذة الطباعة في Android.</p>
+      </div>
+      <div class="card"><div class="sectionTitle"><span class="sectionIcon">▥</span><h3>ملصقات الباركود</h3></div><p class="subtle">معاينة وطباعة ملصق السلعة.</p><button id="openBarcodeLabelsPrintBtn" class="primary bigBtn" type="button">فتح ملصقات الباركود</button></div>
+    </section>
+    <section id="inventoryMovementsScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">المخزون</span><h2>حركات المخزون</h2><p class="subtle">آخر الحركات المسجلة في برنامج سطح المكتب</p></div><button id="refreshMovementsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card"><div class="sectionTitle"><span class="sectionIcon">↕</span><h3>آخر الحركات</h3></div><div class="grid2"><input id="inventoryMovementsSearch" type="search" placeholder="ابحث بالسلعة أو الباركود أو الملاحظة"><button id="exportInventoryMovementsBtn" class="secondaryAction" type="button">تصدير الحركات Excel</button></div><div class="grid2"><label class="fieldLabel">من تاريخ<input id="inventoryMovementsFrom" type="date"></label><label class="fieldLabel">إلى تاريخ<input id="inventoryMovementsTo" type="date"></label></div><p class="subtle">اترك التاريخين فارغين لعرض كل الحركات، أو حدّد فترة لعرض وتصدير حركاتها فقط.</p><p id="inventoryMovementsCount" class="subtle"></p><div id="inventoryMovementsList" class="list"></div><p class="subtle">يمكن تعديل مخزون أي سلعة من شاشة المخزون عبر زر «حركة».</p></div>
+    </section>
+
+
+    <section id="salesManagementScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">المبيعات</span><h2>إدارة الفواتير</h2><p class="subtle">مراجعة الفواتير، الإلغاء والمرتجعات</p></div><button id="refreshSalesManagementBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card"><input id="salesManagementSearch" placeholder="بحث برقم الفاتورة أو العميل"><div class="invoiceFilterButtons"><button class="invoiceFilter active" data-sales-period="all" type="button">الكل</button><button class="invoiceFilter" data-sales-period="today" type="button">اليوم</button><button class="invoiceFilter" data-sales-period="7" type="button">7 أيام</button><button class="invoiceFilter" data-sales-period="30" type="button">30 يومًا</button></div></div>
+      <div id="salesManagementList" class="list"></div>
+    </section>
+
+    <section id="customerDetailScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">العملاء</span><h2>ملف العميل</h2></div><button id="customerDetailBackBtn" class="iconBtn" type="button">‹</button></div>
+      <div id="customerDetailContent"></div>
+    </section>
+
+    <section id="catalogScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">الإعدادات</span><h2>الأصناف والوحدات</h2><p class="subtle">إدارة التصنيفات ووحدات القياس</p></div><button id="refreshCatalogBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="splitCards">
+        <div class="card"><div class="sectionTitle"><span class="sectionIcon">▦</span><h3>التصنيفات</h3></div><div class="formStack"><input id="catalogCategoryName" placeholder="اسم التصنيف"><button id="addCategoryBtn" class="primary" type="button">إضافة تصنيف</button></div><div id="categoriesList" class="list"></div></div>
+        <div class="card"><div class="sectionTitle"><span class="sectionIcon">◫</span><h3>الوحدات</h3></div><div class="formStack"><input id="catalogUnitName" placeholder="اسم الوحدة"><input id="catalogUnitSymbol" placeholder="الرمز مثل كغ"><button id="addUnitBtn" class="primary" type="button">إضافة وحدة</button></div><div id="unitsList" class="list"></div></div>
+      </div>
+    </section>
+
+    <section id="barcodeLabelsScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">السلع</span><h2>الباركود والملصقات</h2><p class="subtle">معاينة باركود السلعة مثل برنامج سطح المكتب</p></div><button id="refreshBarcodeLabelsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card"><input id="barcodeLabelSearch" placeholder="ابحث باسم السلعة أو الباركود"><div id="barcodeLabelProducts" class="list compactList"></div></div>
+      <div class="card barcodeLabelCard"><div class="sectionTitle"><span class="sectionIcon">▥</span><h3>معاينة الملصق</h3></div><div id="barcodeLabelPreview" class="barcodeLabelPreview"><p class="empty">اختر سلعة لمعاينة الباركود.</p></div><button id="copyBarcodeBtn" class="bigBtn" type="button">نسخ رقم الباركود</button></div>
+    </section>
+
+    <section id="connectionScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الاتصال</h2><p class="subtle">إدارة اتصال الهاتف ببرنامج سطح المكتب</p></div><button id="refreshConnectionBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card">
+        <div class="sectionTitle"><span class="sectionIcon">📶</span><h3>طريقة الاتصال</h3></div>
+        <div class="connectionModeGrid">
+          <button class="connectionModeBtn" data-connection-mode="auto" type="button"><span>تلقائي</span><small>اكتشاف أفضل اتصال</small></button>
+          <button class="connectionModeBtn" data-connection-mode="local" type="button"><span>محلي</span><small>على نفس الجهاز</small></button>
+          <button class="connectionModeBtn" data-connection-mode="wifi" type="button"><span>Wi-Fi</span><small>عبر الشبكة المحلية</small></button>
+          <button class="connectionModeBtn" data-connection-mode="cloud" type="button"><span>سحابي</span><small>الخادم السحابي</small></button>
+        </div>
+        <p id="connectionModeLabel" class="subtle" style="margin-top:10px"></p>
+      </div>
+      <div class="card">
+        <div class="autoDiscoverBox"><button id="autoDiscoverBtn" class="primary bigBtn" type="button">🔎 البحث التلقائي عن الكمبيوتر</button><button id="discoverComputerBtn" class="bigBtn" type="button">📡 اختبار الاتصال</button></div>
+        <div class="connectionInputs">
+          <label>العنوان المحلي<input id="localApiInput" placeholder="http://127.0.0.1:8787/api"></label>
+          <label>عنوان Wi-Fi<input id="wifiApiInput" placeholder="http://192.168.1.x:8787/api"></label>
+          <label>الخادم السحابي<input id="cloudApiInput" placeholder="https://.../api"></label>
+          <button id="saveConnectionBtn" class="primary bigBtn" type="button">حفظ إعدادات الاتصال</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="settingsScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الإعدادات</h2><p class="subtle">إعدادات المحل والفواتير والمخزون الراكد</p></div><button id="refreshSettingsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card"><h3>بيانات المحل</h3><div class="formStack"><input id="settingsShopName" placeholder="اسم المحل"><input id="settingsPhone" placeholder="الهاتف"><input id="settingsAddress" placeholder="العنوان"><input id="settingsCurrency" placeholder="العملة"><textarea id="settingsInvoiceFooter" placeholder="أسفل الفاتورة"></textarea><button id="saveSettingsBtn" class="primary bigBtn" type="button">حفظ إعدادات المحل</button></div></div>
+      <div class="card"><h3>المخزون الراكد</h3><div class="grid2"><input id="stagnantDays" type="number" min="30" placeholder="الأيام"><input id="stagnantProfit" type="number" min="0" placeholder="أقل ربح %"></div><div class="grid2"><input id="stagnantDiscount1" type="number" min="0" placeholder="خصم 1 %"><input id="stagnantDiscount2" type="number" min="0" placeholder="خصم 2 %"></div><input id="stagnantDiscount3" type="number" min="0" placeholder="خصم 3 %"><button id="saveStagnantBtn" class="primary bigBtn" type="button">حفظ إعدادات المخزون الراكد</button></div>
+      <div id="settingsStatus" class="subtle"></div>
+    </section>
+
+    <section id="usersScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>المستخدمون والصلاحيات</h2></div><button id="refreshUsersBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card"><div class="grid2"><input id="userName" placeholder="الاسم"><input id="userUsername" placeholder="اسم المستخدم"></div><div class="grid2"><select id="userRole"><option>مدير</option><option>موظف</option><option>بائع</option></select><input id="userPassword" type="password" inputmode="numeric" maxlength="6" placeholder="كلمة المرور"></div><button id="saveUserBtn" class="primary bigBtn" type="button">إضافة مستخدم</button><button id="cancelUserEditBtn" class="bigBtn" type="button" hidden>إلغاء التعديل</button></div>
+      <div class="card">
+        <div class="usersMobileSummary" id="usersSummary">جاري تحميل المستخدمين…</div>
+        <input id="usersSearch" placeholder="بحث بالاسم أو اسم المستخدم">
+        <div class="grid2 usersMobileFilters">
+          <select id="usersRoleFilter"><option value="all">كل الأدوار</option><option value="مدير">مدير</option><option value="موظف">موظف</option><option value="بائع">بائع</option></select>
+          <select id="usersStatusFilter"><option value="all">كل الحالات</option><option value="active">نشط</option><option value="inactive">متوقف</option></select>
+        </div>
+        <div class="usersMobileActions"><button id="exportUsersBtn" class="smallAction" type="button">تصدير النتائج Excel</button><span id="usersResultCount" class="subtle"></span></div>
+        <div id="usersList" class="list"></div>
+        <div id="usersPagination" class="usersMobilePagination"></div>
+      </div>
+    </section>
+
+    <section id="permissionsScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الصلاحيات</h2><p class="subtle">نفس صلاحيات الأدوار الموجودة في برنامج سطح المكتب</p></div><button id="refreshPermissionsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card"><div class="permissionRoleTabs" id="permissionRoleTabs"><button class="active" data-permission-role="مدير" type="button">مدير</button><button data-permission-role="موظف" type="button">موظف</button><button data-permission-role="بائع" type="button">بائع</button></div><div class="permissionSummary"><span id="permissionRoleLabel">صلاحيات دور: مدير</span><b id="permissionCount">0 / 0</b></div><div id="permissionsList" class="permissionList"></div><button id="savePermissionsBtn" class="primary bigBtn" type="button">حفظ الصلاحيات</button></div>
+    </section>
+
+    <section id="backupScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">الحماية</span><h2>النسخ الاحتياطي</h2><p class="subtle">نسخ قاعدة البيانات على الكمبيوتر المتصل ببرنامج Bazaar</p></div><button id="refreshBackupBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card"><p class="subtle">النسخة الاحتياطية تُنشأ داخل مجلد النسخ على الكمبيوتر الذي يشغّل برنامج Bazaar. لا يتم رفع ملف إلى خدمة تخزين خارجية، ولا تُحفظ هذه النسخة تلقائياً على الهاتف.</p><button id="createBackupBtn" class="primary bigBtn" type="button">إنشاء نسخة على الكمبيوتر</button><p id="backupDirectory" class="subtle"></p><div id="backupList" class="list"></div></div><div class="card"><h3>النسخ التلقائي</h3><div class="formStack"><select id="backupFrequency"><option value="daily">يومي</option><option value="weekly">أسبوعي</option><option value="monthly">شهري</option></select><div id="backupTimesList" class="backupTimesList"></div><button id="addBackupTimeBtn" class="secondaryAction" type="button">＋ إضافة وقت آخر</button></div><label class="checkRow"><input id="backupAutoEnabled" type="checkbox"> تفعيل النسخ التلقائي</label><button id="saveBackupScheduleBtn" class="primary bigBtn" type="button">حفظ الجدولة</button><p id="backupScheduleStatus" class="subtle"></p></div>
+    </section>
+
+    <section id="expensesScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">المالية</span><h2>المصاريف</h2><p class="subtle">تسجيل ومراجعة مصاريف المتجر</p></div></div>
+      <div class="card moduleCard moduleExpenses"><div class="sectionTitle"><span class="sectionIcon">−</span><h3>إضافة مصروف</h3></div><div class="formStack"><input id="expenseDescription" placeholder="وصف المصروف"><select id="expenseCategory"><option value="عام">عام</option><option value="شراء">شراء</option><option value="نقل">نقل</option><option value="كهرباء">كهرباء</option><option value="إيجار">إيجار</option><option value="رواتب">رواتب</option><option value="أخرى">أخرى</option></select><input id="expenseAmount" type="number" step="1" inputmode="decimal" placeholder="المبلغ"><button id="expenseBtn" class="primary" type="button">حفظ المصروف</button></div></div>
+      <div class="grid2">
+        <div class="card"><small class="subtle">إجمالي المصاريف المعروضة</small><h3 id="expensesTotalMobile">0.00 دج</h3></div>
+        <div class="card"><small class="subtle">عدد العمليات</small><h3 id="expensesCountMobile">0</h3></div>
+        <div class="card"><small class="subtle">مصاريف هذا الشهر ضمن النتائج</small><h3 id="expensesMonthMobile">0.00 دج</h3></div>
+      </div>
+      <div class="card moduleCard"><div class="sectionTitle"><span class="sectionIcon">▤</span><h3>سجل المصاريف</h3></div>
+        <input id="expenseSearchMobile" type="search" placeholder="ابحث بالوصف أو التصنيف">
+        <div class="grid2"><label class="fieldLabel">من تاريخ<input id="expenseFromMobile" type="date"></label><label class="fieldLabel">إلى تاريخ<input id="expenseToMobile" type="date"></label></div>
+        <div class="grid2"><button id="expenseResetMobile" class="secondaryAction" type="button">إظهار الكل</button><button id="expenseExportMobile" class="secondaryAction" type="button">تصدير Excel</button></div>
+        <div id="expensesList" class="list"></div>
+      </div>
+    </section>
+
+    <section id="zakatScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">الحسابات</span><h2>حساب الزكاة</h2></div><button class="iconBtn" data-refresh-zakat type="button">↻</button></div>
+      <div class="card"><div id="zakatSummary" class="list">جارٍ تحميل بيانات الزكاة…</div><div id="zakatActions" class="grid2" style="margin-top:12px"><button id="exportZakatBtn" class="secondaryAction" type="button">تصدير تقرير Excel</button><button id="printZakatBtn" class="secondaryAction" type="button">طباعة / حفظ PDF</button></div></div>
+      <div class="card"><h3>إعدادات الزكاة</h3><div class="formStack"><label>النصاب بالدينار <input id="zakatNisab" type="number" min="0" step="0.01"></label><label>النسبة ٪ <input id="zakatRate" type="number" min="0" max="100" step="0.01"></label><label>مدة الحول بالأيام <input id="zakatHawl" type="number" min="1" step="1"></label><label>تاريخ بداية الحول <input id="zakatStart" type="date"></label><button id="saveZakatBtn" class="primary" type="button">حفظ الإعدادات</button></div></div>
+    </section>
+    <section id="stocktakeScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">المخزون</span><h2>جرد المخزون</h2></div><button class="iconBtn" data-refresh-stocktake type="button">↻</button></div>
+      <div class="card formStack">
+        <label>نوع الجرد <select id="stocktakePeriod"><option value="daily">يومي</option><option value="weekly">أسبوعي – آخر 7 أيام</option><option value="monthly">شهري – من بداية الشهر</option><option value="yearly">سنوي – من بداية السنة</option><option value="custom">فترة مخصصة</option></select></label>
+        <div id="stocktakeCustomDates" class="grid2" hidden><label>من تاريخ <input id="stocktakeFrom" type="date"></label><label>إلى تاريخ <input id="stocktakeTo" type="date"></label></div>
+        <div id="stocktakeRangeLabel" class="subtle"></div>
+        <div class="grid2"><button id="loadStocktakeBtn" class="primary" type="button">عرض الجرد</button><button id="exportStocktakeBtn" class="secondaryAction" type="button">تصدير Excel</button></div>
+        <button id="printStocktakeBtn" class="secondaryAction" type="button">طباعة / حفظ PDF</button>
+        <div id="stocktakeTotals" class="subtle"></div>
+      </div>
+      <div class="card"><input id="stocktakeSearch" type="search" placeholder="بحث باسم السلعة أو الباركود"><div id="stocktakeList" class="list"></div></div>
+    </section>
+    <section id="suppliersScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">المشتريات</span><h2>الموردون</h2></div><button class="iconBtn" data-refresh-suppliers type="button">↻</button></div>
+      <div class="card"><div class="formStack"><input id="supplierName" placeholder="اسم المورد"><input id="supplierPhone" placeholder="الهاتف"><button id="addSupplierBtn" class="primary" type="button">إضافة مورد</button></div></div>
+      <div class="card"><div id="supplierSummary" class="subtle"></div><div class="grid2"><input id="supplierSearch" type="search" placeholder="ابحث باسم المورد أو الهاتف" autocomplete="off"><select id="supplierBalanceFilter"><option value="all">كل الموردين</option><option value="debt">لديهم ديون</option><option value="settled">مسددون</option></select></div><button id="exportSuppliersBtn" class="secondaryAction" type="button">تصدير قائمة الموردين Excel</button><div id="suppliersList" class="list"></div></div>
+      <div class="card" id="supplierLedgerCard" hidden><h3 id="supplierLedgerTitle">كشف حساب المورد</h3><div class="grid2"><input id="supplierAmount" type="number" min="0.01" step="0.01" placeholder="المبلغ"><input id="supplierNote" placeholder="ملاحظة"></div><div class="grid2"><button id="supplierDebtBtn" class="secondaryAction" type="button">تسجيل دين</button><button id="supplierPaymentBtn" class="primary" type="button">تسجيل تسديد</button></div><div class="grid2"><button id="exportSupplierLedgerBtn" class="secondaryAction" type="button">تصدير الحركات المعروضة</button></div><input id="supplierLedgerSearch" type="search" placeholder="ابحث في الحركات: دين، تسديد، بيان، مبلغ أو تاريخ" autocomplete="off"><div id="supplierLedger" class="list"></div></div>
+    </section>
+
+    <section id="moreScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">إدارة</span><h2>المزيد</h2><p class="subtle">أدوات الإدارة الموجودة في النظام</p></div></div>
+      <div class="moreGrid">
+        <div class="card moduleCard moduleSales" id="moreSalesCard"><div class="sectionTitle"><span class="sectionIcon">▤</span><h3>المبيعات</h3></div><p class="subtle">فواتير اليوم ومراجعة العمليات</p><button class="secondaryAction" type="button" id="moreSalesBtn">عرض المبيعات</button></div>
+        <div class="card moduleCard"><div class="sectionTitle"><span class="sectionIcon">▥</span><h3>التحليل والتقارير</h3></div><p class="subtle">المبيعات، الأرباح، المصاريف، الديون والمخزون</p><button class="secondaryAction" type="button" id="moreReportsBtn">فتح التحليل</button></div>
+        <div class="card moduleCard"><div class="sectionTitle"><span class="sectionIcon">↕</span><h3>حركات المخزون</h3></div><p class="subtle">مراجعة آخر الإدخالات والإخراجات والتعديلات</p><button class="secondaryAction" type="button" id="moreMovementsBtn">عرض الحركات</button></div>
+
+      </div>
+    </section>
+  <div class="tawakkaltFooter">توكلت على الله</div>
+  </main>
+
+  <div id="status" class="status"></div>
+</div>
+
+<div id="notificationsPanel" class="notificationsOverlay" hidden aria-hidden="true">
+  <section class="notificationsDialog" role="dialog" aria-modal="true" aria-labelledby="notificationsTitle">
+    <header class="notificationsHeader">
+      <div><h2 id="notificationsTitle">مركز الإشعارات</h2><small>غير المقروء: <b id="notificationUnreadCount">0</b></small></div>
+      <button id="closeNotificationsBtn" type="button" class="topIcon" aria-label="إغلاق">×</button>
+    </header>
+    <div class="notificationsActions"><button id="markAllNotificationsReadBtn" type="button" class="secondaryAction">تحديد الكل كمقروء</button></div>
+    <div id="notificationList" class="notificationList"></div>
+  </section>
+</div>
+
+<script src="config.js"></script>
+<script src="mobile.js"></script>
+
+
+</body>
+</html>

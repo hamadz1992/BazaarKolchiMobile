@@ -1,0 +1,3516 @@
+/* Bazaar Mobile — clean connection/storage core.
+ * One source of truth for connection routing and local cache.
+ * AUTO always prefers a freshly discovered LAN endpoint; Cloud is fallback only.
+ */
+const DB_NAME='bazaar-mobile-clean-v1';
+const DB_VERSION=1;
+const $=id=>document.getElementById(id);
+
+const API_KEY='bazaar_api_url';
+const CLOUD_API_KEY='bazaar_cloud_api_url';
+const LOCAL_API_KEY='bazaar_local_api_url';
+const WIFI_API_KEY='bazaar_wifi_api_url';
+const TOKEN_KEY='bazaar_api_token';
+const DEVICE_KEY='bazaar_device_id';
+const CONNECTION_MODE_KEY='bazaar_connection_mode';
+const MOBILE_CONFIG=window.__BAZAAR_MOBILE_CONFIG__||{};
+
+const normalizeApi=value=>{
+  let v=String(value||'').trim().replace(/\/+$/,'');
+  if(v && !v.endsWith('/api') && /\/api$/i.test(v)) v=v.replace(/\/api$/i,'/api');
+  return v;
+};
+const apiBase=value=>{
+  const v=normalizeApi(value);
+  return v && v.endsWith('/api') ? v : (v ? `${v}/api` : '');
+};
+const connectionMode=()=>localStorage.getItem(CONNECTION_MODE_KEY)||'auto';
+const configuredCloudApi=()=>apiBase(localStorage.getItem(CLOUD_API_KEY)||MOBILE_CONFIG.cloudApiUrl||'');
+const configuredLocalApi=()=>apiBase(localStorage.getItem(LOCAL_API_KEY)||'');
+const configuredWifiApi=()=>apiBase(localStorage.getItem(WIFI_API_KEY)||'');
+const uniqueCandidates=list=>[...new Set((list||[]).map(apiBase).filter(Boolean))];
+
+const isPrivateHost=host=>{
+  const p=String(host||'').split('.').map(Number);
+  if(p.length!==4 || p.some(n=>!Number.isInteger(n)||n<0||n>255)) return false;
+  return p[0]===10 || (p[0]===192&&p[1]===168) ||
+    (p[0]===172&&p[1]>=16&&p[1]<=31) || (p[0]===100&&p[1]>=64&&p[1]<=127);
+};
+const hostApi=host=>isPrivateHost(host)?`http://${host}:8787/api`:'';
+const currentHostApi=()=>hostApi(location.hostname);
+const isAndroidAssetHost=()=>location.hostname==='appassets.androidplatform.net';
+const currentOriginApi=()=>isAndroidAssetHost()?'':(location.port==='4174'||['localhost','127.0.0.1','::1'].includes(location.hostname)?'/api':apiBase(location.origin));
+
+const nativeLocalConnectionLabel=()=>{
+  try{return String(window.AndroidAuth?.getLocalConnectionLabel?.()||'').trim()}catch{return ''}
+};
+const nativeStartupMode=()=>{
+  try{return String(window.AndroidAuth?.getConnectionMode?.()||'').trim()}catch{return ''}
+};
+const nativeStartupCloudApi=()=>{
+  try{return apiBase(window.AndroidAuth?.getCloudApi?.()||'')}catch{return ''}
+};
+
+const nativeDiscoverComputer=()=>{
+  try{
+    const fn=window.AndroidAuth?.discoverComputer;
+    if(typeof fn!=='function') return '';
+    const base=apiBase(fn());
+    if(!base) return '';
+    localStorage.setItem(LOCAL_API_KEY,base);
+    localStorage.setItem(WIFI_API_KEY,base);
+    return base;
+  }catch{return ''}
+};
+
+let discoveryBusy=false;
+async function probeApiHealth(base,timeoutMs=6500){
+  const normalized=apiBase(base);
+  if(!normalized)return false;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+    const response=await fetch(`${normalized}/health`,{
+      method:'GET',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal
+    });
+    if(!response.ok)return false;
+    const data=await response.json().catch(()=>null);
+    return data?.ok===true && data?.service==='bazaar-api';
+  }catch{return false}
+  finally{clearTimeout(timer)}
+}
+async function discoverComputer(){
+  if(discoveryBusy) return null;
+  discoveryBusy=true;
+  try{
+    // First verify the address explicitly entered by the user. The old button
+    // called native subnet discovery only, so it reported failure even when
+    // the saved LAN address was reachable from Chrome on the same phone.
+    const configured=uniqueCandidates([configuredWifiApi(),configuredLocalApi()]);
+    for(const base of configured){
+      if(await probeApiHealth(base)){
+        localStorage.setItem(WIFI_API_KEY,base);
+        localStorage.setItem(LOCAL_API_KEY,base);
+        activeApiBase=base;
+        noteConnectionSuccess();
+        const label=base===configuredCloudApi()?'سحابي':(base===configuredWifiApi()?'Wi-Fi':'محلي');
+        setConnection(label,true,'configured-lan-health-check');
+        return base;
+      }
+    }
+    // If the saved address is unavailable, ask Android to discover the LAN
+    // computer through UDP/TCP subnet scanning.
+    const native=nativeDiscoverComputer();
+    if(native && await probeApiHealth(native)){
+      activeApiBase=native;
+      noteConnectionSuccess();
+      setConnection(localLabel(native),true,'native-lan-discovery');
+      return native;
+    }
+    return null;
+  }finally{discoveryBusy=false}
+}
+
+const localLabel=base=>{
+  const native=nativeLocalConnectionLabel();
+  if(native) return native;
+  if(normalizeApi(base)===configuredWifiApi()) return 'Wi-Fi';
+  return 'محلي';
+};
+const connectionLabel=base=>{
+  const n=normalizeApi(base);
+  if(!n) return 'غير متصل';
+  if(n===configuredCloudApi()) return 'سحابي';
+  return localLabel(n);
+};
+
+const apiCandidates=()=>{
+  const mode=connectionMode();
+  const local=configuredLocalApi();
+  const wifi=configuredWifiApi();
+  const cloud=configuredCloudApi();
+  if(mode==='cloud') return uniqueCandidates([cloud]);
+  if(mode==='local') return uniqueCandidates([local]);
+  if(mode==='wifi') return uniqueCandidates([wifi,local]);
+  return uniqueCandidates([currentHostApi(),currentOriginApi(),local,wifi,cloud]);
+};
+
+const money=v=>{
+  const n=Number(v||0);
+  return Number.isFinite(n)?n.toFixed(2):'0.00';
+};
+const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const deviceId=()=>{
+  let v=localStorage.getItem(DEVICE_KEY);
+  if(!v){v=uid();localStorage.setItem(DEVICE_KEY,v)}
+  return v;
+};
+
+const startupCloudMode=nativeStartupMode()==='cloud';
+let state={
+  products:[],customers:[],sales:[],debtors:[],expenses:[],favorites:[],
+  permissions:[],cash:null,user:null,
+  online:false,connection:'غير متصل'
+};
+const can=code=>!Array.isArray(state.permissions)||!state.permissions.length||state.permissions.includes(code);
+
+let activeApiBase='';
+let connectionFailureCount=0;
+const CONNECTION_FAILURE_LIMIT=3;
+
+const bazaarConnected=()=>{
+  return state.online===true && !!activeApiBase;
+};
+
+const noteConnectionFailure=(reason='connection-failed')=>{
+  connectionFailureCount++;
+  if(connectionFailureCount>=CONNECTION_FAILURE_LIMIT){
+    activeApiBase='';
+    setConnection('غير متصل',false,reason);
+  }
+};
+
+const noteConnectionSuccess=()=>{
+  connectionFailureCount=0;
+};
+
+let bootstrapBusy=false;
+let recoveryBusy=null;
+let statusTimer=null;
+let lastConnectionLabel='';
+
+function setConnection(connection,online=true,reason='state-change'){
+  const nextOnline=!!online;
+  if(state.connection===connection && state.online===nextOnline) return;
+  console.log('[BAZAAR-CONNECTION]',{from:{connection:state.connection,online:state.online},to:{connection,online:nextOnline},reason,at:new Date().toISOString()});
+  state.connection=connection;
+  state.online=nextOnline;
+  renderOnline?.();
+}
+
+function token(){return localStorage.getItem(TOKEN_KEY)||''}
+
+// Register the Android FCM token against the API endpoint selected by the existing
+// Local / Wi-Fi / Cloud connection resolver. Firebase delivery itself is independent
+// of the selected data-connection mode.
+window.__bazaarFcmToken = async function(fcmToken){
+  if(!fcmToken || !token()) return;
+  try { await api('/mobile/push-token',{method:'POST',body:JSON.stringify({token:fcmToken})}); }
+  catch(error){ console.warn('[BAZAAR-FCM] Token registration deferred:',error?.message||error); }
+};
+function requestFcmRegistration(){
+  try { if(window.AndroidAuth?.getFcmToken) window.AndroidAuth.getFcmToken(); } catch(error){ console.warn('[BAZAAR-FCM] Token request failed:',error); }
+}
+function setStatus(msg,kind='info',options={}){
+  const el=$('status'); if(!el)return;
+  clearTimeout(statusTimer);
+  el.textContent=msg;
+  el.dataset.kind=kind;
+  el.classList.toggle('actionStatus',!!options.action||kind==='ok');
+  if(options.autoHide!==false&&(options.action||kind==='ok')){
+    statusTimer=setTimeout(()=>{el.textContent='';el.dataset.kind='';el.classList.remove('actionStatus')},1800);
+  }
+}
+
+// Local file handling: exports are saved through Android's document picker or shared
+// through the Android share sheet. No file is uploaded to a file-hosting server.
+let pendingMobileExport=null;
+let fileActionsDialog=null;
+function ensureFileActionsDialog(){
+  if(fileActionsDialog)return fileActionsDialog;
+  const overlay=document.createElement('div');overlay.className='fileActionsOverlay';overlay.hidden=true;
+  overlay.innerHTML=`<section class="fileActionsDialog" role="dialog" aria-modal="true" aria-labelledby="fileActionsTitle"><h3 id="fileActionsTitle">ماذا تريد أن تفعل بالملف؟</h3><p id="fileActionsName" class="subtle"></p><p class="fileActionsNote">يمكنك حفظ Excel أو PDF على الهاتف أو مشاركة الملف. لا يتم رفع الملفات إلى خادم.</p><div class="fileActionsButtons"><button type="button" class="primary" data-file-action="save">حفظ Excel (XLSX) على الهاتف</button><button type="button" class="secondaryAction" data-file-action="pdf">حفظ نسخة PDF</button><button type="button" class="secondaryAction" data-file-action="share">مشاركة ملف Excel</button><button type="button" class="smallAction" data-file-action="save-csv">حفظ نسخة CSV (اختياري)</button><button type="button" class="smallAction" data-file-action="cancel">إلغاء</button></div></section>`;
+  overlay.addEventListener('click',event=>{
+    if(event.target===overlay){pendingMobileExport=null;overlay.hidden=true;return;}
+    const action=event.target.closest('[data-file-action]')?.dataset.fileAction;
+    if(action==='save')void savePendingMobileExport();
+    else if(action==='share')void sharePendingMobileExport();
+    else if(action==='pdf')void savePendingMobilePdf();
+    else if(action==='save-csv')void savePendingMobileCsv();
+    else if(action==='cancel'){pendingMobileExport=null;overlay.hidden=true;}
+  });
+  document.body.append(overlay);fileActionsDialog=overlay;return overlay;
+}
+// Lightweight XLSX writer (OOXML + ZIP store) so exports work offline in WebView
+// without a CDN, server upload, or an additional JavaScript dependency.
+const XLSX_MIME_MOBILE='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function csvParseMobile(text){
+  text=String(text||'').replace(/^\uFEFF/,'');
+  const first=text.split(/\r?\n/,1)[0]||'';
+  const countDelimiter=delimiter=>{let n=0,quoted=false;for(let i=0;i<first.length;i++){if(first[i]==='"'){if(quoted&&first[i+1]==='"'){i++;continue;}quoted=!quoted;}else if(first[i]===delimiter&&!quoted)n++;}return n;};
+  const delimiter=countDelimiter(';')>=countDelimiter(',')?';':',';
+  const rows=[];let row=[],cell='',quoted=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(ch==='"'){
+      if(quoted&&text[i+1]==='"'){cell+='"';i++;}
+      else quoted=!quoted;
+    }else if(ch===delimiter&&!quoted){row.push(cell);cell='';}
+    else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);cell='';if(row.some(v=>v!==''))rows.push(row);row=[];}
+    else cell+=ch;
+  }
+  if(cell!==''||row.length){row.push(cell);if(row.some(v=>v!==''))rows.push(row);}
+  return rows;
+}
+function xlsxXmlEscapeMobile(value){return String(value??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
+function xlsxColumnNameMobile(index){let n=index+1,out='';while(n){const r=(n-1)%26;out=String.fromCharCode(65+r)+out;n=Math.floor((n-1)/26);}return out;}
+function xlsxCrc32Mobile(bytes){let crc=0xffffffff;for(let i=0;i<bytes.length;i++){crc^=bytes[i];for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;}
+function xlsxZipStoreMobile(files){
+  const enc=new TextEncoder(),local=[],central=[];let offset=0;
+  const u16=(v)=>[v&255,(v>>>8)&255],u32=(v)=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
+  const now=new Date(),dosTime=(now.getHours()<<11)|(now.getMinutes()<<5)|Math.floor(now.getSeconds()/2),dosDate=((Math.max(1980,now.getFullYear())-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+  for(const file of files){
+    const name=enc.encode(file.name),data=enc.encode(file.data),crc=xlsxCrc32Mobile(data),localOffset=offset;
+    const lh=new Uint8Array([0x50,0x4b,0x03,0x04,...u16(20),...u16(0x0800),...u16(0),...u16(dosTime),...u16(dosDate),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0)]);
+    local.push(lh,name,data);offset+=lh.length+name.length+data.length;
+    const ch=new Uint8Array([0x50,0x4b,0x01,0x02,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(dosTime),...u16(dosDate),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(localOffset)]);
+    central.push(ch,name);
+  }
+  const centralSize=central.reduce((n,x)=>n+x.length,0),entryCount=files.length;
+  const end=new Uint8Array([0x50,0x4b,0x05,0x06,...u16(0),...u16(0),...u16(entryCount),...u16(entryCount),...u32(centralSize),...u32(offset),...u16(0)]);
+  return new Blob([...local,...central,end],{type:XLSX_MIME_MOBILE});
+}
+function csvRowsToXlsxMobile(rows){
+  const maxCols=Math.max(1,...rows.map(r=>r.length)),lastCol=xlsxColumnNameMobile(maxCols-1),lastRow=Math.max(1,rows.length);
+  const textHeader=/باركود|هاتف|موبايل|تاريخ|date|barcode|phone|username|اسم المستخدم/i;
+  // Reports may start with title/summary rows before the actual table header.
+  // Scan early rows per column so barcodes, dates and phone values remain text.
+  const textColumns=Array.from({length:maxCols},(_,c)=>textHeader.test(rows.slice(0,Math.min(rows.length,30)).map(row=>String(row[c]||'')).join(' ')));
+  const widths=Array.from({length:maxCols},(_,c)=>{const h=String(rows[0]?.[c]||'');let w=Math.max(12,Math.min(34,h.length+3));for(let r=1;r<Math.min(rows.length,80);r++)w=Math.max(w,Math.min(34,String(rows[r]?.[c]||'').length+2));return w;});
+  let sheetRows='';
+  rows.forEach((row,r)=>{
+    let cells='';for(let c=0;c<maxCols;c++){
+      const raw=String(row[c]??''),ref=xlsxColumnNameMobile(c)+(r+1);
+      if(r===0){cells+=`<c r="${ref}" s="1" t="inlineStr"><is><t xml:space="preserve">${xlsxXmlEscapeMobile(raw)}</t></is></c>`;continue;}
+      const numeric=!textColumns[c]&&raw.trim()!==''&&/^-?\d+(?:\.\d+)?$/.test(raw.trim());
+      if(numeric)cells+=`<c r="${ref}" s="2"><v>${Number(raw.trim())}</v></c>`;
+      else cells+=`<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xlsxXmlEscapeMobile(raw)}</t></is></c>`;
+    }
+    sheetRows+=`<row r="${r+1}">${cells}</row>`;
+  });
+  const cols=widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('');
+  const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><dimension ref="A1:${lastCol}${lastRow}"/><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols>${cols}</cols><sheetData>${sheetRows}</sheetData>${rows.length>1?`<autoFilter ref="A1:${lastCol}${lastRow}"/>`:''}<pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>`;
+  const contentTypes=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
+  const rootRels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;
+  const workbook=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="تقرير" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="191029"/></workbook>`;
+  const workbookRels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00;[Red]-#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Arial"/><family val="2"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Arial"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF24476B"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD9E2F3"/></left><right style="thin"><color rgb="FFD9E2F3"/></right><top style="thin"><color rgb="FFD9E2F3"/></top><bottom style="thin"><color rgb="FFD9E2F3"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const now=new Date().toISOString();
+  const core=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator>Bazaar</dc:creator><cp:lastModifiedBy>Bazaar</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`;
+  const app=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Bazaar</Application></Properties>`;
+  return xlsxZipStoreMobile([{name:'[Content_Types].xml',data:contentTypes},{name:'_rels/.rels',data:rootRels},{name:'xl/workbook.xml',data:workbook},{name:'xl/_rels/workbook.xml.rels',data:workbookRels},{name:'xl/styles.xml',data:styles},{name:'xl/worksheets/sheet1.xml',data:sheet},{name:'docProps/core.xml',data:core},{name:'docProps/app.xml',data:app}]);
+}
+async function convertCsvExportToXlsxMobile(blob,fileName){
+  const rows=csvParseMobile(await blob.text());if(!rows.length)throw new Error('لا توجد بيانات في الملف لإنشاء Excel.');
+  const xlsx=csvRowsToXlsxMobile(rows),name=String(fileName||'تقرير.xlsx').replace(/\.csv$/i,'')+'.xlsx';
+  return {blob:xlsx,fileName:name,csvBlob:blob,csvFileName:String(fileName||'تقرير.csv').replace(/\.xlsx$/i,'').replace(/\.csv$/i,'')+'.csv'};
+}
+function deliverFileMobile(blob,fileName){
+  if(!(blob instanceof Blob))return setStatus('تعذر تجهيز الملف.','error');
+  const originalName=String(fileName||'تقرير.csv');
+  if(/\.csv$/i.test(originalName)||/text\/csv/i.test(blob.type)){
+    setStatus('جاري تجهيز ملف Excel بصيغة XLSX…','info');
+    void convertCsvExportToXlsxMobile(blob,originalName).then(item=>{
+      pendingMobileExport=item;const dialog=ensureFileActionsDialog();
+      const name=dialog.querySelector('#fileActionsName');if(name)name.textContent=item.fileName;
+      dialog.hidden=false;setStatus('تم تجهيز ملف Excel بصيغة XLSX.','ok',{action:true});
+    }).catch(error=>setStatus(error?.message||'تعذر إنشاء ملف Excel.','error'));
+    return;
+  }
+  pendingMobileExport={blob,fileName:originalName};
+  const dialog=ensureFileActionsDialog();
+  const name=dialog.querySelector('#fileActionsName');if(name)name.textContent=pendingMobileExport.fileName;
+  dialog.hidden=false;
+}
+function buildPdfHtmlMobile(item,rows){
+  const title=String(item?.fileName||'تقرير Bazaar').replace(/\.(xlsx|csv)$/i,'');
+  const maxCols=Math.max(1,...rows.map(row=>row.length));
+  const headerIndex=Math.max(0,rows.findIndex(row=>row.length===maxCols));
+  const preamble=rows.slice(0,headerIndex).filter(row=>row.some(value=>String(value??'').trim()));
+  const headers=rows[headerIndex]||Array.from({length:maxCols},(_,i)=>`عمود ${i+1}`);
+  const body=rows.slice(headerIndex+1);
+  const head=Array.from({length:maxCols},(_,i)=>`<th>${xlsxXmlEscapeMobile(headers[i]||`عمود ${i+1}`)}</th>`).join('');
+  const preambleHtml=preamble.map(row=>`<p class="reportMetaLine">${row.filter(v=>String(v??'').trim()).map(v=>xlsxXmlEscapeMobile(v)).join(' · ')}</p>`).join('');
+  const bodyHtml=body.map(row=>{
+    const nonEmpty=row.filter(value=>String(value??'').trim());
+    if(!nonEmpty.length)return '';
+    if(row.length<maxCols&&nonEmpty.length===1)return `<tr class="sectionRow"><td colspan="${maxCols}">${xlsxXmlEscapeMobile(nonEmpty[0])}</td></tr>`;
+    return `<tr>${Array.from({length:maxCols},(_,i)=>`<td>${xlsxXmlEscapeMobile(row[i]??'')}</td>`).join('')}</tr>`;
+  }).join('');
+  const generated=new Date().toLocaleString('ar-DZ');
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xlsxXmlEscapeMobile(title)}</title><style>
+    @page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}html,body{direction:rtl;font-family:Arial,"Noto Naskh Arabic",sans-serif;color:#17212b;background:#fff;margin:0;padding:0}h1{font-size:19px;margin:0 0 6px;text-align:center}.meta{font-size:10px;color:#536273;text-align:center;margin:0 0 10px}.reportMetaLine{font-size:10px;margin:3px 0;padding:3px 5px;background:#f8fafc;border-right:2px solid #9aa9b8}table{width:100%;border-collapse:collapse;table-layout:auto;font-size:9px;direction:rtl;margin-top:10px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{border:1px solid #d7dee7;padding:5px 6px;text-align:right;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf0f6;color:#17212b;font-weight:700}tbody tr:nth-child(even){background:#f8fafc}.sectionRow td{background:#edf2f7;font-weight:700;text-align:right}.footer{font-size:9px;color:#667085;text-align:center;margin-top:12px}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+    </style></head><body><h1>${xlsxXmlEscapeMobile(title)}</h1><p class="meta">تاريخ إنشاء التقرير: ${xlsxXmlEscapeMobile(generated)} · عدد الصفوف: ${body.length}</p>${preambleHtml}<table><thead><tr>${head}</tr></thead><tbody>${bodyHtml}</tbody></table><p class="footer">BazaarKolchiBelMa3qoul</p></body></html>`;
+}
+async function savePendingMobilePdf(){
+  const item=pendingMobileExport;if(!item)return;
+  const source=item.csvBlob||(item.blob?.type?.includes('csv')?item.blob:null);
+  if(!source)return setStatus('لا تتوفر بيانات التقرير اللازمة لإنشاء PDF. أعد تصدير التقرير ثم حاول مرة أخرى.','warn');
+  let printWindow=null;
+  try{
+    if(!window.AndroidAuth?.printHtmlAsPdf){
+      printWindow=window.open('','_blank');
+      if(!printWindow)throw new Error('اسمح بفتح نافذة الطباعة ثم أعد المحاولة.');
+    }
+    if(source.size>20*1024*1024)throw new Error('حجم التقرير كبير جداً لإنشاء PDF. قلّص الفترة أو عدد النتائج ثم أعد التصدير.');
+    const rows=csvParseMobile(await source.text());
+    if(!rows.length)throw new Error('لا توجد بيانات لإنشاء PDF.');
+    const html=buildPdfHtmlMobile(item,rows);
+    if(html.length>2_000_000)throw new Error('حجم تقرير PDF كبير جداً. قلّص عدد النتائج ثم أعد التصدير.');
+    if(window.AndroidAuth?.printHtmlAsPdf){
+      const accepted=window.AndroidAuth.printHtmlAsPdf(item.fileName||'تقرير',html);
+      if(!accepted)throw new Error('تعذر فتح نافذة حفظ PDF.');
+      ensureFileActionsDialog().hidden=true;pendingMobileExport=null;
+      setStatus('تم فتح نافذة PDF. اختر «Save as PDF / حفظ كملف PDF» ثم حدد مجلد الحفظ.','ok',{action:true});
+    }else{
+      printWindow.onload=()=>setTimeout(()=>{try{printWindow.focus();printWindow.print();}catch{}},250);
+      printWindow.document.open();printWindow.document.write(html);printWindow.document.close();
+      ensureFileActionsDialog().hidden=true;pendingMobileExport=null;
+      setStatus('اختر «حفظ كملف PDF» من نافذة الطباعة.','ok',{action:true});
+    }
+  }catch(error){if(printWindow&&!printWindow.closed)printWindow.close();setStatus(error?.message||'تعذر إنشاء ملف PDF.','error');}
+}
+function blobToBase64Mobile(blob){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>{const value=String(reader.result||'');const comma=value.indexOf(',');resolve(comma>=0?value.slice(comma+1):'');};reader.onerror=()=>reject(reader.error||new Error('تعذرت قراءة الملف'));reader.readAsDataURL(blob);
+  });
+}
+function fallbackDownloadMobile(blob,fileName){
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fileName;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  setStatus('بدأ تنزيل الملف. تحقق من مجلد التنزيلات في جهازك.','ok',{action:true});
+}
+async function savePendingMobileExport(){
+  const item=pendingMobileExport;if(!item)return;
+  const dialog=ensureFileActionsDialog();
+  try{
+    if(item.blob.size>20*1024*1024)throw new Error('حجم الملف يتجاوز 20 ميغابايت؛ قلّص الفترة أو عدد النتائج ثم أعد التصدير.');
+    if(window.AndroidAuth?.saveFile){
+      const base64=await blobToBase64Mobile(item.blob);
+      const accepted=window.AndroidAuth.saveFile(item.fileName,item.blob.type||'application/octet-stream',base64);
+      if(!accepted)throw new Error('تعذر فتح نافذة حفظ الملف. قد يكون الملف أكبر من الحد المسموح.');
+      dialog.hidden=true;pendingMobileExport=null;setStatus('اختر مجلداً واسم الملف في نافذة الحفظ.','info');
+    }else{
+      dialog.hidden=true;pendingMobileExport=null;fallbackDownloadMobile(item.blob,item.fileName);
+    }
+  }catch(error){setStatus(error.message||'تعذر حفظ الملف.','error');}
+}
+async function savePendingMobileCsv(){
+  const item=pendingMobileExport;if(!item?.csvBlob)return setStatus('لا توجد نسخة CSV لهذا التصدير.','warn');
+  const dialog=ensureFileActionsDialog();
+  try{
+    if(item.csvBlob.size>20*1024*1024)throw new Error('حجم الملف يتجاوز 20 ميغابايت.');
+    if(window.AndroidAuth?.saveFile){
+      const base64=await blobToBase64Mobile(item.csvBlob);
+      const accepted=window.AndroidAuth.saveFile(item.csvFileName||'export.csv','text/csv;charset=utf-8',base64);
+      if(!accepted)throw new Error('تعذر فتح نافذة حفظ CSV.');
+      dialog.hidden=true;pendingMobileExport=null;setStatus('اختر مكان حفظ نسخة CSV.','info');
+    }else{
+      dialog.hidden=true;pendingMobileExport=null;fallbackDownloadMobile(item.csvBlob,item.csvFileName||'export.csv');
+    }
+  }catch(error){setStatus(error.message||'تعذر حفظ نسخة CSV.','error');}
+}
+async function sharePendingMobileExport(){
+  const item=pendingMobileExport;if(!item)return;
+  const dialog=ensureFileActionsDialog();
+  try{
+    if(item.blob.size>20*1024*1024)throw new Error('حجم الملف يتجاوز 20 ميغابايت؛ قلّص الفترة أو عدد النتائج ثم أعد التصدير.');
+    if(window.AndroidAuth?.shareFile){
+      const base64=await blobToBase64Mobile(item.blob);
+      const accepted=window.AndroidAuth.shareFile(item.fileName,item.blob.type||'application/octet-stream',base64);
+      if(!accepted)throw new Error('تعذرت مشاركة الملف. قد يكون حجمه أكبر من الحد المسموح.');
+      dialog.hidden=true;pendingMobileExport=null;
+    }else if(navigator.share&&typeof File!=='undefined'){
+      const file=new File([item.blob],item.fileName,{type:item.blob.type||'application/octet-stream'});
+      if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:item.fileName});dialog.hidden=true;pendingMobileExport=null;setStatus('تم فتح مشاركة الملف.','ok',{action:true});}
+      else{dialog.hidden=true;pendingMobileExport=null;fallbackDownloadMobile(item.blob,item.fileName);}
+    }else{dialog.hidden=true;pendingMobileExport=null;fallbackDownloadMobile(item.blob,item.fileName);}
+  }catch(error){if(error?.name!=='AbortError')setStatus(error.message||'تعذرت مشاركة الملف.','error');}
+}
+window.__nativeFileSaved=(success,message)=>setStatus(message|| (success?'تم حفظ الملف على الهاتف.':'لم يتم حفظ الملف.'),success?'ok':'warn',{action:!!success,autoHide:!success});
+window.__nativeFileShared=(success,message)=>setStatus(message|| (success?'تم فتح قائمة مشاركة الملف.':'تعذرت مشاركة الملف.'),success?'ok':'error',{action:!!success});
+window.__nativePdfReady=(success,message)=>setStatus(message|| (success?'تم فتح نافذة حفظ PDF.':'تعذر تجهيز PDF.'),success?'ok':'error',{action:!!success});
+const IN_APP_NOTIFICATIONS_KEY='bazaar_in_app_notifications_v1';
+function readInAppNotifications(){
+  try{const rows=JSON.parse(localStorage.getItem(IN_APP_NOTIFICATIONS_KEY)||'[]');return Array.isArray(rows)?rows:[]}catch{return []}
+}
+function writeInAppNotifications(rows){
+  try{localStorage.setItem(IN_APP_NOTIFICATIONS_KEY,JSON.stringify(rows.slice(0,300)))}catch{}
+  updateNotificationBell();
+}
+function escapeNotificationText(value){
+  return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+function addInAppNotification(title,message,eventId=''){
+  const rows=readInAppNotifications();
+  const key=String(eventId||'').trim();
+  if(key&&rows.some(x=>x.eventId===key))return false;
+  if(!key&&rows.some(x=>x.title===String(title||'')&&x.message===String(message||'')&&Date.now()-Number(x.createdAt||0)<5000))return false;
+  rows.unshift({id:`${Date.now()}-${Math.random().toString(36).slice(2,8)}`,eventId:key,title:String(title||'إشعار'),message:String(message||''),createdAt:Date.now(),read:false});
+  writeInAppNotifications(rows);
+  return true;
+}
+function updateNotificationBell(){
+  const btn=$('notificationsBtn');if(!btn)return;
+  const unread=readInAppNotifications().filter(x=>!x.read).length;
+  btn.dataset.unread=String(unread);
+  btn.setAttribute('aria-label',unread?`الإشعارات، ${unread} غير مقروء`:'الإشعارات');
+  btn.title=unread?`${unread} إشعار غير مقروء`:'الإشعارات';
+}
+function renderInAppNotifications(){
+  const host=$('notificationList');if(!host)return;
+  const rows=readInAppNotifications();
+  const count=$('notificationUnreadCount');
+  if(count)count.textContent=String(rows.filter(x=>!x.read).length);
+  host.replaceChildren();
+  if(!rows.length){const empty=document.createElement('div');empty.className='notificationEmpty';empty.textContent='لا توجد إشعارات حتى الآن';host.appendChild(empty);return;}
+  for(const item of rows){
+    const card=document.createElement('article');card.className='notificationItem'+(item.read?' read':'');
+    const head=document.createElement('div');head.className='notificationItemHead';
+    const title=document.createElement('strong');title.textContent=item.title||'إشعار';
+    const date=document.createElement('time');date.textContent=new Date(item.createdAt).toLocaleString('ar-DZ');
+    head.append(title,date);
+    const body=document.createElement('p');body.textContent=item.message||'';
+    const mark=document.createElement('button');mark.type='button';mark.className='notificationReadBtn';mark.textContent=item.read?'مقروء':'تحديد كمقروء';
+    mark.disabled=!!item.read;mark.addEventListener('click',()=>{const all=readInAppNotifications();const found=all.find(x=>x.id===item.id);if(found)found.read=true;writeInAppNotifications(all);renderInAppNotifications();});
+    card.append(head,body,mark);host.appendChild(card);
+  }
+}
+function openInAppNotifications(){
+  const modal=$('notificationsPanel');if(!modal)return;
+  renderInAppNotifications();modal.hidden=false;modal.setAttribute('aria-hidden','false');
+}
+function closeInAppNotifications(){
+  const modal=$('notificationsPanel');if(!modal)return;
+  modal.hidden=true;modal.setAttribute('aria-hidden','true');
+}
+function notifyNative(title,message,eventId=''){
+  const added=addInAppNotification(title,message,eventId);
+  if(!added)return false;
+  try{window.AndroidAuth?.showNotification?.(String(title||''),String(message||''))}catch{}
+  return true;
+}
+
+const SALE_NOTIFICATIONS_KEY='bazaar_sale_notifications_enabled';
+function saleNotificationsEnabled(){return localStorage.getItem(SALE_NOTIFICATIONS_KEY)==='1'}
+function notifyNewMobileSale(sale){
+  // Remote changes from the computer must notify independently of the
+  // optional local notification toggle. Android permission is still enforced
+  // by the native bridge.
+  if(!sale||sale.status==='cancelled')return;
+  const invoice=String(sale.invoice_number||sale.invoiceNumber||sale.id||'').trim();
+  const total=Number(sale.total??sale.grand_total??sale.amount??0);
+  const body=[invoice?`فاتورة ${invoice}`:'عملية بيع جديدة',`المبلغ: ${money(total)} دج`].join(' — ');
+  notifyNative('تم تسجيل عملية بيع جديدة',body,`sale:${sale.id||invoice}`);
+}
+function productNotificationFingerprint(product){
+  if(!product)return '';
+  return JSON.stringify({
+    name:product.name??product.product_name??'',
+    sku:product.sku??product.barcode??'',
+    sale_price:product.sale_price??product.price??null,
+    purchase_price:product.purchase_price??null,
+    stock:product.stock??product.quantity??product.current_stock??null,
+    active:product.active??true
+  });
+}
+function notifyProductChange(product,isNew){
+  // Notify for computer-originated product changes while the app is active.
+  // The native Android bridge handles notification permission.
+  if(!product||product.active===false)return;
+  const name=String(product.name||product.product_name||'منتج').trim();
+  notifyNative(isNew?'تمت إضافة منتج جديد':'تم تعديل منتج',name,`product:${product.id||product.sku||name}:${isNew?'new':productNotificationFingerprint(product)}`);
+}
+
+const AZERTY_BARCODE_MAP={"&":"1","é":"2","\"":"3","'":"4","(":"5","-":"6","è":"7","_":"8","ç":"9","à":"0"};
+const normalizeScannerValue=value=>String(value??'')
+  .replace(/[٠-٩]/g,ch=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch)))
+  .replace(/[۰-۹]/g,ch=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(ch)))
+  .replace(/[&é"'(-è_çà]/g,ch=>AZERTY_BARCODE_MAP[ch]||ch)
+  .replace(/\s+/g,'').replace(/[^0-9]/g,'');
+const nativeInputValueSetter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set;
+let barcodeScannerTarget='pos';
+let barcodeScannerKeyBuffer='';
+let barcodeScannerKeyTimer=null;
+function normalizeScannerKey(ch){
+  if(/[0-9]/.test(ch))return ch;
+  if(/[٠-٩]/.test(ch))return String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch));
+  if(/[۰-۹]/.test(ch))return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(ch));
+  return AZERTY_BARCODE_MAP[ch]||'';
+}
+function installScannerKeyNormalization(){
+  document.addEventListener('keydown',e=>{
+    const el=e.target;
+    if(!(el instanceof HTMLInputElement)||!['productSearch','productBarcode'].includes(el.id))return;
+    if(e.key==='Enter'){barcodeScannerKeyBuffer='';return}
+    if(e.key.length!==1)return;
+    const n=normalizeScannerKey(e.key); if(!n)return;
+    const start=el.selectionStart??el.value.length,end=el.selectionEnd??el.value.length;
+    const next=el.value.slice(0,start)+n+el.value.slice(end);
+    if(next!==el.value){
+      e.preventDefault();
+      if(nativeInputValueSetter)nativeInputValueSetter.call(el,next);else el.value=next;
+      el.setSelectionRange(start+1,start+1);
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+  },true);
+}
+function fixScannerInput(id){
+  const el=$(id); if(!el)return;
+  el.addEventListener('input',()=>{
+    const value=String(el.value??'');
+    if(!/[&é"'(-è_çà٠-٩۰-۹]/.test(value))return;
+    const normalized=normalizeScannerValue(value);
+    if(normalized===value)return;
+    if(nativeInputValueSetter)nativeInputValueSetter.call(el,normalized);else el.value=normalized;
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+  },true);
+}
+
+/* IndexedDB: fresh schema, explicit keys, and defensive writes.
+ * This avoids the old object-store keyPath mismatch and the
+ * "key path did not yield a value" error.
+ */
+const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory'];
+let dbPromise=null;
+function openDB(){
+  if(dbPromise)return dbPromise;
+  dbPromise=new Promise((resolve,reject)=>{
+    const request=indexedDB.open(DB_NAME,DB_VERSION);
+    request.onupgradeneeded=()=>{
+      const db=request.result;
+      for(const name of DB_STORES){
+        if(!db.objectStoreNames.contains(name))db.createObjectStore(name,{keyPath:'id'});
+      }
+    };
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>{dbPromise=null;reject(request.error)};
+  });
+  return dbPromise;
+}
+function recordWithKey(value){
+  if(value&&typeof value==='object'&&!Array.isArray(value)){
+    if(value.id!==undefined&&value.id!==null&&String(value.id)!=='')return value;
+    return {...value,id:uid()};
+  }
+  return {id:uid(),value};
+}
+async function put(store,value){
+  const db=await openDB();
+  const record=recordWithKey(value);
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(store,'readwrite');
+    tx.objectStore(store).put(record);
+    tx.oncomplete=resolve;
+    tx.onerror=()=>reject(tx.error||new Error(`IndexedDB write failed: ${store}`));
+    tx.onabort=()=>reject(tx.error||new Error(`IndexedDB transaction aborted: ${store}`));
+  });
+}
+async function clear(store){
+  const db=await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(store,'readwrite');tx.objectStore(store).clear();
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });
+}
+async function all(store){
+  const db=await openDB();
+  return new Promise((resolve,reject)=>{
+    const request=db.transaction(store,'readonly').objectStore(store).getAll();
+    request.onsuccess=()=>resolve(request.result||[]);
+    request.onerror=()=>reject(request.error);
+  });
+}
+async function del(store,id){
+  const db=await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(id);
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });
+}
+
+const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites'];
+async function replaceCacheRows(store,rows){
+  if(!Array.isArray(rows))return;
+  await clear(store);
+  for(const row of rows)if(row&&row.id!=null)await put(store,{...row,id:row.id});
+}
+async function cacheBootstrapData(data){
+  for(const store of CACHE_DATA_STORES){
+    if(Array.isArray(data?.[store]))await replaceCacheRows(store,data[store]);
+  }
+  if(Array.isArray(data?.categories)||Array.isArray(data?.units)){
+    await put('catalog',{id:'catalog',categories:Array.isArray(data.categories)?data.categories:[],units:Array.isArray(data.units)?data.units:[]});
+  }
+  if(data?.settings&&typeof data.settings==='object')await put('settings',{id:'settings',value:data.settings});
+  await put('meta',{id:'bootstrap',at:data?.serverTime||new Date().toISOString()});
+}
+async function getSyncCursor(){
+  try{
+    const rows=await all('meta');
+    return String(rows.find(x=>x.id==='bootstrap')?.at||'').trim();
+  }catch{return ''}
+}
+function collectSaleProductIds(sales){
+  const ids=new Set();
+  const addLine=line=>{
+    if(!line||typeof line!=='object')return;
+    const product=line.product&&typeof line.product==='object'?line.product:null;
+    const raw=[
+      line.product_id,line.productId,line.item_id,line.itemId,
+      product?.id,product?.product_id,product?.productId
+    ].find(v=>v!==undefined&&v!==null&&String(v).trim()!=='');
+    if(raw!==undefined)ids.add(String(raw));
+  };
+  for(const sale of (sales||[])){
+    if(!sale||sale.status==='cancelled')continue;
+    for(const key of ['items','lines','details','sale_items','saleItems','products']){
+      const rows=sale[key];
+      if(Array.isArray(rows))rows.forEach(addLine);
+    }
+  }
+  return ids;
+}
+async function applyMobileChanges(data){
+  if(!data||data.fullSyncRequired)return false;
+  // A sale may update stock for several products in the same change batch.
+  // Those stock updates belong to the sale event and must not create
+  // separate "product modified" notifications.
+  const existingSaleIds=new Set((state.sales||[]).map(x=>String(x.id)));
+  const newSales=(data.sales||[]).filter(row=>row&&row.status!=='cancelled'&&!existingSaleIds.has(String(row.id)));
+  const productsSoldByNewSales=collectSaleProductIds(newSales);
+  for(const row of (data.products||[])){
+    const id=String(row.id);
+    if(row.active===false){state.products=(state.products||[]).filter(x=>String(x.id)!==id);await del('products',row.id);}
+    else{
+      const current=(state.products||[]).find(x=>String(x.id)===id)||null;
+      const merged={...(current||{}),...row,id:row.id};
+      const isPartOfNewSale=productsSoldByNewSales.has(id);
+      if(!isPartOfNewSale){
+        if(!current)notifyProductChange(merged,true);
+        else if(productNotificationFingerprint(current)!==productNotificationFingerprint(merged))notifyProductChange(merged,false);
+      }
+      state.products=[merged,...(state.products||[]).filter(x=>String(x.id)!==id)];
+      await put('products',merged);
+    }
+  }
+  for(const row of (data.customers||[])){
+    const id=String(row.id);
+    if(row.active===false){state.customers=(state.customers||[]).filter(x=>String(x.id)!==id);await del('customers',row.id);}
+    else{const current=(state.customers||[]).find(x=>String(x.id)===id)||{};const merged={...current,...row,id:row.id};state.customers=[merged,...(state.customers||[]).filter(x=>String(x.id)!==id)];await put('customers',merged);}
+  }
+  for(const row of (data.sales||[])){
+    const id=String(row.id);
+    const existed=(state.sales||[]).some(x=>String(x.id)===id);
+    if(row.status==='cancelled'){state.sales=(state.sales||[]).filter(x=>String(x.id)!==id);await del('sales',row.id);}
+    else{
+      state.sales=[row,...(state.sales||[]).filter(x=>String(x.id)!==id)];
+      await put('sales',row);
+      if(!existed)notifyNewMobileSale(row);
+    }
+  }
+  for(const row of (data.expenses||[])){
+    const id=String(row.id);
+    if(row.status==='cancelled'){state.expenses=(state.expenses||[]).filter(x=>String(x.id)!==id);await del('expenses',row.id);}
+    else{state.expenses=[row,...(state.expenses||[]).filter(x=>String(x.id)!==id)];await put('expenses',row);}
+  }
+  if(data.debtorsChanged && Array.isArray(data.debtors)){state.debtors=data.debtors;await replaceCacheRows('debtors',data.debtors);}
+  if(Array.isArray(data.permissions))state.permissions=data.permissions;
+  if(data.user)state.user=data.user;
+  await put('meta',{id:'bootstrap',at:data.serverTime||new Date().toISOString()});
+  return true;
+}
+async function incrementalRefresh(silent=true){
+  if(!token()||bootstrapBusy)return false;
+  const since=await getSyncCursor();
+  if(!since){await bootstrap(true,silent);return true;}
+  bootstrapBusy=true;
+  try{
+    const data=await api(`/mobile/bootstrap?since=${encodeURIComponent(since)}&limit=1000`,{preserveConnection:true,timeoutMs:15000});
+    if(data?.fullSyncRequired){await bootstrap(true,silent);return true;}
+    await applyMobileChanges(data);
+    renderAll();
+    return true;
+  }catch(e){await loadLocal().catch(()=>{});return false}
+  finally{bootstrapBusy=false}
+}
+async function loadCachedAuxiliary(){
+  try{
+    const [catalog,settings]=await Promise.all([all('catalog'),all('settings')]);
+    return {catalog:catalog[0]||null,settings:settings[0]?.value||null};
+  }catch{return {catalog:null,settings:null}}
+}
+
+function localSaleFromPayload(op,payload){
+  const items=Array.isArray(payload.items)?payload.items:[];
+  const subtotal=items.reduce((sum,item)=>sum+Number(item.price||0)*Number(item.quantity||0),0);
+  const total=Math.max(0,subtotal-Number(payload.discount||0));
+  const now=new Date().toISOString();
+  return {
+    id:op.id,invoice_number:String(Date.now()).slice(-10),
+    customer_id:payload.customerId||null,customer_name:payload.customerName||'زبون',
+    invoice_type:payload.invoiceType||'guest',
+    items:items.map(item=>({id:`${op.id}-${item.productId}`,product_id:item.productId,name:item.productName||state.products.find(p=>String(p.id)===String(item.productId))?.name||'سلعة',quantity:Number(item.quantity||0),price:Number(item.price||0),unit_price:Number(item.price||0),line_total:Number(item.price||0)*Number(item.quantity||0)})),
+    subtotal,discount:Number(payload.discount||0),total,paid:Number(payload.paid||0),
+    customer_invoice_debt:Math.max(0,total-Number(payload.paid||0)),
+    payment_method:payload.paymentMethod||'cash',status:'local_pending',
+    created_at:now,updated_at:now,local_pending:true
+  };
+}
+function updateLocalDebt(customerId,delta){
+  if(!customerId)return;
+  const i=(state.debtors||[]).findIndex(d=>String(d.id)===String(customerId));
+  const c=(state.customers||[]).find(x=>String(x.id)===String(customerId));
+  if(i>=0)state.debtors[i]={...state.debtors[i],name:state.debtors[i].name||c?.name||'عميل',balance:Math.max(0,Number(state.debtors[i].balance||0)+Number(delta||0))};
+  else if(c)state.debtors=[...(state.debtors||[]),{id:c.id,name:c.name,balance:Math.max(0,Number(delta||0))}];
+}
+async function persistProductsState(){
+  for(const p of state.products||[])if(p?.id!=null)await put('products',p);
+}
+async function reconcileLocalReferences(){
+  const productMap=new Map(),customerMap=new Map(),pending=await all('queue');
+  const products=state.products||[],customers=state.customers||[];
+  for(const row of pending){
+    const p=row.payload||{};
+    if(row.entityType==='sale'){
+      for(const item of p.items||[]){
+        const id=String(item.productId||'');
+        if(!id.startsWith('local-'))continue;
+        const real=products.find(x=>(item.productBarcode&&String(x.barcode||'').trim()===String(item.productBarcode).trim())||(!item.productBarcode&&item.productName&&String(x.name||'').trim()===String(item.productName).trim()));
+        if(real)productMap.set(id,String(real.id));
+      }
+      if(String(p.customerId||'').startsWith('local-')){
+        const real=customers.find(x=>(p.customerPhone&&String(x.phone||'').trim()===String(p.customerPhone).trim())||(!p.customerPhone&&p.customerName&&String(x.name||'').trim()===String(p.customerName).trim()));
+        if(real)customerMap.set(String(p.customerId),String(real.id));
+      }
+    }
+    if(row.entityType==='product'&&String(p.localId||'').startsWith('local-')){
+      const real=products.find(x=>String(x.barcode||'').trim()===String(p.barcode||'').trim()&&String(x.id)!==String(p.localId));
+      if(real)productMap.set(String(p.localId),String(real.id));
+    }
+    if(row.entityType==='customer'&&String(p.localId||'').startsWith('local-')){
+      const real=customers.find(x=>String(x.id)!==String(p.localId)&&String(x.name||'').trim()===String(p.name||'').trim()&&(p.phone==null||String(x.phone||'')===String(p.phone||'')));
+      if(real)customerMap.set(String(p.localId),String(real.id));
+    }
+  }
+  if(!productMap.size&&!customerMap.size)return false;
+  const replace=(v,map)=>map.get(String(v))||v;
+  for(const row of pending){
+    if(row.entityType==='sale'){
+      row.payload={...row.payload,customerId:replace(row.payload.customerId,customerMap),items:(row.payload.items||[]).map(i=>({...i,productId:replace(i.productId,productMap)}))};
+      await put('queue',row);
+    }else if(row.entityType==='customer_payment'){
+      row.payload={...row.payload,customerId:replace(row.payload.customerId,customerMap)};
+      await put('queue',row);
+    }
+  }
+  return true;
+}
+
+async function recoverConnection(reason='connection-recovery'){
+  if(recoveryBusy)return recoveryBusy;
+  recoveryBusy=(async()=>{
+    const mode=connectionMode();
+    if(mode!=='cloud'){
+      const local=await discoverComputer();
+      if(local){
+        activeApiBase=local;
+        noteConnectionSuccess();
+        setConnection(localLabel(local),true,reason);
+        return local;
+      }
+    }
+    const candidates=mode==='cloud'?[configuredCloudApi()]:mode==='local'?[configuredLocalApi()]:mode==='wifi'?[configuredWifiApi(),configuredLocalApi()]:[configuredCloudApi()];
+    for(const base of uniqueCandidates(candidates)){
+      try{
+        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+        const r=await fetch(`${base}/health`,{cache:'no-store',signal:controller.signal});
+        clearTimeout(timer);
+        if(!r.ok)continue;
+        const data=await r.json().catch(()=>({}));
+        if(data?.ok!==true||data?.service!=='bazaar-api')continue;
+        activeApiBase=base;
+        noteConnectionSuccess();
+        setConnection(connectionLabel(base),true,reason);
+        return base;
+      }catch{}
+    }
+    noteConnectionFailure(reason);
+    return '';
+  })().finally(()=>{recoveryBusy=null});
+  return recoveryBusy;
+}
+
+async function api(path,options={}){
+  const {preserveConnection=false,timeoutMs=20000,_retried=false}=options;
+  const requestOptions={...options};delete requestOptions.preserveConnection;delete requestOptions.timeoutMs;delete requestOptions._retried;
+  const mode=connectionMode();
+  let candidates=[];
+  const cloud=configuredCloudApi();
+  if(mode==='auto'){
+    // A Cloud endpoint that worked previously never outranks a fresh LAN route.
+    candidates.push(...apiCandidates().filter(v=>normalizeApi(v)!==cloud));
+    if(activeApiBase && normalizeApi(activeApiBase)!==cloud)candidates.push(activeApiBase);
+    if(cloud)candidates.push(cloud);
+  }else{
+    if(activeApiBase)candidates.push(activeApiBase);
+    candidates.push(...apiCandidates());
+  }
+  candidates=uniqueCandidates(candidates);
+  let lastError=null;
+
+  for(const base of candidates){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+    try{
+      const headers={'Content-Type':'application/json',...(requestOptions.headers||{})};
+      if(token())headers.Authorization=`Bearer ${token()}`;
+      const r=await fetch(`${base}${path}`,{...requestOptions,headers,signal:controller.signal,cache:'no-store'});
+      const data=await r.json().catch(()=>({}));
+      if(!r.ok){
+        const error=new Error(data.error||data.message||`HTTP ${r.status}`);
+        // Invalid credentials/token are authoritative responses. Trying another
+        // endpoint would disclose the same credentials to a different server.
+        if(r.status===401||r.status===403)throw Object.assign(error,{authRejected:true,status:r.status});
+        throw error;
+      }
+      activeApiBase=base;
+      noteConnectionSuccess();
+      const label=connectionLabel(base);
+      setConnection(label,true,'api-success');
+      lastConnectionLabel=label;
+      return data.data;
+    }catch(e){
+      lastError=e?.name==='AbortError'?new Error('انتهت مهلة الاتصال بالخادم.'):e;
+      if(e?.authRejected)break;
+    }finally{clearTimeout(timer)}
+  }
+
+  if(!preserveConnection&&!_retried&&!lastError?.authRejected){
+    const recovered=await recoverConnection('api-retry');
+    if(recovered){
+      return api(path,{...options,_retried:true});
+    }
+  }
+  if(!preserveConnection)setConnection('غير متصل',false,'api-failed');
+  throw new Error(lastError?.message||'تعذر الاتصال بالخادم.');
+}
+
+async function login(){
+  const username=$('username').value.trim(),password=$('password').value;
+  if(!username||!password)return setStatus('أدخل اسم المستخدم وكلمة المرور.','error');
+  try{
+    const data=await api('/auth/login',{method:'POST',body:JSON.stringify({username,password})});
+    if(!data?.token)throw new Error('لم يتم استلام جلسة صالحة من الخادم.');
+    localStorage.setItem(TOKEN_KEY,data.token);
+    state.user=data.user;
+    requestFcmRegistration();
+    $('loginView').hidden=true;$('appView').hidden=false;
+    setConnection(connectionLabel(activeApiBase),true,'login-success');
+    setStatus('تم تسجيل الدخول. جارٍ تحميل البيانات…','ok');
+    await bootstrap(true);
+    renderAll();
+    await loadShopHeader();
+  }catch(e){setStatus(e.message,'error')}
+}
+
+async function bootstrap(force=false,silent=false){
+  if(!token()||bootstrapBusy)return;
+  requestFcmRegistration();
+  bootstrapBusy=true;
+  try{
+    // A full snapshot is also used as a recovery path. Compare it with the
+    // previously cached snapshot before replacing it, otherwise sales created
+    // during the 30-second snapshot window are silently swallowed.
+    const previousCursor=await getSyncCursor();
+    const cachedSales=await all('sales').catch(()=>[]);
+    const previousSaleIds=new Set([...(state.sales||[]),...(cachedSales||[])].map(x=>String(x?.id??'' )).filter(Boolean));
+    const data=await api('/mobile/bootstrap?limit=500',{preserveConnection:true,timeoutMs:15000});
+    const valid=CACHE_DATA_STORES.some(s=>Array.isArray(data?.[s]));
+    if(!valid)throw new Error('استجابة البيانات من الخادم غير صالحة.');
+    if(previousCursor && Array.isArray(data.sales)){
+      const cursorTime=Date.parse(previousCursor)||0;
+      for(const sale of data.sales){
+        if(!sale||sale.status==='cancelled'||previousSaleIds.has(String(sale.id)))continue;
+        const createdAt=Date.parse(sale.created_at||sale.createdAt||'');
+        // Do not turn the first-ever bootstrap into hundreds of historical alerts.
+        // On subsequent snapshots, only alert for sales newer than the last cursor.
+        if(createdAt>cursorTime)notifyNewMobileSale(sale);
+      }
+    }
+    state={...state,...data};
+    await cacheBootstrapData(data);
+    for(const row of await all('queue')){
+      if(row.entityType==='sale'){
+        const sale=localSaleFromPayload(row,row.payload||{});
+        if(!(state.sales||[]).some(s=>String(s.id)===String(sale.id)))state.sales=[sale,...(state.sales||[])];
+      }else if(row.entityType==='customer'){
+        const id=String(row.payload?.localId||`local-${row.id}`);
+        if(!(state.customers||[]).some(c=>String(c.id)===id))state.customers=[{id,...row.payload,active:true,local_pending:true},...(state.customers||[])];
+      }else if(row.entityType==='expense'){
+        if(!(state.expenses||[]).some(x=>String(x.id)===String(row.id)))state.expenses=[{id:row.id,...row.payload,created_at:row.createdAt,local_pending:true},...(state.expenses||[])];
+      }
+    }
+    await reconcileLocalReferences().catch(()=>{});
+    if(!silent)setStatus('تم تحديث البيانات','ok',{action:true});
+  }catch(e){
+    await loadLocal().catch(()=>{});
+    const reachable=await recoverConnection('bootstrap-failed');
+    if(!silent)setStatus(reachable?'تم الحفاظ على الاتصال بالخادم.':'لا يمكن الوصول للخادم — تم تشغيل البيانات المحلية.','warn');
+  }finally{bootstrapBusy=false}
+}
+
+async function loadLocal(){
+  for(const s of CACHE_DATA_STORES)state[s]=await all(s);
+}
+
+async function enqueue(entityType,payload){
+  const row={id:uid(),entityType,payload,createdAt:new Date().toISOString(),deviceId:deviceId()};
+  await put('queue',row);return row;
+}
+
+async function syncQueue(silent=false){
+  if(!state.online||!activeApiBase)return 0;
+  let totalOk=0;
+  const priorities={product:1,customer:1,customer_payment:2,sale:3,expense:4};
+  const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
+  for(const row of rows){
+    try{
+      const result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload}),preserveConnection:true});
+      if(result?.applied||result?.duplicate){await del('queue',row.id);totalOk++;}
+    }catch{}
+  }
+  await reconcileLocalReferences().catch(()=>{});
+  await renderQueue();
+  return totalOk;
+}
+
+async function syncNow(){
+  // Manual sync: prefer the Android-native LAN endpoint. This avoids
+  // WebView Internet/mixed-content state from blocking a valid hotspot LAN.
+  let reachable=activeApiBase&&state.online ? activeApiBase : '';
+  if(!reachable){
+    const native=nativeDiscoverComputer();
+    if(native){
+      reachable=normalizeApi(native);
+      activeApiBase=reachable;
+      noteConnectionSuccess();
+      setConnection(localLabel(reachable),true,'manual-sync-native');
+    }
+  }
+  if(!reachable)reachable=await recoverConnection('manual-sync');
+  if(!reachable){
+    // A configured local endpoint is still preferable to falsely reporting
+    // the server as unreachable when the UI is already in Local mode.
+    const local=configuredLocalApi()||configuredWifiApi();
+    if(local){
+      reachable=local;
+      activeApiBase=local;
+      setConnection(localLabel(local),true,'manual-sync-configured-local');
+    }
+  }
+  if(!reachable)return setStatus('لا يمكن الوصول إلى خادم نقطة البيع حاليًا.','warn');
+  await syncQueue(false);
+  await bootstrap(false,true);
+  renderAll();
+  setStatus('تمت المزامنة','ok',{action:true});
+}
+function renderAll(){
+  // Preserve the debt-payment form while background sync refreshes the data.
+  const paymentCustomer=$('paymentCustomer')?.value||'';
+  const paymentAmount=$('paymentAmount')?.value??'';
+  const paymentNote=$('paymentNote')?.value??'';
+  renderProducts();renderFavoriteProducts();renderInventory();renderCustomers();renderSales();renderDebtors();renderHomeExtras();renderExpenses();renderQueue();renderOnline();renderStats();populateSelectors();applyPermissionVisibility();
+  if($('paymentCustomer') && paymentCustomer && [...$('paymentCustomer').options].some(o=>o.value===paymentCustomer)) $('paymentCustomer').value=paymentCustomer;
+  if($('paymentAmount')) $('paymentAmount').value=paymentAmount;
+  if($('paymentNote')) $('paymentNote').value=paymentNote;
+}
+
+function renderHomeExtras(){
+  const rows=inventoryProductsSnapshot().filter(p=>p.__status!=='ok').sort((a,b)=>a.__stock-b.__stock).slice(0,5);
+  const alert=$('homeLowStock');
+  if(alert) alert.innerHTML=rows.length
+    ? rows.map(p=>`<div class="lowStockHomeItem"><span>${esc(p.name)}</span><b>${Number(p.current_stock||0)<=0?'نفذ':`متبقي ${Number(p.current_stock||0)}`}</b></div>`).join('')
+    : 'لا توجد تنبيهات.';
+
+  const today=todaySales();
+  const salesTotal=today.reduce((s,x)=>s+Number(x.total||0),0);
+  const debtTotal=(state.debtors||[]).reduce((s,x)=>s+Math.max(0,Number(x.balance||0)),0);
+  if($('homeSalesTotal')) $('homeSalesTotal').textContent=`${money(salesTotal)} دج`;
+  if($('homeInvoiceTotal')) $('homeInvoiceTotal').textContent=String(today.length);
+  if($('homeDebtTotal')) $('homeDebtTotal').textContent=`${money(debtTotal)} دج`;
+}
+
+function renderStats(){
+  const set=(id,v)=>{const el=$(id);if(el)el.textContent=String(v)};
+  const todayTotal=todaySales().reduce((sum,s)=>sum+Number(s.total||0),0);
+  set('statSales',money(todayTotal));
+  set('statProducts',state.products.length);
+  set('statCustomers',state.customers.length);
+  const low=inventoryProductsSnapshot().filter(p=>p.__status==='low').length;
+  set('statLowStock',low);
+  set('inventoryCount',state.products.length);
+}
+
+async function loadShopHeader(){try{const x=await api('/settings',{preserveConnection:true});const name=x?.store?.store_name||x?.store?.name||'';if(name&&$('shopNameLabel'))$('shopNameLabel').textContent=name;}catch{}}
+
+function renderOnline(){
+  const label=state.online
+    ? (state.connection==='سحابي'?'سحابي':state.connection==='شبكي'?'شبكي':'محلي')
+    : 'غير متصل';
+  $('online').textContent=label;
+  $('online').className=`pill topConnection ${state.online?'ok':'warn'}`;
+  if($('connectionModeLabel')) $('connectionModeLabel').textContent=`الوضع: ${connectionMode()==='auto'?'تلقائي':connectionMode()==='local'?'محلي':connectionMode()==='wifi'?'Wi-Fi':'سحابي'}`;
+}
+async function renderQueue(){const el=$('queueCount');if(el)el.textContent=String((await all('queue')).length)}
+function favoriteIds(){return new Set((state.favorites||[]).map(x=>String(x.product_id??x.productId??x.id)));}
+function getPosProductMatches(query){
+  const raw=String(query??'').trim();
+  if(!raw)return [];
+  const q=raw.toLocaleLowerCase('ar');
+  const digits=normalizeScannerValue(raw);
+  return (state.products||[]).filter(p=>{
+    if(!p||p.active===false)return false;
+    const codes=[p.barcode,...(Array.isArray(p.barcodes)?p.barcodes:[])].filter(Boolean).map(x=>String(x).trim());
+    const text=[p.name,p.category,p.unit,p.barcode,...codes].filter(Boolean).join(' ').toLocaleLowerCase('ar');
+    if(text.includes(q))return true;
+    return digits.length>0&&codes.some(code=>{
+      const codeDigits=normalizeScannerValue(code);
+      return codeDigits&&codeDigits.includes(digits);
+    });
+  });
+}
+function renderProducts(){
+  const el=$('productsList');if(!el)return;
+  const query=$('productSearch')?.value||'';
+  const raw=String(query).trim();
+  if(!raw){el.innerHTML='';return;}
+  const rows=getPosProductMatches(raw);
+  const shown=rows.slice(0,40);
+  const favIds=favoriteIds();
+  el.innerHTML=shown.map(p=>{
+    const stock=Number(p.current_stock||0);
+    const out=stock<=0;
+    const codes=[p.barcode,...(Array.isArray(p.barcodes)?p.barcodes:[])].filter(Boolean).map(String);
+    const uniqueCodes=[...new Set(codes)];
+    const isFavorite=favIds.has(String(p.id));
+    return `<div class="row productRow" data-product-row="${esc(p.id)}"><button class="productRowAdd" data-add-product="${esc(p.id)}" type="button" ${out?'disabled aria-disabled="true"':''}><span class="productRowName">${esc(p.name||'سلعة')}<small>${esc(uniqueCodes.join(' · ')||p.category||'')}</small></span><strong class="productRowPrice">${money(p.sale_price)} دج</strong><span class="productRowStock ${out?'low':stock<=Number(p.minimum_stock||0)?'low':'available'}">${out?'نفد':`المخزون ${stock}`}</span></button><button class="productFavoriteToggle ${isFavorite?'active':''}" data-favorite-product="${esc(p.id)}" type="button" aria-label="${isFavorite?'إزالة من المفضلة':'إضافة إلى المفضلة'}" aria-pressed="${isFavorite?'true':'false'}" title="${isFavorite?'إزالة من المفضلة':'إضافة إلى المفضلة'}">${isFavorite?'★':'☆'}</button></div>`;
+  }).join('')||'<p class="empty">لا توجد سلع مطابقة للبحث.</p>';
+  if(rows.length>shown.length)el.insertAdjacentHTML('beforeend',`<p class="subtle">يتم عرض أول ${shown.length} نتيجة من أصل ${rows.length}. أضف أحرفاً لتضييق البحث.</p>`);
+}
+function renderFavoriteProducts(){
+  const el=$('favoriteProducts');if(!el)return;
+  const ids=favoriteIds();const rows=(state.products||[]).filter(p=>ids.has(String(p.id))).slice(0,12);
+  el.innerHTML=rows.map(p=>`<button class="favoriteProductChip" data-id="${esc(p.id)}" type="button"><span>${esc(p.name)}</span><b>${money(p.sale_price)} دج</b></button>`).join('')||'<span class="subtle">لا توجد سلع مفضلة بعد.</span>';
+}
+async function toggleFavoriteMobile(productId){
+  if(!can('products.view'))return setStatus('ليس لديك صلاحية عرض السلع.','warn');
+  try{await api('/favorites/toggle',{method:'POST',body:JSON.stringify({productId})});await incrementalRefresh(true);renderProducts();renderFavoriteProducts();renderInventory();setStatus('تم تحديث المفضلة','ok',{action:true})}catch(e){setStatus(e.message,'error')}
+}
+let inventoryFilter='all';
+let selectedInventoryProducts=new Set();
+let inventoryLastRefreshAt='';
+function inventoryNumber(...values){
+  for(const value of values){
+    if(value===undefined||value===null||String(value).trim()==='')continue;
+    const normalized=String(value).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/,/g,'.').trim();
+    const number=Number(normalized);
+    if(Number.isFinite(number))return number;
+  }
+  return 0;
+}
+function inventoryStockOf(p){return inventoryNumber(p?.current_stock,p?.currentStock,p?.stock);}
+function inventoryMinimumOf(p){return inventoryNumber(p?.minimum_stock,p?.minimumStock,p?.min);}
+function inventoryStatusOf(p){
+  const stock=inventoryStockOf(p),minimum=inventoryMinimumOf(p);
+  if(stock<=0)return 'out';
+  if(minimum>0&&stock<=minimum)return 'low';
+  return 'ok';
+}
+function inventoryProductsSnapshot(){return (state.products||[]).filter(p=>p&&p.active!==false).map(p=>({...p,__stock:inventoryStockOf(p),__minimum:inventoryMinimumOf(p),__status:inventoryStatusOf(p)}));}
+async function loadInventoryProductsMobile(silent=false){
+  if(!can('products.view'))return setStatus('ليس لديك صلاحية عرض المنتجات.','warn');
+  try{
+    const rows=await api('/products',{preserveConnection:true,timeoutMs:20000});
+    if(!Array.isArray(rows))throw new Error('استجابة قائمة المنتجات غير صالحة.');
+    const pending=(state.products||[]).filter(p=>String(p?.id||'').startsWith('local-'));
+    state.products=[...rows.filter(p=>p&&p.active!==false),...pending];
+    await replaceCacheRows('products',state.products);
+    inventoryLastRefreshAt=new Date().toISOString();
+    renderInventory();renderStats();renderHomeExtras();
+    if(!silent)setStatus(`تم تحديث المخزون من الخادم (${rows.length} سلعة).`,'ok',{action:true});
+    return true;
+  }catch(error){
+    renderInventory();
+    if(!silent)setStatus(`تعذر تحديث المخزون من الخادم؛ المعروض بيانات الجهاز المحفوظة. ${error?.message||''}`,'warn',{autoHide:false});
+    return false;
+  }
+}
+function renderInventory(){
+  const q=($('inventorySearch')?.value||'').trim().toLocaleLowerCase('ar');
+  const products=inventoryProductsSnapshot();
+  const validIds=new Set(products.map(p=>String(p.id)));
+  selectedInventoryProducts=new Set([...selectedInventoryProducts].filter(id=>validIds.has(String(id))));
+  const favIds=favoriteIds();
+  const counts={all:products.length,low:products.filter(p=>p.__status==='low').length,out:products.filter(p=>p.__status==='out').length,favorites:products.filter(p=>favIds.has(String(p.id))).length};
+  const summary=$('inventorySummary');
+  if(summary)summary.textContent=`إجمالي ${counts.all} سلعة · منخفض المخزون ${counts.low} · نافد ${counts.out} · آخر تحديث ${inventoryLastRefreshAt?new Date(inventoryLastRefreshAt).toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'}):'من البيانات المحفوظة'}`;
+  document.querySelectorAll('[data-inventory-filter]').forEach(b=>{
+    const key=b.dataset.inventoryFilter||'all',label=b.dataset.filterLabel||({all:'الكل',low:'مخزون منخفض',out:'نافد'}[key]||key);
+    b.textContent=key==='all'?`${label} (${counts.all})`:`${label} (${counts[key]||0})`;
+    b.classList.toggle('active',key===inventoryFilter);
+  });
+  const rows=products.filter(p=>{
+    const codes=[p.barcode,...(Array.isArray(p.barcodes)?p.barcodes:[])].filter(Boolean).join(' ');
+    const matches=!q||`${p.name||''} ${codes} ${p.category||''} ${p.unit||''}`.toLocaleLowerCase('ar').includes(q);
+    const stockMatches=inventoryFilter==='all'||(inventoryFilter==='favorites'?favIds.has(String(p.id)):p.__status===inventoryFilter);
+    return matches&&stockMatches;
+  });
+  const el=$('productsListInventory');if(!el)return;
+  el.innerHTML=rows.map(p=>{
+    const id=String(p.id), codes=[p.barcode,...(Array.isArray(p.barcodes)?p.barcodes:[])].filter(Boolean);
+    const uniqueCodes=[...new Set(codes.map(String))];
+    const statusLabel=p.__status==='out'?'نافد':p.__status==='low'?'مخزون منخفض':'متوفر';
+    const stockClass=p.__status==='out'?'out':p.__status==='low'?'low':'available';
+    const favorite=favIds.has(id);
+    return `<div class="row inventoryProductRow"><button class="inventoryProductMain" data-edit-id="${esc(p.id)}" type="button"><span><b>${esc(p.name)}</b><small>${esc(uniqueCodes.join(' · ')||'بدون باركود')} · ${esc(p.category||'بدون تصنيف')}</small></span><strong>${money(p.sale_price)} دج<br><small class="inventoryStockValue ${stockClass}">المخزون ${p.__stock} / الحد ${p.__minimum} · ${statusLabel}</small></strong></button><div class="inventoryRowActions"><button class="inventorySelectBtn" data-select-product="${esc(p.id)}" type="button" aria-pressed="${selectedInventoryProducts.has(id)}" title="تحديد للحذف الجماعي">${selectedInventoryProducts.has(id)?'☑':'□'}</button><button class="smallAction inventoryFavoriteBtn ${favorite?'active':''}" data-favorite-product="${esc(p.id)}" type="button" aria-label="${favorite?'إزالة من المفضلة':'إضافة إلى المفضلة'}" aria-pressed="${favorite?'true':'false'}" title="${favorite?'إزالة من المفضلة':'إضافة إلى المفضلة'}">${favorite?'★':'☆'}</button><button class="inventoryEditBtn" data-edit-id="${esc(p.id)}" type="button" title="تعديل">✎</button><button class="inventoryDeleteBtn" data-delete-product="${esc(p.id)}" type="button" title="حذف">⌫</button></div></div>`;
+  }).join('')||`<p class="empty">${inventoryFilter==='low'?'لا توجد سلع منخفضة المخزون حسب الحد الأدنى المحدد.':inventoryFilter==='out'?'لا توجد سلع نافدة.':inventoryFilter==='favorites'?'لا توجد سلع مفضلة.':'لا توجد منتجات مطابقة.'}</p>`;
+  const bulk=$('bulkDeleteProductsBtn');if(bulk){bulk.disabled=selectedInventoryProducts.size===0;bulk.textContent=`حذف المحدد (${selectedInventoryProducts.size})`;}
+  const selectedSummary=$('selectedProductsSummary');if(selectedSummary)selectedSummary.textContent=selectedInventoryProducts.size?`تم تحديد ${selectedInventoryProducts.size} سلعة. سيتم حذف المحدد من جميع الفلاتر بعد التأكيد.`:'لم يتم تحديد منتجات.';
+  const clear=$('clearSelectedProductsBtn');if(clear)clear.disabled=selectedInventoryProducts.size===0;
+  const selectVisible=$('selectVisibleProductsBtn');if(selectVisible){const selectable=rows.filter(p=>!String(p.id).startsWith('local-'));selectVisible.disabled=!selectable.length||selectable.every(p=>selectedInventoryProducts.has(String(p.id)));selectVisible.textContent=selectable.length&&selectable.every(p=>selectedInventoryProducts.has(String(p.id)))?'تم تحديد نتائج القائمة':'تحديد نتائج القائمة';}
+}
+function exportProductsMobile(){
+  if(!can('products.view'))return setStatus('ليس لديك صلاحية تصدير المنتجات.','warn');
+  void (async()=>{
+    try{
+      let rows=[],exportSource='برنامج الكمبيوتر';
+      if(bazaarConnected()){
+        try{rows=await api('/products',{preserveConnection:true,timeoutMs:20000});}
+        catch{rows=state.products||[];exportSource='البيانات المحفوظة على الهاتف وقد لا تكون محدثة';}
+      }else{rows=state.products||[];exportSource='البيانات المحفوظة على الهاتف وقد لا تكون محدثة';}
+      if(!Array.isArray(rows)||!rows.filter(p=>p&&p.active!==false).length)return setStatus('لا توجد منتجات لتصديرها.','warn');
+      const headers=['اسم السلعة','الباركود الرئيسي','الباركودات الإضافية','التصنيف','الوحدة','سعر الشراء','سعر البيع','المخزون الحالي','الحد الأدنى','الحالة','قيمة المخزون بسعر الشراء'];
+      const safeText=value=>{const text=String(value??'');return /^[\s]*[=+@\-]/.test(text)?`'${text}`:text;};
+      const cell=value=>`"${String(value??'').replace(/"/g,'""')}"`;
+      const lines=[headers,...rows.filter(p=>p&&p.active!==false).map(p=>{
+        const stock=inventoryStockOf(p),minimum=inventoryMinimumOf(p),status=inventoryStatusOf(p);
+        return [safeText(p.name),safeText(p.barcode),safeText((Array.isArray(p.barcodes)?p.barcodes:[]).filter(code=>String(code)!==String(p.barcode||'')).join(' ; ')),safeText(p.category),safeText(p.unit),inventoryNumber(p.purchase_price,p.purchasePrice),inventoryNumber(p.sale_price,p.salePrice),stock,minimum,status==='out'?'نافد':status==='low'?'منخفض':'متوفر',stock*inventoryNumber(p.purchase_price,p.purchasePrice)];
+      }).map(row=>row.map(cell).join(','))];
+      const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+      const fileName=`المنتجات-والمخزون-${new Date().toISOString().slice(0,10)}.csv`;
+      const exportedCount=rows.filter(p=>p&&p.active!==false).length;
+      deliverFileMobile(blob,fileName);
+      setStatus(`تم تجهيز ${exportedCount} سلعة للتصدير. مصدر البيانات: ${exportSource}.`,'ok',{action:true});
+    }catch(error){setStatus(error?.message||'تعذر تصدير المنتجات.','error')}
+  })();
+}
+function selectVisibleInventoryProductsMobile(){
+  const q=($('inventorySearch')?.value||'').trim().toLocaleLowerCase('ar');
+  const products=inventoryProductsSnapshot();
+  const visible=products.filter(p=>{
+    const codes=[p.barcode,...(Array.isArray(p.barcodes)?p.barcodes:[])].filter(Boolean).join(' ');
+    const matches=!q||`${p.name||''} ${codes} ${p.category||''} ${p.unit||''}`.toLocaleLowerCase('ar').includes(q);
+    return matches&&(inventoryFilter==='all'||p.__status===inventoryFilter)&&!String(p.id).startsWith('local-');
+  });
+  const allSelected=visible.length>0&&visible.every(p=>selectedInventoryProducts.has(String(p.id)));
+  for(const p of visible){const id=String(p.id);if(allSelected)selectedInventoryProducts.delete(id);else selectedInventoryProducts.add(id);}
+  renderInventory();
+}
+function clearSelectedInventoryProductsMobile(){selectedInventoryProducts.clear();renderInventory();}
+async function bulkDeleteProductsMobile(){
+  const ids=[...selectedInventoryProducts].map(String);
+  if(!ids.length)return setStatus('حدد سلعة واحدة على الأقل أولاً.','warn');
+  if(!bazaarConnected())return setStatus('الحذف الجماعي يحتاج اتصالًا بالخادم.','warn');
+  const localIds=ids.filter(id=>id.startsWith('local-'));
+  if(localIds.length)return setStatus('توجد سلع محلية لم تتم مزامنتها؛ أزل تحديدها أو انتظر المزامنة.','warn');
+  if(!confirm(`سيتم حذف ${ids.length} سلعة. لا يمكن التراجع عن هذه العملية. هل تريد المتابعة؟`))return;
+  const failed=[];let deleted=0;
+  for(const id of ids){
+    try{
+      await api(`/products/${encodeURIComponent(id)}`,{method:'DELETE'});
+      state.products=(state.products||[]).filter(p=>String(p.id)!==id);
+      await del('products',id);
+      deleted++;
+    }catch(error){failed.push({id,message:error?.message||'تعذر الحذف'});}
+  }
+  selectedInventoryProducts=new Set(failed.map(x=>x.id));
+  await replaceCacheRows('products',state.products||[]).catch(()=>{});
+  renderAll();
+  const detail=failed.length?` فشل حذف ${failed.length}: ${failed.slice(0,3).map(x=>x.id).join('، ')}.`:'';
+  setStatus(failed.length?`تم حذف ${deleted} من ${ids.length} سلعة.${detail}`:`تم حذف ${deleted} سلعة بنجاح.`,failed.length?'warn':'ok',{action:true,autoHide:!failed.length});
+}
+function renderCustomers(){
+  const q=($('customerSearch')?.value||'').trim().toLowerCase();
+  const source=customerDirectoryLoaded?customerDirectoryRows:(state.customers||[]).filter(c=>customerDirectoryMode==='inactive'?c.active===false:c.active!==false);
+  const rows=source.filter(c=>!q||`${c.name||''} ${c.phone||''} ${c.address||''}`.toLowerCase().includes(q));
+  const knownBalances=rows.filter(c=>c.balance!=null||customerDirectoryMode==='active');
+  const debtTotal=knownBalances.reduce((sum,c)=>sum+Math.max(0,Number((c.balance??debtFor(c.id))||0)),0);
+  const summary=$('customerDirectorySummary');
+  if(summary)summary.innerHTML=`<b>${rows.length}</b> عميل في هذه القائمة · إجمالي الأرصدة ${knownBalances.length===rows.length?'المستحقة':'المتاحة'}: <b>${money(debtTotal)} دج</b>`;
+  document.querySelectorAll('[data-customer-status]').forEach(b=>b.classList.toggle('active',b.dataset.customerStatus===customerDirectoryMode));
+  $('customersList').innerHTML=rows.map(c=>`<button class="row customerRow" data-id="${esc(c.id)}" type="button"><span><b>${esc(c.name||'عميل')}${c.active===false?'<i class="customerInactiveBadgeMobile">معطّل</i>':''}</b><small>${esc(c.phone||c.address||'')}</small></span><span>${c.balance==null&&customerDirectoryMode==='inactive'?'—':`${money(c.balance??debtFor(c.id))} دج`}</span></button>`).join('')||`<p class="empty">${customerDirectoryMode==='inactive'?'لا يوجد عملاء معطّلون.':'لا يوجد عملاء نشطون.'}</p>`;
+}
+async function loadCustomerDirectoryMobile(){
+  if(bazaarConnected()){
+    try{
+      const inactive=customerDirectoryMode==='inactive';
+      const rows=await api(`/customers?status=${inactive?'inactive':'active'}`);
+      if(inactive){
+        // The current server's listDebtors() only returns active customers;
+        // use the existing customer-detail endpoint for inactive balances.
+        customerDirectoryRows=await Promise.all((Array.isArray(rows)?rows:[]).map(async c=>{
+          try{const detail=await api(`/customers/${encodeURIComponent(c.id)}`);return {...c,balance:Number(detail?.balance||0)};}
+          catch{return {...c,balance:null};}
+        }));
+      }else{
+        const debts=await api('/customers/debts');
+        const debtMap=new Map((Array.isArray(debts)?debts:[]).map(x=>[String(x.id),Number(x.balance||0)]));
+        customerDirectoryRows=(Array.isArray(rows)?rows:[]).map(c=>({...c,balance:debtMap.get(String(c.id))||0}));
+      }
+      customerDirectoryLoaded=true;
+    }catch(e){
+      customerDirectoryLoaded=false;
+      setStatus(e.message||'تعذر تحديث قائمة العملاء؛ يتم عرض البيانات المحلية.','warn');
+    }
+  }else{
+    customerDirectoryRows=(state.customers||[]).filter(c=>customerDirectoryMode==='inactive'?c.active===false:c.active!==false);
+    customerDirectoryLoaded=true;
+  }
+  renderCustomers();
+}
+async function setCustomerDirectoryMode(mode){
+  if(!['active','inactive'].includes(mode))return;
+  customerDirectoryMode=mode;customerDirectoryLoaded=false;
+  if($('customerSearch'))$('customerSearch').value='';
+  await loadCustomerDirectoryMobile();
+}
+async function toggleCustomerStatusMobile(id){
+  const detail=window.mobileCustomerDetailData;
+  const c=customerDirectoryRows.find(x=>String(x.id)===String(id))||(state.customers||[]).find(x=>String(x.id)===String(id))||(detail&&String(detail.id)===String(id)?detail:null);
+  if(!c||c.is_default)return;
+  if(!bazaarConnected())return setStatus('تغيير حالة العميل يحتاج اتصالًا بالخادم.','warn');
+  const nextActive=c.active===false;
+  const promptText=nextActive?`هل تريد إعادة تفعيل العميل «${c.name}»؟ سيظهر مجددًا في شاشة المبيعات.`:`هل تريد تعطيل العميل «${c.name}»؟ ستبقى فواتيره ودفعاته وديونه محفوظة، ولن يظهر في شاشة المبيعات.`;
+  if(!confirm(promptText))return;
+  try{
+    await api(`/customers/${encodeURIComponent(id)}/status`,{method:'PATCH',body:JSON.stringify({active:nextActive})});
+    c.active=nextActive;
+    if(window.mobileCustomerDetailData&&String(window.mobileCustomerDetailData.id)===String(id))window.mobileCustomerDetailData.active=nextActive;
+    setStatus(nextActive?'تمت إعادة تفعيل العميل.':'تم تعطيل العميل مع الاحتفاظ بسجلاته.','ok',{action:true});
+    await bootstrap(true,true);
+    await loadCustomerDirectoryMobile();
+    if(customerDetailId===String(id)){
+      const button=$('toggleCustomerStatusBtn');
+      if(button){button.textContent=nextActive?'تعطيل العميل':'إعادة تفعيل العميل';button.classList.toggle('primary',!nextActive);button.classList.toggle('dangerText',nextActive);}
+      const heading=$('customerDetailContent')?.querySelector('.customerDetailHead h2');
+      if(heading){const badge=heading.querySelector('.customerInactiveBadgeMobile');if(!nextActive&&!badge){const tag=document.createElement('i');tag.className='customerInactiveBadgeMobile';tag.textContent='معطّل';heading.appendChild(tag);}else if(nextActive&&badge)badge.remove();}
+    }
+  }catch(e){setStatus(e.message||(nextActive?'تعذر تفعيل العميل.':'تعذر تعطيل العميل.'),'error')}
+}
+function debtFor(id){return Number((state.debtors||[]).find(x=>String(x.id)===String(id))?.balance||0)}
+function todaySales(){
+  const now=new Date();
+  const y=now.getFullYear(),m=now.getMonth(),d=now.getDate();
+  return (state.sales||[]).filter(s=>{const dt=new Date(s.created_at||s.createdAt||0);return dt.getFullYear()===y&&dt.getMonth()===m&&dt.getDate()===d});
+}
+let invoiceFilterMode='all';
+function renderSales(){
+  const allRows=todaySales();
+  const search=($('invoiceSearch')?.value||'').trim().toLowerCase();
+  const rows=allRows.filter(s=>{
+    const customerId=s.customer_id||s.customerId;
+    const kind=customerId?'customer':'guest';
+    if(invoiceFilterMode!=='all' && kind!==invoiceFilterMode)return false;
+    if(!search)return true;
+    return `${s.invoice_number||s.id||''} ${s.customer_name||'زبون'}`.toLowerCase().includes(search);
+  });
+  const count=$('todayInvoiceCount');if(count)count.textContent=String(rows.length);
+  const label=$('invoiceCountLabel');if(label)label.textContent=`${rows.length} فاتورة`;
+  const salesList=$('salesList');
+  if(salesList) salesList.innerHTML=allRows.slice(0,30).map(s=>`<div class="row"><span><b>#${esc(s.invoice_number||s.id)}</b><small>${esc(s.customer_name||'زبون')}</small></span><span>${money(s.total)} دج<br><small>${money(s.paid)} مدفوع</small></span></div>`).join('')||'<p class="empty">لا توجد مبيعات محلية.</p>';
+  const list=$('todayInvoicesList');
+  if(list) list.innerHTML=rows.map(s=>{
+    const kind=(s.customer_id||s.customerId)?'عميل':'زبون';
+    return `<div class="invoiceRow"><button class="viewInvoice" data-invoice-id="${esc(s.id)}" data-invoice-number="${esc(s.invoice_number||'')}" type="button">⌕</button><div class="invoiceMeta"><strong>#${esc(s.invoice_number||s.id)}</strong><small>${esc(kind)} · ${esc(s.customer_name||'زبون')}</small></div><div class="invoiceAmount">${money(s.total)} دج</div></div>`
+  }).join('')||'<p class="empty">لا توجد فواتير مطابقة.</p>';
+}
+function openInvoiceList(){
+  showScreen('todayInvoicesScreen');renderSales();
+}
+function code128Svg(value){
+  // Invoice barcode only: real Code 128-B, numeric payload, scanner-friendly.
+  // This is intentionally separate from product barcodes.
+  const clean=String(value??'').replace(/\D/g,'');
+  if(!clean)return '';
+  const patterns=[
+    '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
+    '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+    '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
+    '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+    '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
+    '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+    '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
+    '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+    '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
+    '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+    '114131','311141','411131','211412','211214','211232','2331112'
+  ];
+  // Code 128-B ASCII values: space=0 ... underscore=95. Digits are ASCII 48..57.
+  const codes=[104,...clean.split('').map(ch=>48<=ch.charCodeAt(0)&&ch.charCodeAt(0)<=57?ch.charCodeAt(0)-32:0)];
+  let checksum=codes[0];
+  for(let i=1;i<codes.length;i++)checksum+=codes[i]*i;
+  checksum%=103;
+  codes.push(checksum,106);
+  const module=2.5, quiet=24, barHeight=96, top=4;
+  let x=quiet, bars='';
+  for(const code of codes){
+    const pat=patterns[code];
+    let black=true;
+    for(const n of pat){
+      const w=Number(n)*module;
+      if(black)bars+=`<rect class="barcodeBar" x="${x}" y="${top}" width="${w}" height="${barHeight}"/>`;
+      x+=w; black=!black;
+    }
+  }
+  const width=x+quiet, height=barHeight+top*2;
+  return `<svg class="invoiceBarcodeSvg" viewBox="0 0 ${width} ${height}" role="img" aria-label="باركود الفاتورة ${esc(clean)}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges"><rect class="barcodeBg" x="0" y="0" width="${width}" height="${height}"/>${bars}</svg>`;
+}
+function formatInvoiceNumberMobile(value){
+  const digits=String(value??'').replace(/\D/g,'');
+  return digits?digits.slice(-6).padStart(6,'0'):String(value??'');
+}
+function countDistinctInvoiceProductsMobile(items){
+  const keys=new Set();
+  for(const item of Array.isArray(items)?items:[]){
+    const key=item?.product_id??item?.productId??item?.id??item?.barcode??item?.name;
+    if(key!=null&&String(key).trim())keys.add(String(key).trim());
+  }
+  return keys.size;
+}
+function invoiceMoneyMobile(value){
+  return `<bdi class="desktopInvoiceMoney" dir="rtl">${money(value)}دج</bdi>`;
+}
+function buildMobileInvoiceBarcode(value){
+  const clean=String(value??'').replace(/\D/g,'');
+  if(!clean)return '';
+  // Match the desktop Code 128-C encoder: two digits per symbol.
+  const patterns=['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','2331112'];
+  const digits=clean.length%2?`0${clean}`:clean;
+  const values=[];for(let i=0;i<digits.length;i+=2)values.push(Number(digits.slice(i,i+2)));
+  let checksum=105;values.forEach((v,i)=>{checksum+=v*(i+1)});
+  const codes=[105,...values,checksum%103,106],quiet=12,module=2,xStart=quiet*module;
+  let x=xStart,bars='';
+  for(const code of codes){let black=true;for(const n of patterns[code]){const w=Number(n)*module;if(black)bars+=`<rect x="${x}" y="2" width="${w}" height="78"/>`;x+=w;black=!black;}}
+  const width=x+quiet*module;
+  return `<svg class="desktopInvoiceBarcode" viewBox="0 0 ${width} 82" preserveAspectRatio="none" role="img" aria-label="باركود الفاتورة" shape-rendering="crispEdges"><rect width="${width}" height="82" fill="#fff"/>${bars}</svg>`;
+}
+function saleStatusMetaMobile(sale){
+  const status=String(sale?.status||'').trim().toLowerCase();
+  if(status==='cancelled')return {key:'cancelled',label:'ملغاة',note:'هذه الفاتورة ملغاة ولا تمثل مبيعاً صافياً.',canEdit:false,canCancel:false,canReturn:false};
+  if(status==='returned')return {key:'returned',label:'مرتجعة بالكامل',note:'تم إرجاع الفاتورة بالكامل. المبالغ المطبوعة هي بيانات الفاتورة الأصلية.',canEdit:false,canCancel:false,canReturn:false};
+  if(status==='partially_returned')return {key:'partially_returned',label:'مرتجع جزئي',note:'تم تسجيل مرتجع جزئي. المبالغ المطبوعة هي إجمالي الفاتورة الأصلية قبل المرتجع.',canEdit:false,canCancel:true,canReturn:true};
+  return {key:'completed',label:'مكتملة',note:'',canEdit:true,canCancel:true,canReturn:true};
+}
+function saveInvoicePdfMobile(){
+  const card=$('invoiceDetailCard'),receipt=card?.querySelector('.desktopReceipt80');
+  if(!receipt)return setStatus('افتح تفاصيل الفاتورة أولاً قبل حفظها PDF.','warn');
+  const css=`@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;direction:rtl;font-family:Tahoma,Arial,sans-serif}.desktopReceipt80{width:74mm;max-width:74mm;margin:0 auto;padding:2mm 0;background:#fff;color:#111;direction:rtl;text-align:right;font-size:12px}.desktopReceipt80 *{box-sizing:border-box;min-width:0}.desktopInvoiceHeader{text-align:center;padding:0 1mm 2mm}.desktopInvoiceBrandRow{display:flex;align-items:center;justify-content:center;gap:5px}.desktopInvoiceLogo{width:28px;height:28px;object-fit:contain}.desktopInvoiceShop{font-size:21px;font-weight:900}.desktopInvoiceSubtitle,.desktopInvoiceContact{font-size:11px;font-weight:700;margin-top:2px}.desktopInvoiceDash{border-top:1px dashed #111;margin:6px 0}.desktopInvoiceTitle{text-align:center;font-weight:900;font-size:18px;padding:2px 0;margin:5px auto}.desktopInvoiceMeta{font-size:11px;line-height:1.7}.desktopInvoiceMeta>div,.desktopInvoiceTotals>div{display:flex;justify-content:space-between;gap:5px}.desktopInvoiceTable{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;margin-top:5px}.desktopInvoiceTable th,.desktopInvoiceTable td{border:1px solid #111;padding:6px 3px;text-align:center;overflow-wrap:anywhere}.desktopInvoiceTable th:first-child,.desktopInvoiceTable td:first-child{text-align:right}.desktopInvoiceCount{font-size:11px;font-weight:800;margin:5px 0}.desktopInvoiceTotals{margin-top:4px}.desktopInvoiceTotals>div{margin:3px 0;font-size:11px;font-weight:700}.desktopInvoiceTotals .desktopInvoiceGrand{border-bottom:1px dashed #111;padding:6px 0;font-size:14px;font-weight:900}.desktopInvoiceBarcodeWrap{text-align:center;margin-top:7px}.desktopInvoiceBarcode{display:block;width:65mm;max-width:100%;height:38px;margin:0 auto}.desktopInvoiceFooter{text-align:center;font-size:11px;font-weight:800;line-height:1.6;margin-top:7px}.desktopInvoiceThanks{margin-top:5px;font-weight:900;text-align:center}.desktopInvoiceStatus{margin:5px 0;padding:5px;border:1px solid #111;text-align:center;font-weight:900}`;
+  const html=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>فاتورة Bazaar</title><style>${css}</style></head><body>${receipt.outerHTML}</body></html>`;
+  if(window.AndroidAuth?.printHtmlAsPdf){
+    const accepted=window.AndroidAuth.printHtmlAsPdf('فاتورة-Bazaar',html);
+    if(!accepted)return setStatus('تعذر فتح نافذة حفظ الفاتورة PDF.','error');
+    setStatus('اختر «Save as PDF / حفظ كملف PDF» ثم حدد مجلد الحفظ.','ok',{action:true});
+  }else{
+    const w=window.open('','_blank');if(!w)return setStatus('اسمح بفتح نافذة الطباعة ثم أعد المحاولة.','warn');
+    w.onload=()=>setTimeout(()=>{try{w.focus();w.print();}catch{}},250);w.document.open();w.document.write(html);w.document.close();
+  }
+}
+function printInvoiceMobile(){
+  document.body.classList.add('printInvoiceMode');
+  const done=()=>document.body.classList.remove('printInvoiceMode');
+  window.addEventListener('afterprint',done,{once:true});
+  setTimeout(()=>{try{window.print()}catch(e){done();setStatus('الطباعة غير مدعومة في هذا الجهاز.','warn')}},80);
+  setTimeout(done,5000);
+}
+async function openInvoiceDetail(id){
+  let s=state.sales.find(x=>String(x.id)===String(id));
+  // Fetch the current invoice while online: its status may have changed after a return/cancellation.
+  if(bazaarConnected()){
+    try{
+      const invoiceNo=s?.invoice_number||s?.invoiceNumber||'';
+      const search=invoiceNo||String(id||'');
+      const rows=await api(`/sales?limit=500&search=${encodeURIComponent(search)}`);
+      const fresh=(rows||[]).find(x=>String(x.id)===String(id)||(invoiceNo&&String(x.invoice_number||x.invoiceNumber)===String(invoiceNo)));
+      if(fresh){s=fresh;state.sales=(state.sales||[]).map(x=>String(x.id)===String(id)?fresh:x);}
+    }catch(e){}
+  }
+  if(!s)return setStatus('الفاتورة غير موجودة.','error');
+  const items=Array.isArray(s.items)?s.items:[];
+  const card=$('invoiceDetailCard');
+  const customerName=s.customer_name||s.customer?.name||s.customer||'زبون';
+  const isDefaultCustomer=Boolean(s.customer_is_default??s.customerIsDefault??s.is_default_customer??s.isDefaultCustomer??(customerName==='زبون'||customerName==='زبون نقدي'));
+  const invoiceTitle=isDefaultCustomer?'زبون':'عميل';
+  const saleStatus=saleStatusMetaMobile(s);
+  const invoiceStatusHtml=`<div class="desktopInvoiceStatus ${saleStatus.key}"><b>حالة الفاتورة: ${saleStatus.label}</b>${saleStatus.note?`<small>${esc(saleStatus.note)}</small>`:''}</div>`;
+  const invoiceNo=formatInvoiceNumberMobile(s.invoice_number||s.invoiceNumber||s.id||'');
+  const total=Number(s.total??0),subtotal=Number(s.subtotal??total),paid=Number(s.paid??0),remaining=Math.max(0,total-paid);
+  const previousDebt=Number(s.customer_previous_debt??s.customerPreviousDebt??0);
+  const totalDebt=Number(s.customer_total_debt??s.customerTotalDebt??0);
+  const createdAt=s.created_at||s.createdAt||new Date().toISOString();
+  const date=new Date(createdAt);
+  const dateText=Number.isNaN(date.getTime())?'':`${date.toLocaleDateString('ar-DZ')} ${date.toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'})}`;
+  const ps={...MOBILE_PRINT_DEFAULTS,...mobilePrintSettings};
+  const productCount=countDistinctInvoiceProductsMobile(items);
+  const rows=items.map((item,index)=>{
+    const qty=Number(item.quantity)||1;
+    const price=Number(item.price??item.unit_price)||0;
+    return `<tr><td class="desktopInvoiceProduct">${esc(item.name||'سلعة')}</td><td>${qty}</td><td>${money(price)}</td><td>${money(price*qty)}</td></tr>`;
+  }).join('');
+  const logo=ps.showLogo?(mobilePrintLogo?`<img class="desktopInvoiceLogo" src="${esc(mobilePrintLogo)}" alt="شعار المحل">`:'<span class="desktopInvoiceLogoFallback">▰</span>'):'';
+  const shopName=mobilePrintStore.shopName||ps.shopName||'كل شيء بالمعقول';
+  const address=mobilePrintStore.address||ps.address||'';
+  const phone=mobilePrintStore.phone||ps.phone||'';
+  const customer= !isDefaultCustomer ? `<div><span>العميل:</span><b>${esc(customerName)}</b></div>`:'';
+  const customerPhone=s.customer_phone||s.customerPhone||'';
+  const meta=`<div><span>رقم الفاتورة:</span><b>${esc(invoiceNo)}</b></div>${ps.showDate?`<div><span>التاريخ:</span><b>${esc(dateText)}</b></div>`:''}${customer}${customerPhone?`<div><span>الهاتف:</span><b>${esc(customerPhone)}</b></div>`:''}`;
+  const totals=isDefaultCustomer
+    ? `<div class="desktopInvoiceGrand"><span>المجموع النهائي:</span>${invoiceMoneyMobile(total)}</div>`
+    : `<div><span>المجموع الفرعي:</span>${invoiceMoneyMobile(subtotal)}</div>
+       <div><span>المبلغ المدفوع:</span>${invoiceMoneyMobile(paid)}</div>
+       <div><span>المتبقي:</span>${invoiceMoneyMobile(remaining)}</div>
+       <div class="desktopInvoiceGrand"><span>المجموع النهائي:</span>${invoiceMoneyMobile(total)}</div>
+       <div><span>الدين السابق:</span>${invoiceMoneyMobile(previousDebt)}</div>
+       <div class="desktopInvoiceDebtNew"><span>الدين الجديد:</span>${invoiceMoneyMobile(totalDebt|| (previousDebt+remaining))}</div>`;
+  const footerLines=String(ps.footer||'').split('\n').map(line=>`<div>${esc(line)}</div>`).join('');
+  card.innerHTML=`<div class="desktopReceipt80" dir="rtl">
+    <header class="desktopInvoiceHeader"><div class="desktopInvoiceBrandRow">${logo}<div><div class="desktopInvoiceShop">${esc(shopName)}</div><div class="desktopInvoiceSubtitle">${esc(ps.shopSubtitle||'نقطة بيع')}</div></div></div>
+      ${address?`<div class="desktopInvoiceContact">${esc(address).replace(/\n/g,'<br>')}</div>`:''}${phone?`<div class="desktopInvoiceContact">☎ ${esc(phone)}</div>`:''}
+    </header>
+    <div class="desktopInvoiceDash"></div><div class="desktopInvoiceTitle">${invoiceTitle}</div>
+    ${invoiceStatusHtml}
+    ${meta?`<section class="desktopInvoiceMeta">${meta}</section>`:''}
+    ${ps.showItems?`<div class="desktopInvoiceDash"></div><table class="desktopInvoiceTable"><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>`:''}
+    <div class="desktopInvoiceCount">عدد المنتجات: ${productCount}</div><div class="desktopInvoiceDash"></div>
+    <section class="desktopInvoiceTotals">${totals}</section>
+    ${ps.barcodeEnabled?`<div class="desktopInvoiceBarcodeWrap">${buildMobileInvoiceBarcode(invoiceNo)}</div>`:''}
+    <footer class="desktopInvoiceFooter">${footerLines}<div class="desktopInvoiceThanks"><span>شكراً على زيارتكم</span></div></footer>
+  </div>
+  <div class="invoiceDetailActions">${saleStatus.canEdit?`<button class="smallAction" data-detail-edit-sale="${esc(s.id)}" type="button">تعديل</button>`:''}${saleStatus.canReturn?`<button class="smallAction" data-detail-return-sale="${esc(s.id)}" type="button">مرتجع</button>`:''}${saleStatus.canCancel?`<button class="smallAction dangerText" data-detail-cancel-sale="${esc(s.id)}" type="button">إلغاء</button>`:''}<button class="smallAction" data-share-invoice="${esc(s.id)}" type="button">مشاركة</button></div>`;
+  showScreen('invoiceDetailScreen');
+}
+async function shareInvoiceMobile(id){
+  const s=(state.sales||[]).find(x=>String(x.id)===String(id)); if(!s)return;
+  const text=`فاتورة #${s.invoice_number||s.id}\n${s.customer_name||'زبون'}\nالإجمالي: ${money(s.total)} دج\nالمدفوع: ${money(s.paid)} دج`;
+  try{if(navigator.share){await navigator.share({title:`فاتورة #${s.invoice_number||s.id}`,text});setStatus('تم فتح المشاركة.','ok',{action:true});}else if(navigator.clipboard){await navigator.clipboard.writeText(text);setStatus('تم نسخ ملخص الفاتورة.','ok',{action:true});}else setStatus(text,'ok',{autoHide:false});}catch(e){if(e?.name!=='AbortError')setStatus(e.message||'تعذر مشاركة الفاتورة.','warn')}}
+
+function showScreen(id,push=true){
+  document.querySelectorAll('.screen').forEach(x=>x.hidden=true);
+  const target=$(id);if(target)target.hidden=false;
+  const home=id==='homeScreen';document.body.classList.toggle('nonHomeView',!home);
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',home&&x.dataset.tab===id));
+  if(push&&history.pushState)history.pushState({screen:id},'',`#${id}`);
+  window.scrollTo({top:0,behavior:'smooth'});
+  if(id==='reportsScreen'){renderReportPeriods();void loadReportsMobile();}
+  if(id==='inventoryScreen')void loadInventoryProductsMobile(true);
+  if(id==='inventoryMovementsScreen')void loadInventoryMovementsMobile();
+  if(id==='inventoryHistoryScreen')void loadInventoryHistoryMobile();
+  if(id==='salesManagementScreen')void loadSalesManagement();
+  if(id==='customersScreen')void loadCustomerDirectoryMobile();
+  if(id==='catalogScreen')void loadCatalogMobile();
+  if(id==='settingsScreen')void loadSettingsMobile();
+  if(id==='printScreen')void loadPrintSettingsMobile();
+  if(id==='usersScreen')void loadUsersMobile();
+  if(id==='permissionsScreen')void loadPermissionsMobile();
+  if(id==='barcodeLabelsScreen')renderBarcodeLabelsMobile();
+  if(id==='backupScreen'){void loadBackupMobile();void loadBackupScheduleMobile();}
+  if(id==='connectionScreen')renderConnectionModes();
+  if(id==='zakatScreen')void loadZakatMobile();
+  if(id==='stocktakeScreen'){renderStocktakeRange();void loadStocktakeMobile();}
+  if(id==='suppliersScreen')void loadSuppliersMobile();
+}
+window.addEventListener('popstate',()=>{const id=location.hash.slice(1)||'homeScreen';showScreen($(id)?id:'homeScreen',false)});
+let inventoryHistoryRowsMobile=[];
+let inventoryHistoryPageMobile=1;
+const INVENTORY_HISTORY_PAGE_SIZE=20;
+function inventoryHistoryDirection(row){
+  const type=String(row?.type||'').toUpperCase(),qty=Number(row?.quantity??row?.change_quantity??row?.delta??0);
+  return ['ADJUSTMENT_IN','OPENING','RETURN'].includes(type)||qty>0?'in':'out';
+}
+function filteredInventoryHistoryMobile(){
+  const q=($('inventoryHistorySearch')?.value||'').trim().toLocaleLowerCase('ar');
+  const from=$('inventoryHistoryFrom')?.value||'',to=$('inventoryHistoryTo')?.value||'',kind=$('inventoryHistoryType')?.value||'all';
+  return inventoryHistoryRowsMobile.filter(r=>{
+    const name=r.product_name||r.name||'',note=r.note||'',barcode=r.barcode||'',date=expenseDateKey(r.created_at||r.createdAt);
+    return (!q||`${name} ${barcode} ${note} ${r.type||''}`.toLocaleLowerCase('ar').includes(q))&&(!from||(date&&date>=from))&&(!to||(date&&date<=to))&&(kind==='all'||inventoryHistoryDirection(r)===kind);
+  });
+}
+function renderInventoryHistoryMobile(){
+  const el=$('inventoryHistoryList');if(!el)return;
+  const list=filteredInventoryHistoryMobile(),pages=Math.max(1,Math.ceil(list.length/INVENTORY_HISTORY_PAGE_SIZE));
+  inventoryHistoryPageMobile=Math.min(Math.max(1,inventoryHistoryPageMobile),pages);
+  const start=(inventoryHistoryPageMobile-1)*INVENTORY_HISTORY_PAGE_SIZE,rows=list.slice(start,start+INVENTORY_HISTORY_PAGE_SIZE);
+  const totalIn=list.filter(r=>inventoryHistoryDirection(r)==='in').reduce((sum,r)=>sum+Math.abs(Number(r.quantity??r.change_quantity??r.delta??0)),0);
+  const totalOut=list.filter(r=>inventoryHistoryDirection(r)==='out').reduce((sum,r)=>sum+Math.abs(Number(r.quantity??r.change_quantity??r.delta??0)),0);
+  if($('inventoryHistorySummary'))$('inventoryHistorySummary').textContent=`${list.length} حركة · إجمالي الإدخال ${money(totalIn)} · إجمالي الإخراج ${money(totalOut)} · المعروض ${list.length?start+1:0}–${Math.min(start+rows.length,list.length)}`;
+  el.innerHTML=rows.map(r=>{const dir=inventoryHistoryDirection(r),qty=Math.abs(Number(r.quantity??r.change_quantity??r.delta??0));return `<div class="row inventoryHistoryRow"><span><b>${esc(r.product_name||r.name||'سلعة')}</b><small>${esc(r.type|| (dir==='in'?'إدخال':'إخراج'))} · ${esc(r.note||'بدون ملاحظة')} · ${fmtDate(r.created_at||r.createdAt)}</small></span><strong class="${dir==='in'?'historyIn':'historyOut'}">${dir==='in'?'+':'−'}${money(qty)}</strong></div>`}).join('')||'<p class="empty">لا توجد حركات مطابقة للفلاتر.</p>';
+  const pager=$('inventoryHistoryPagination');if(pager)pager.innerHTML=pages>1?`<button class="smallAction" data-history-page="prev" ${inventoryHistoryPageMobile<=1?'disabled':''}>السابق</button><span>صفحة ${inventoryHistoryPageMobile} من ${pages}</span><button class="smallAction" data-history-page="next" ${inventoryHistoryPageMobile>=pages?'disabled':''}>التالي</button>`:'';
+}
+async function loadInventoryHistoryMobile(){
+  const el=$('inventoryHistoryList');if(!el)return;
+  try{inventoryHistoryRowsMobile=await api('/inventory/history?limit=2000',{preserveConnection:true});inventoryHistoryRowsMobile=Array.isArray(inventoryHistoryRowsMobile)?inventoryHistoryRowsMobile:[];inventoryHistoryPageMobile=1;renderInventoryHistoryMobile();}
+  catch(e){el.innerHTML=`<p class="empty">تعذر تحميل سجل المخزون: ${esc(e.message)}</p>`;}
+}
+function exportInventoryHistoryMobile(){
+  const rows=filteredInventoryHistoryMobile();if(!rows.length)return setStatus('لا توجد حركات مطابقة للتصدير.','warn');
+  const cell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[['رقم','السلعة','الباركود','نوع الحركة','الكمية','الملاحظة','التاريخ'].map(cell).join(';')];
+  rows.forEach((r,i)=>{const dir=inventoryHistoryDirection(r);lines.push([i+1,r.product_name||r.name||'',r.barcode||'',r.type|| (dir==='in'?'إدخال':'إخراج'),Math.abs(Number(r.quantity??r.change_quantity??r.delta??0)),r.note||'',r.created_at||r.createdAt||''].map(cell).join(';'))});
+  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});deliverFileMobile(blob,'سجل-حركات-المخزون.csv');setStatus(`تم تجهيز ${rows.length} حركة للتصدير.`,'ok',{action:true});
+}
+
+function renderDebtors(){$('debtorsList').innerHTML=(state.debtors||[]).map(d=>`<div class="row"><span><b>${esc(d.name)}</b></span><strong>${money(d.balance)} دج</strong></div>`).join('')||'<p class="empty">لا توجد ديون.</p>'}
+function expenseDateKey(value){
+  if(!value)return '';
+  const d=new Date(value);
+  if(Number.isNaN(d.getTime()))return String(value).slice(0,10);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function getFilteredExpensesMobile(){
+  const rows=Array.isArray(state.expenses)?state.expenses:[];
+  const q=($('expenseSearchMobile')?.value||'').trim().toLocaleLowerCase('ar');
+  const from=$('expenseFromMobile')?.value||'',to=$('expenseToMobile')?.value||'';
+  return rows.filter(e=>{
+    const searchable=`${e.description||''} ${e.category||''} ${e.note||''}`.toLocaleLowerCase('ar');
+    const date=expenseDateKey(e.created_at);
+    return (!q||searchable.includes(q))&&(!from||(date&&date>=from))&&(!to||(date&&date<=to));
+  });
+}
+function exportExpensesMobile(){
+  const rows=getFilteredExpensesMobile();
+  if(!rows.length)return setStatus('لا توجد مصاريف مطابقة للتصدير.','warn');
+  const cell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[['رقم','الوصف','التصنيف','المبلغ','التاريخ'].map(cell).join(';')];
+  rows.forEach((e,i)=>lines.push([i+1,e.description||e.note||'مصروف',e.category||'عام',Number(e.amount||0),e.created_at||''].map(cell).join(';')));
+  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  deliverFileMobile(blob,'سجل-المصاريف.csv');
+  setStatus(`تم تجهيز ${rows.length} مصروف للتصدير.`, 'ok',{action:true});
+}
+function renderExpenses(){
+  const el=$('expensesList');if(!el)return;
+  const rows=getFilteredExpensesMobile();
+  const total=rows.reduce((sum,e)=>sum+Number(e.amount||0),0);
+  const now=new Date(),monthTotal=rows.filter(e=>{const d=new Date(e.created_at);return !Number.isNaN(d.getTime())&&d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();}).reduce((sum,e)=>sum+Number(e.amount||0),0);
+  if($('expensesTotalMobile'))$('expensesTotalMobile').textContent=`${money(total)} دج`;
+  if($('expensesCountMobile'))$('expensesCountMobile').textContent=String(rows.length);
+  if($('expensesMonthMobile'))$('expensesMonthMobile').textContent=`${money(monthTotal)} دج`;
+  el.innerHTML=rows.map(e=>`<div class="row expenseMobileRow"><span><b>${esc(e.description||e.category||e.note||'مصروف')}</b><small>${esc(e.category||'عام')} · ${fmtDate(e.created_at)}</small></span><strong>${money(e.amount)} دج</strong><button class="expenseDeleteBtn" data-delete-expense="${esc(e.id)}" type="button" title="حذف">⌫</button></div>`).join('')||'<p class="empty">لا توجد مصاريف مطابقة للفلاتر.</p>';
+}
+
+// The desktop POS exposes five temporary carts. They belong to the current
+// POS session and are deliberately not persisted across application restarts.
+const CART_COUNT=5;
+let carts=Array.from({length:CART_COUNT},()=>[]);
+let activeCart=0;
+let cart=[];
+let saleSubmitting=false;
+let editingSaleId=null;
+function syncActiveCart(){cart=carts[activeCart]||[];}
+function selectCart(index){
+  const i=Math.max(0,Math.min(CART_COUNT-1,Number(index)||0));
+  carts[activeCart]=cart; activeCart=i; syncActiveCart(); renderCart(); renderCartTabs();
+}
+function renderCartTabs(){
+  const el=$('cartTabs');if(!el)return;
+  el.innerHTML=carts.map((c,i)=>`<button type="button" class="cartTab ${i===activeCart?'active':''}" data-cart-tab="${i}">السلة ${i+1}<b>${c.reduce((n,x)=>n+Number(x.quantity||0),0)||''}</b></button>`).join('');
+}
+function clearActiveCart(){carts[activeCart]=[];cart=[];renderCart();renderCartTabs();setStatus('تم مسح السلة الحالية.','ok',{action:true});}
+function addToCart(productId){
+  const p=state.products.find(x=>String(x.id)===String(productId));if(!p)return;
+  if(Number(p.current_stock)<=0)return setStatus(`المخزون غير كافٍ للمنتج: ${p.name}`,'warn');
+  const item=cart.find(x=>String(x.productId)===String(productId));
+  if(item){if(item.quantity>=Number(p.current_stock))return setStatus(`المخزون غير كافٍ للمنتج: ${p.name}`,'warn');item.quantity+=1;}
+  else cart.push({productId:p.id,name:p.name,price:Number(p.sale_price),quantity:1});
+  carts[activeCart]=cart; renderCart(); renderCartTabs();
+}
+function renderCart(){
+  syncActiveCart();
+  const total=cart.reduce((s,x)=>s+x.quantity*x.price,0),count=cart.reduce((s,x)=>s+x.quantity,0);
+  $('cartList').innerHTML=cart.map((x,i)=>`<div class="cartItem"><div class="cartProductName"><b>${esc(x.name)}</b></div><button class="cartQtyButton" data-qty="${i}" type="button" title="تعديل الكمية">${x.quantity}</button><div class="cartUnitPrice">${money(x.price)} دج</div><button class="cartRemoveBtn" data-remove-cart="${i}" type="button" title="حذف">×</button></div>`).join('');
+  $('cartTotal').textContent=`${money(total)} دج`; $('cartCount').textContent=String(count);
+  const empty=$('cartEmpty');if(empty)empty.hidden=cart.length>0; renderCartTabs();
+}
+let quantityEditIndex=null;
+function openQuantityModal(index){
+  const item=cart[index];if(!item)return;
+  quantityEditIndex=index;
+  $('quantityProductName').textContent=item.name;
+  $('quantityInput').value=String(item.quantity);
+  $('quantityModal').hidden=false;
+  setTimeout(()=>{$('quantityInput').focus();$('quantityInput').select()},50);
+}
+function closeQuantityModal(){quantityEditIndex=null;$('quantityModal').hidden=true}
+function saveQuantity(){
+  if(quantityEditIndex===null)return;
+  const item=cart[quantityEditIndex];if(!item)return closeQuantityModal();
+  const p=state.products.find(x=>String(x.id)===String(item.productId));
+  const max=Math.max(0,Number(p?.current_stock||0));
+  const qty=Math.floor(Number($('quantityInput').value||0));
+  if(qty<1)return setStatus('أدخل كمية صحيحة.','error');
+  if(qty>max)return setStatus(`المخزون المتاح: ${max}.`,'warn');
+  item.quantity=qty;carts[activeCart]=cart;renderCart();closeQuantityModal();
+}
+function clearCart(){clearActiveCart();}
+function removeCartItem(index){const i=Number(index);if(!Number.isInteger(i)||i<0||i>=cart.length)return;cart.splice(i,1);carts[activeCart]=cart;renderCart();setStatus('تم حذف السلعة من السلة.','ok',{action:true});}
+function removeQuantityItem(){if(quantityEditIndex===null)return;removeCartItem(quantityEditIndex);closeQuantityModal();}
+function openPaymentModal(){
+  if(!cart.length)return setStatus('أضف منتجًا إلى السلة.','error');
+  const total=cart.reduce((sum,x)=>sum+x.quantity*x.price,0);
+  $('salePaid').value=money(total).replace('.00','');
+  $('saleDiscount').value='';
+  $('saleMethod').value='cash';
+  $('paymentModal').hidden=false;
+}
+function closePaymentModal(){$('paymentModal').hidden=true}
+async function createSale(){
+  if(saleSubmitting)return;
+  if(!cart.length)return setStatus('أضف منتجًا إلى السلة.','error');
+  saleSubmitting=true;
+  const confirmBtn=$('confirmSaleBtn'); if(confirmBtn)confirmBtn.disabled=true;
+  try{
+    const customerId=$('saleCustomer').value||null, paid=Number($('salePaid').value||0);
+    const saleCustomer=customerId?state.customers.find(c=>String(c.id)===String(customerId)):null; const payload={customerId,customerName:saleCustomer?.name||'زبون',customerPhone:saleCustomer?.phone||null,invoiceType:customerId?'customer':'guest',items:cart.map(x=>{const p=state.products.find(v=>String(v.id)===String(x.productId));return {productId:x.productId,productBarcode:p?.barcode||null,productName:p?.name||x.name||'سلعة',quantity:x.quantity,price:x.price}}),discount:Number($('saleDiscount').value||0),paid,paymentMethod:$('saleMethod').value||'cash'};
+    const wasEditing=!!editingSaleId;
+    if(wasEditing){
+      if(!bazaarConnected())throw new Error('تعديل الفاتورة يحتاج اتصالًا بالخادم.');
+      await api(`/sales/${encodeURIComponent(editingSaleId)}`,{method:'PATCH',body:JSON.stringify(payload)});
+    }else{
+      const op=await enqueue('sale',payload);
+      const localSale=localSaleFromPayload(op,payload);
+      state.sales=[localSale,...(state.sales||[])];
+      await put('sales',localSale);
+      for(const item of payload.items){
+        const p=state.products.find(x=>String(x.id)===String(item.productId));
+        if(p){
+          p.current_stock=Math.max(0,Number(p.current_stock)-Number(item.quantity));
+          await put('products',p);
+        }
+      }
+      if(customerId)updateLocalDebt(customerId,Math.max(0,localSale.total-localSale.paid));
+      if(customerId)await replaceCacheRows('debtors',state.debtors||[]);
+    }
+    const saleTotal=payload.items.reduce((sum,item)=>sum+Number(item.price||0)*Number(item.quantity||0),0)-Number(payload.discount||0);
+    carts[activeCart]=[];cart=[];editingSaleId=null;renderCart();renderAll();
+    setStatus(wasEditing?'تم تعديل الفاتورة.':'تم البيع — محفوظ محليًا.','ok',{action:true});
+    notifyNative(wasEditing?'تعديل فاتورة':'تم البيع', `${wasEditing?'تم تعديل':'تم تسجيل'} العملية بقيمة ${money(Math.max(0,saleTotal))} دج.`);
+    if(!wasEditing && bazaarConnected()){
+      await syncQueue(true);
+      await incrementalRefresh(true);
+      renderAll();
+    }
+  }catch(e){setStatus(e.message||'تعذر إتمام البيع.','error')}
+  finally{saleSubmitting=false;if(confirmBtn)confirmBtn.disabled=false;}
+}
+async function addCustomer(){
+  const name=$('newCustomerName').value.trim();if(!name)return;
+  const phone=$('newCustomerPhone').value.trim()||null;
+  const op=await enqueue('customer',{name,phone,address:null,note:null});
+  const localId=`local-${op.id}`;
+  const customer={id:localId,name,phone,address:null,note:null,active:true,local_pending:true};
+  state.customers=[customer,...(state.customers||[])];
+  await put('customers',customer);
+  $('newCustomerName').value='';$('newCustomerPhone').value='';
+  populateSelectors();renderCustomers();
+  setStatus('تمت إضافة العميل محليًا. ستتم مزامنته تلقائيًا.','ok',{action:true});
+  notifyNative('عميل جديد', `تمت إضافة ${name}.`);
+  customerDirectoryLoaded=false;
+  if(bazaarConnected()){await syncQueue(true);await bootstrap(true,true);renderAll();await loadCustomerDirectoryMobile();}
+  else renderCustomers();
+}
+async function payDebt(){
+  const customerId=$('paymentCustomer').value, amount=Number($('paymentAmount').value||0);
+  if(!customerId||amount<=0)return setStatus('اختر العميل وأدخل مبلغًا صحيحًا.','error');
+  await enqueue('customer_payment',{customerId,amount,note:$('paymentNote').value.trim()||null});
+  updateLocalDebt(customerId,-amount);
+  await replaceCacheRows('debtors',state.debtors||[]);
+  $('paymentAmount').value='';$('paymentNote').value='';
+  setStatus('تم تسجيل الدفع محليًا. ستتم المزامنة تلقائيًا.','ok',{action:true});
+  notifyNative('دفعة دين', `تم تسجيل دفعة بقيمة ${money(amount)} دج.`);
+  if(bazaarConnected()){await syncQueue(true);await bootstrap(true,true);}
+  customerDirectoryLoaded=false;
+  renderAll();
+  if($('customersScreen')&&!$('customersScreen').hidden)await loadCustomerDirectoryMobile();
+}
+async function addExpense(){
+  const amount=Number($('expenseAmount').value||0),description=$('expenseDescription').value.trim();
+  if(amount<=0||!description)return setStatus('أدخل وصفًا ومبلغًا صحيحًا.','error');
+  const category=$('expenseCategory')?.value||'عام';
+  const op=await enqueue('expense',{amount,description,category,note:description});
+  const item={id:op.id,amount,description,category,note:description,created_at:op.createdAt,local_pending:true};
+  state.expenses=[item,...(state.expenses||[])];await put('expenses',item);
+  $('expenseAmount').value='';$('expenseDescription').value='';
+  setStatus('تم تسجيل المصروف محليًا. ستتم المزامنة تلقائيًا.','ok',{action:true});
+  notifyNative('مصروف جديد', `تم تسجيل مصروف بقيمة ${money(amount)} دج.`);
+  if(bazaarConnected()){await syncQueue(true);await bootstrap(true,true);}
+  renderAll();
+}
+let productEditId=null;
+async function loadCatalogs(){
+  try{
+    const [categories,units]=await Promise.all([api('/catalog/categories',{preserveConnection:true}),api('/catalog/units',{preserveConnection:true})]);
+    catalogCache={categories:categories||[],units:units||[]};
+    await put('catalog',{id:'catalog',categories:catalogCache.categories,units:catalogCache.units});
+  }catch{
+    const cached=await loadCachedAuxiliary();
+    catalogCache={categories:cached.catalog?.categories||[],units:cached.catalog?.units||[]};
+  }
+  $('productCategory').innerHTML='<option value="">بدون تصنيف</option>'+(catalogCache.categories||[]).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+  $('productUnit').innerHTML='<option value="">بدون وحدة</option>'+(catalogCache.units||[]).map(x=>`<option value="${x.id}">${esc(x.name)}${x.symbol?` (${esc(x.symbol)})`:''}</option>`).join('');
+}
+function resetProductForm(){
+  productEditId=null;
+  $('productFormTitle').textContent='إضافة سلعة';
+  $('productSaveBtn').textContent='حفظ السلعة';
+  ['productName','productBarcode','productBarcodesExtra','productPurchase','productSale','productStock','productMinimum'].forEach(id=>{if($(id))$(id).value='';});
+  $('productCategory').value='';$('productUnit').value='';$('productForm').hidden=true;
+}
+async function openProductForm(id=null){
+  await loadCatalogs();
+  productEditId=id?String(id):null;
+  const p=id?state.products.find(x=>String(x.id)===String(id)):null;
+  $('productFormTitle').textContent=p?'تعديل السلعة':'إضافة سلعة';
+  $('productSaveBtn').textContent=p?'حفظ التعديل':'حفظ السلعة';
+  $('productName').value=p?.name||'';
+  $('productBarcode').value=p?.barcode||p?.barcodes?.[0]||'';
+  if($('productBarcodesExtra'))$('productBarcodesExtra').value=(Array.isArray(p?.barcodes)?p.barcodes.slice(1):[]).join('\n');
+  $('productPurchase').value=p?.purchase_price??'';
+  $('productSale').value=p?.sale_price??'';
+  $('productStock').value=p?.current_stock??'';
+  $('productMinimum').value=p?.minimum_stock??'';
+  $('productCategory').value=p?.category_id||'';
+  $('productUnit').value=p?.unit_id||'';
+  $('productForm').hidden=false;
+  $('productForm').scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function saveProduct(){
+  const name=$('productName').value.trim();
+  if(!name)return setStatus('أدخل اسم السلعة.','error');
+  const payload={
+    name,barcode:$('productBarcode').value.trim()||null,
+    barcodes:[...new Set([$('productBarcode').value.trim(),...String($('productBarcodesExtra')?.value||'').split(/[\n,;]+/).map(x=>x.trim())].filter(Boolean))],
+    categoryId:$('productCategory').value||null,unitId:$('productUnit').value||null,
+    purchasePrice:Number($('productPurchase').value||0),salePrice:Number($('productSale').value||0),
+    stock:Number($('productStock').value||0),minimumStock:Number($('productMinimum').value||0),active:true
+  };
+  try{
+    if(productEditId){
+      if(!bazaarConnected())return setStatus('تعديل السلعة يحتاج اتصالًا بالخادم.','warn');
+      const data=await api(`/products/${encodeURIComponent(productEditId)}`,{method:'PUT',body:JSON.stringify(payload)});
+      const i=state.products.findIndex(x=>String(x.id)===productEditId);
+      if(i>=0)state.products[i]={...state.products[i],...data};
+      await put('products',state.products[i]);
+      setStatus('تم','ok',{action:true});
+      notifyNative('تعديل سلعة', `تم تعديل ${name}.`);
+    }else{
+      const op=await enqueue('product',payload);
+      const temp={id:`local-${op.id}`,...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,category:'',unit:'',active:true};
+      state.products=[temp,...state.products];await put('products',temp);
+      setStatus('تم','ok',{action:true});
+      if(bazaarConnected())await syncQueue(true);
+    }
+    resetProductForm();renderAll();
+  }catch(e){setStatus(e.message,'error')}
+}
+
+async function deleteProductMobile(id){
+  const p=state.products.find(x=>String(x.id)===String(id));
+  if(!p)return;
+  if(!bazaarConnected())return setStatus('حذف السلعة يحتاج اتصالًا ببرنامج سطح المكتب.','warn');
+  if(!confirm(`هل تريد حذف السلعة «${p.name}»؟`))return;
+  try{
+    await api(`/products/${encodeURIComponent(id)}`,{method:'DELETE'});
+    state.products=state.products.filter(x=>String(x.id)!==String(id));
+    selectedInventoryProducts.delete(String(id));
+    await del('products',id);
+    renderAll();
+    setStatus('تم حذف السلعة.','ok',{action:true});
+    notifyNative('حذف سلعة',`تم حذف ${p.name}.`);
+  }catch(e){setStatus(e.message||'تعذر حذف السلعة.','error')}
+}
+
+async function deleteExpenseMobile(id){
+  const item=(state.expenses||[]).find(x=>String(x.id)===String(id));
+  if(!item)return;
+  if(!bazaarConnected())return setStatus('حذف المصروف يحتاج اتصالًا ببرنامج سطح المكتب.','warn');
+  if(!confirm('هل تريد حذف هذا المصروف؟'))return;
+  try{
+    await api(`/expenses/${encodeURIComponent(id)}`,{method:'DELETE'});
+    state.expenses=(state.expenses||[]).filter(x=>String(x.id)!==String(id));
+    await del('expenses',id);
+    renderExpenses();renderStats();
+    setStatus('تم حذف المصروف.','ok',{action:true});
+  }catch(e){setStatus(e.message||'تعذر حذف المصروف.','error')}
+}
+
+let reportPeriod='today';
+let reportFrom='';
+let reportTo='';
+function reportRange(period){
+  if(period==='all')return {from:null,to:null};
+  const now=new Date();
+  const end=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+  const start=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  if(period==='7')start.setDate(start.getDate()-6);
+  else if(period==='30')start.setDate(start.getDate()-29);
+  return {from:start.toISOString(),to:end.toISOString()};
+}
+function reportSuffix(period){
+  const q=new URLSearchParams();
+  if(period==='custom'){if(reportFrom)q.set('from',new Date(reportFrom+'T00:00:00').toISOString());if(reportTo){const d=new Date(reportTo+'T00:00:00');d.setDate(d.getDate()+1);q.set('to',d.toISOString());}}
+  else {const r=reportRange(period);if(r.from)q.set('from',r.from);if(r.to)q.set('to',r.to);}
+  return q.toString()?`?${q.toString()}`:''
+}
+function renderReportPeriods(){document.querySelectorAll('[data-report-period]').forEach(b=>b.classList.toggle('active',b.dataset.reportPeriod===reportPeriod))}
+function loadReportsFromLocal(){
+  const sales=Array.isArray(state.sales)?state.sales:[];
+  const expenses=Array.isArray(state.expenses)?state.expenses:[];
+  const products=Array.isArray(state.products)?state.products:[];
+  const from=reportPeriod==='custom'&&reportFrom?new Date(reportFrom+'T00:00:00'):null;
+  const to=reportPeriod==='custom'&&reportTo?new Date(reportTo+'T23:59:59'):null;
+  const now=new Date(), start=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  if(reportPeriod==='7')start.setDate(start.getDate()-6);
+  if(reportPeriod==='30')start.setDate(start.getDate()-29);
+  const inRange=s=>{
+    const d=new Date(s.created_at||s.createdAt||0);
+    if(reportPeriod==='all')return true;
+    if(reportPeriod==='custom')return (!from||d>=from)&&(!to||d<=to);
+    return d>=start&&d<new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+  };
+  const rows=sales.filter(inRange);
+  const netSales=rows.reduce((n,s)=>n+Number(s.total||0),0);
+  const paid=rows.reduce((n,s)=>n+Number(s.paid||0),0);
+  const debt=rows.reduce((n,s)=>n+Math.max(0,Number(s.total||0)-Number(s.paid||0)),0);
+  const exp=expenses.filter(inRange).reduce((n,e)=>n+Number(e.amount||0),0);
+  const cost=rows.reduce((n,s)=>n+(Array.isArray(s.items)?s.items.reduce((m,i)=>{const p=products.find(x=>String(x.id)===String(i.product_id||i.productId));return m+Number(p?.purchase_price||0)*Number(i.quantity||0)},0):0),0);
+  const gross=netSales-cost;
+  const set=(id,v)=>{const el=$(id);if(el)el.textContent=money(v)};
+  set('reportNetSales',netSales);set('reportNetProfit',gross-exp);set('reportExpenses',exp);set('reportDebt',debt);set('reportGrossProfit',gross);set('reportPaid',paid);
+  const expEl=$('reportExpenseBreakdown');if(expEl)expEl.innerHTML=expenses.filter(inRange).slice(0,8).map(x=>`<div class="simpleReportRow"><span><b>${esc(x.category||'عام')}</b></span><strong>${money(x.amount||0)} دج</strong></div>`).join('')||'<p class="empty">لا توجد مصاريف.</p>';
+  const debtEl=$('reportDebtors');if(debtEl)debtEl.innerHTML=(state.debtors||[]).slice(0,8).map(x=>`<div class="simpleReportRow"><span><b>${esc(x.name||'عميل')}</b></span><strong>${money(x.balance||0)} دج</strong></div>`).join('')||'<p class="empty">لا توجد ديون.</p>';
+  const counts={};for(const s of rows)for(const i of (s.items||[])){const k=String(i.product_id||i.productId||i.name);counts[k]=(counts[k]||0)+Number(i.quantity||0)}
+  const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([id,q])=>({product_name:products.find(p=>String(p.id)===id)?.name||id,quantity:q}));
+  const topEl=$('reportTopProducts');if(topEl)topEl.innerHTML=top.map((x,i)=>`<div class="reportListRow"><span class="reportRank">${i+1}</span><div><b>${esc(x.product_name)}</b><small>${x.quantity} وحدة</small></div></div>`).join('')||'<p class="empty">لا توجد مبيعات.</p>';
+  const status=$('reportsStatus');if(status)status.textContent='التحليل المحلي — قد لا يتضمن عمليات لم تُخزّن على الهاتف.';
+}
+async function loadReportsMobile(){
+  const status=$('reportsStatus');
+  if(reportPeriod==='custom'&&reportFrom&&reportTo&&reportFrom>reportTo){
+    if(status)status.textContent='تاريخ البداية يجب أن يسبق تاريخ النهاية.';
+    return setStatus('فترة التقرير غير صحيحة: راجع تاريخ البداية والنهاية.','warn');
+  }
+  if(status)status.textContent='جاري تحميل التحليل…';
+  try{
+    const suffix=reportSuffix(reportPeriod);
+    const q=suffix.slice(1);
+    const [dash,top,daily,expenses,debtorRows,stagnant]=await Promise.all([
+      api(`/reports/dashboard${suffix}`),
+      api(`/reports/top-products?limit=10${q?`&${q}`:''}`),
+      api(`/reports/daily-sales${suffix}`),
+      api(`/reports/expense-summary${suffix}`),
+      api('/reports/debtors?limit=10'),
+      api('/reports/stagnant-products?limit=20')
+    ]);
+    window.mobileReportData={dash,top,daily,expenses,debtors:debtorRows,stagnant,period:reportPeriod,from:reportFrom,to:reportTo};
+    if($('reportNetSales'))$('reportNetSales').textContent=money(dash?.netSales||0);
+    if($('reportNetProfit'))$('reportNetProfit').textContent=money(dash?.netProfit||0);
+    if($('reportExpenses'))$('reportExpenses').textContent=money(dash?.expenses||0);
+    if($('reportDebt'))$('reportDebt').textContent=money(dash?.debt||0);
+    if($('reportGrossProfit'))$('reportGrossProfit').textContent=money(dash?.grossProfit ?? dash?.profit ?? 0);
+    if($('reportPaid'))$('reportPaid').textContent=money(dash?.totalPaid||0);
+    const expEl=$('reportExpenseBreakdown');if(expEl)expEl.innerHTML=(expenses||[]).slice(0,8).map(x=>`<div class="simpleReportRow"><span><b>${esc(x.category||'عام')}</b><small>${Number(x.count||0)} عملية</small></span><strong>${money(x.amount||0)} دج</strong></div>`).join('')||'<p class="empty">لا توجد مصاريف في الفترة.</p>';
+    const debtEl=$('reportDebtors');if(debtEl)debtEl.innerHTML=(debtorRows||[]).slice(0,8).map(x=>`<div class="simpleReportRow"><span><b>${esc(x.name||'عميل')}</b></span><strong>${money(x.balance||0)} دج</strong></div>`).join('')||'<p class="empty">لا توجد ديون.</p>';
+    const topMax=Math.max(1,...(top||[]).map(x=>Number(x.quantity||0)));
+    const topEl=$('reportTopProducts');if(topEl)topEl.innerHTML=(top||[]).slice(0,8).map((x,i)=>`<div class="reportListRow"><span class="reportRank">${i+1}</span><div><b>${esc(x.product_name||'سلعة')}</b><small>${Number(x.quantity||0)} وحدة · ${money(x.revenue||0)} دج</small><i style="width:${Math.max(5,Number(x.quantity||0)/topMax*100)}%"></i></div></div>`).join('')||'<p class="empty">لا توجد مبيعات ضمن الفترة.</p>';
+    const dailyMax=Math.max(1,...(daily||[]).map(x=>Number(x.total||0)));
+    const dailyEl=$('reportDailySales');if(dailyEl)dailyEl.innerHTML=(daily||[]).slice(0,14).reverse().map(x=>{const d=new Date(x.sale_day);const label=Number.isNaN(d.getTime())?String(x.sale_day||''):d.toLocaleDateString('ar-DZ',{month:'numeric',day:'numeric'});return `<div class="reportBarRow"><span>${esc(label)}</span><div><i style="width:${Math.max(3,Number(x.total||0)/dailyMax*100)}%"></i></div><b>${money(x.total||0)}</b></div>`}).join('')||'<p class="empty">لا توجد بيانات.</p>';
+    const alerts=[...(state.products||[]).filter(p=>Number(p.current_stock||0)<=Number(p.minimum_stock||0))].sort((a,b)=>Number(a.current_stock||0)-Number(b.current_stock||0)).slice(0,8);
+    const alertEl=$('reportInventoryAlerts');if(alertEl)alertEl.innerHTML=alerts.map(p=>`<div class="simpleReportRow"><span><b>${esc(p.name)}</b><small>${Number(p.current_stock||0)<=0?'نافدة':'مخزون منخفض'}</small></span><strong>${Number(p.current_stock||0)}</strong></div>`).join('')||'<p class="empty">لا توجد تنبيهات مخزون.</p>';
+    const stEl=$('reportStagnant');if(stEl)stEl.innerHTML=(stagnant||[]).slice(0,12).map(p=>`<div class="simpleReportRow stagnantMobileRow"><span><b>${esc(p.name)}</b><small>${p.days_since_sale==null?'لم تبع بعد':`آخر بيع منذ ${Number(p.days_since_sale)} يوم`} · ${Number(p.current_stock||0)} ${esc(p.unit||'')}</small></span><strong>${money(p.sale_price||0)} دج<br><small>اقتراح ${money(p.suggested_sale_price||p.sale_price||0)} دج</small></strong><button class="smallAction" data-apply-stagnant="${esc(p.id)}" data-suggested-price="${Number(p.suggested_sale_price||p.sale_price||0)}">تطبيق</button></div>`).join('')||'<p class="empty">لا توجد سلع راكدة.</p>';
+    if(status)status.textContent=`تم التحديث ${new Date().toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'})}`;
+  }catch(e){
+    loadReportsFromLocal();
+    setStatus('تم عرض التحليل من البيانات المحلية.','warn');
+  }
+}
+
+function exportMobileReports(){
+  const data=window.mobileReportData;
+  if(!data)return setStatus('حدّث التقارير أولاً قبل التصدير.','warn');
+  const cell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[];
+  const add=(...values)=>lines.push(values.map(cell).join(';'));
+  add('تقرير Bazaar','القيمة','ملاحظات');
+  add('الفترة',data.period==='today'?'اليوم':data.period==='7'?'7 أيام':data.period==='30'?'30 يوم':data.period==='all'?'الكل':'فترة مخصصة',data.from||data.to?`${data.from||'البداية'} إلى ${data.to||'النهاية'}`:'');
+  add('صافي المبيعات',data.dash?.netSales??0,'دج');
+  add('صافي الربح',data.dash?.netProfit??0,'دج');
+  add('مجمل الربح',data.dash?.grossProfit??data.dash?.profit??0,'دج');
+  add('المصاريف',data.dash?.expenses??0,'دج');
+  add('الديون',data.dash?.debt??0,'دج');
+  add('المدفوع',data.dash?.totalPaid??0,'دج');
+  add('','','');
+  add('المبيعات اليومية','المبلغ','');
+  (data.daily||[]).forEach(r=>add(r.sale_day,r.total,'دج'));
+  add('','','');
+  add('المنتجات الأكثر مبيعاً','الكمية','الإيراد');
+  (data.top||[]).forEach(r=>add(r.product_name,r.quantity,r.revenue));
+  add('','','');
+  add('المصاريف حسب التصنيف','عدد العمليات','المبلغ');
+  (data.expenses||[]).forEach(r=>add(r.category,r.count,r.amount));
+  add('','','');
+  add('أعلى المدينين','الرصيد','');
+  (data.debtors||[]).forEach(r=>add(r.name,r.balance,'دج'));
+  add('','','');
+  add('السلع الراكدة','أيام منذ آخر بيع','الكمية الحالية');
+  (data.stagnant||[]).forEach(r=>add(r.name,r.days_since_sale??'لم تبع بعد',r.current_stock));
+  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  deliverFileMobile(blob,'تقرير-الأداء-Bazaar.csv');
+  setStatus('تم تجهيز ملخص التقارير بصيغة Excel XLSX.','ok',{action:true});
+}
+async function applySuggestedPriceMobile(id,price){
+  const p=state.products.find(x=>String(x.id)===String(id));
+  if(!p)return;
+  if(!confirm(`تطبيق السعر المقترح ${money(price)} دج على «${p.name}»؟`))return;
+  try{await api(`/products/${encodeURIComponent(id)}/suggested-price`,{method:'POST',body:JSON.stringify({suggestedSalePrice:Number(price),reason:'تصريف مخزون راكد من تطبيق Android'})});setStatus('تم تطبيق السعر المقترح.','ok',{action:true});await bootstrap(true,true);await loadReportsMobile();renderAll();}catch(e){setStatus(e.message||'تعذر تطبيق السعر المقترح.','error')}
+}
+
+function inventoryMovementDateKey(value){
+  if(!value)return '';
+  const d=new Date(value);
+  if(Number.isNaN(d.getTime()))return String(value).slice(0,10);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function getFilteredInventoryMovements(){
+  const rows=Array.isArray(window.mobileInventoryMovements)?window.mobileInventoryMovements:[];
+  const q=($('inventoryMovementsSearch')?.value||'').trim().toLocaleLowerCase('ar');
+  const from=$('inventoryMovementsFrom')?.value||'';
+  const to=$('inventoryMovementsTo')?.value||'';
+  return rows.filter(m=>{
+    const name=m.product_name||m.product||'سلعة';
+    const type=m.type||'';
+    const searchable=`${name} ${m.barcode||''} ${m.note||''} ${type} ${m.quantity??''}`.toLocaleLowerCase('ar');
+    const date=inventoryMovementDateKey(m.created_at);
+    return (!q||searchable.includes(q))&&(!from||(date&&date>=from))&&(!to||(date&&date<=to));
+  });
+}
+function renderInventoryMovementsMobile(){
+  const el=$('inventoryMovementsList');if(!el)return;
+  const rows=Array.isArray(window.mobileInventoryMovements)?window.mobileInventoryMovements:[];
+  const filtered=getFilteredInventoryMovements();
+  el.innerHTML=filtered.map(m=>`<div class="row movementRow"><span><b>${esc(m.product_name||m.product||'سلعة')}</b><small>${fmtDate(m.created_at)} · ${esc(m.note||m.type||'حركة مخزون')}</small></span><strong class="${Number(m.quantity||0)<0?'negativeQty':'positiveQty'}">${Number(m.quantity||0)>0?'+':''}${Number(m.quantity||0)}</strong></div>`).join('')||'<p class="empty">لا توجد حركات مخزون مطابقة للفترة المحددة.</p>';
+  const count=$('inventoryMovementsCount');if(count)count.textContent=`الحركات المعروضة: ${filtered.length} من ${rows.length}`;
+}
+async function loadInventoryMovementsMobile(){
+  const el=$('inventoryMovementsList');if(!el)return;
+  el.innerHTML='<p class="empty">جاري تحميل جميع حركات المخزون…</p>';
+  try{
+    // Match the desktop application: request the complete movement history without a fixed limit.
+    const rows=await api('/inventory/movements',{preserveConnection:true});
+    const safe=Array.isArray(rows)?rows:[];
+    window.mobileInventoryMovements=safe;
+    await replaceCacheRows('inventoryMovements',safe.map((m,i)=>({...m,id:m.id||`${m.created_at||Date.now()}-${i}`})));
+  }catch{
+    window.mobileInventoryMovements=await all('inventoryMovements');
+  }
+  renderInventoryMovementsMobile();
+}
+function exportInventoryMovementsMobile(){
+  const filtered=getFilteredInventoryMovements();
+  if(!filtered.length)return setStatus('لا توجد حركات مطابقة للفترة المحددة لتصديرها.','warn');
+  const cell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[['رقم','السلعة','الباركود','نوع الحركة','الكمية','الملاحظة','التاريخ'].map(cell).join(';')];
+  filtered.forEach((m,i)=>{
+    const n=Number(m.quantity||0),type=n>0?'إدخال':n<0?'إخراج':(m.type||'حركة');
+    lines.push([i+1,m.product_name||m.product||'سلعة',m.barcode||'',type,n,m.note||'',m.created_at||''].map(cell).join(';'));
+  });
+  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  deliverFileMobile(blob,'حركات-المخزون.csv');
+  setStatus(`تم تجهيز ${filtered.length} حركة مخزون للفترة المحددة.`, 'ok',{action:true});
+}
+
+let selectedExcelBase64='';
+let latestExcelPreview=null;
+async function fileToBase64(file){
+  const buf=await file.arrayBuffer();
+  let binary='';const bytes=new Uint8Array(buf);const chunk=0x8000;
+  for(let i=0;i<bytes.length;i+=chunk)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+chunk,bytes.length)));
+  return btoa(binary);
+}
+function downloadExcelImportErrors(){
+  const errors=latestExcelPreview?.errors||[];
+  if(!errors.length)return setStatus('لا توجد أخطاء في المعاينة.','warn');
+  const cell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[['السطر','الأخطاء'].map(cell).join(';')];
+  errors.forEach(e=>lines.push([e.row,(e.errors||[]).join(' | ')].map(cell).join(';')));
+  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  deliverFileMobile(blob,'اخطاء-استيراد-المنتجات.csv');
+}
+function renderExcelPreviewMobile(preview){
+  const host=$('excelPreviewDetails');
+  if(!host)return;
+  host.replaceChildren();
+  const summary=document.createElement('div');
+  summary.className='excelPreviewSummary';
+  [
+    ['عدد الصفوف',preview.rows??0],
+    ['صفوف صالحة',preview.validRows??0],
+    ['صفوف بها أخطاء',preview.errorCount??0]
+  ].forEach(([label,value])=>{
+    const item=document.createElement('div');
+    const strong=document.createElement('strong');strong.textContent=String(value);
+    const caption=document.createElement('span');caption.textContent=label;
+    item.append(strong,caption);summary.append(item);
+  });
+  host.append(summary);
+
+  const errors=Array.isArray(preview.errors)?preview.errors:[];
+  if(errors.length){
+    const panel=document.createElement('section');panel.className='excelImportErrors';
+    const heading=document.createElement('div');heading.className='excelImportErrorsHeading';
+    const title=document.createElement('strong');title.textContent=`تعذر الاستيراد: يوجد ${errors.length} صف به أخطاء. صحّح الملف ثم أعد المعاينة.`;
+    const download=document.createElement('button');download.type='button';download.className='smallAction';download.textContent='تنزيل تقرير الأخطاء';download.onclick=downloadExcelImportErrors;
+    heading.append(title,download);panel.append(heading);
+    errors.slice(0,10).forEach(e=>{
+      const row=document.createElement('p');row.textContent=`السطر ${e.row}: ${(e.errors||[]).join('، ')}`;panel.append(row);
+    });
+    if(errors.length>10){const more=document.createElement('p');more.textContent=`و ${errors.length-10} أخطاء أخرى؛ حمّل التقرير لعرضها.`;panel.append(more)}
+    host.append(panel);
+  }
+
+  const rows=Array.isArray(preview.preview)?preview.preview:[];
+  if(rows.length){
+    const wrap=document.createElement('div');wrap.className='excelPreviewTableWrap';
+    const table=document.createElement('table');table.className='excelPreviewTable';
+    const headers=['السطر','السلعة','الباركود','باركودات إضافية','التصنيف','الوحدة','الشراء','البيع','المخزون','الحد الأدنى','النتيجة'];
+    const thead=document.createElement('thead'),trh=document.createElement('tr');
+    headers.forEach(label=>{const th=document.createElement('th');th.textContent=label;trh.append(th)});
+    thead.append(trh);table.append(thead);
+    const tbody=document.createElement('tbody');
+    rows.forEach(r=>{
+      const tr=document.createElement('tr');if(!r.valid)tr.className='invalid';
+      const values=[r.row,r.name,r.barcode,(r.additionalBarcodes||[]).join('؛ '),r.category,r.unit,r.purchase,r.price,r.stock,r.min,r.valid?'صالح':'خطأ'];
+      values.forEach((value,index)=>{
+        const td=document.createElement('td');td.textContent=value===null||value===undefined||value===''?'—':String(value);
+        if(index===10)td.className=r.valid?'excelValid':'excelInvalid';
+        tr.append(td);
+      });
+      tbody.append(tr);
+    });
+    table.append(tbody);wrap.append(table);host.append(wrap);
+    if((preview.rows||0)>rows.length){
+      const note=document.createElement('p');note.className='subtle';note.textContent=`تعرض المعاينة ${rows.length} صفاً من أصل ${preview.rows}.`;host.append(note);
+    }
+  }
+}
+async function chooseExcel(file){
+  if(!file)return;
+  selectedExcelBase64='';latestExcelPreview=null;
+  $('excelPreview').textContent='';$('excelPreviewDetails')?.replaceChildren();
+  $('excelImportBtn').disabled=true;
+  if(!/\.xlsx$/i.test(file.name))return setStatus('اختر ملف Excel بصيغة XLSX.','error');
+  try{
+    setStatus('جارٍ قراءة ملف Excel…');
+    selectedExcelBase64=await fileToBase64(file);
+    $('excelFileName').textContent=file.name;
+    const preview=await api('/import/xlsx/preview',{method:'POST',body:JSON.stringify({base64:selectedExcelBase64})});
+    latestExcelPreview=preview;
+    $('excelPreview').textContent=`المعاينة: ${preview.rows} صف · ${preview.validRows} صالح · ${preview.errorCount} أخطاء`;
+    renderExcelPreviewMobile(preview);
+    // مطابقة لسلوك الكمبيوتر: لا يبدأ الاستيراد الجزئي إذا احتوى الملف على أخطاء.
+    $('excelImportBtn').disabled=preview.validRows===0||preview.errorCount>0;
+    if(preview.errorCount) setStatus(`المعاينة اكتملت: ${preview.errorCount} صف به أخطاء. نزّل تقرير الأخطاء وصحح الملف قبل الاستيراد.`,'warn');
+    else setStatus(`المعاينة جاهزة: ${preview.validRows} صف صالح ويمكن استيرادها.`,'ok');
+  }catch(e){selectedExcelBase64='';latestExcelPreview=null;$('excelImportBtn').disabled=true;setStatus(e.message,'error')}
+}
+async function importExcel(){
+  if(!selectedExcelBase64||!latestExcelPreview)return setStatus('اختر ملف Excel واعرض المعاينة أولاً.','error');
+  if(Number(latestExcelPreview.errorCount||0)>0)return setStatus('لا يمكن الاستيراد قبل تصحيح أخطاء الملف وإعادة المعاينة.','error');
+  if(!confirm('استيراد ملف Excel الآن؟ سيتم تحديث السلع المطابقة للباركود وإضافة السلع الجديدة.'))return;
+  try{
+    $('excelImportBtn').disabled=true;setStatus('جارٍ استيراد Excel…');
+    const result=await api('/import/xlsx',{method:'POST',body:JSON.stringify({base64:selectedExcelBase64})});
+    $('excelPreview').textContent=`تم الاستيراد: ${result.created} جديدة · ${result.updated} محدثة · ${result.skipped} متجاوزة`;
+    $('excelPreviewDetails')?.replaceChildren();
+    setStatus('تم الاستيراد بنجاح','ok',{action:true});
+    selectedExcelBase64='';latestExcelPreview=null;$('excelFile').value='';$('excelImportBtn').disabled=true;
+    await bootstrap(true,true);renderAll();
+  }catch(e){$('excelImportBtn').disabled=false;setStatus(e.message,'error')}
+}
+
+let salesManagementPeriod='all';
+let customerDetailId=null;
+let customerDetailTab='invoices';
+let customerDetailQuery='';
+let customerDirectoryRows=[];
+let customerDirectoryLoaded=false;
+let customerDirectoryMode='active';
+let catalogCache={categories:[],units:[]};
+let editingUserId=null;
+
+function renderSalesManagement(){
+  const el=$('salesManagementList'); if(!el)return;
+  const q=($('salesManagementSearch')?.value||'').trim().toLowerCase();
+  const now=Date.now();
+  let rows=[...(state.sales||[])].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+  rows=rows.filter(s=>{
+    const d=new Date(s.created_at||0).getTime();
+    if(salesManagementPeriod==='today' && new Date(s.created_at).toDateString()!==new Date().toDateString())return false;
+    if(salesManagementPeriod==='7' && now-d>7*86400000)return false;
+    if(salesManagementPeriod==='30' && now-d>30*86400000)return false;
+    if(!q)return true;
+    return `${s.invoice_number||s.id} ${s.customer_name||'زبون'} ${s.status||''}`.toLowerCase().includes(q);
+  });
+  el.innerHTML=rows.map(s=>{
+    const meta=saleStatusMetaMobile(s);
+    return `<div class="row salesManageRow"><button class="rowMainButton" data-invoice-id="${esc(s.id)}" type="button"><span><b>#${esc(s.invoice_number||s.id)}</b><small>${esc(s.customer_name||'زبون')} · ${esc(fmtDate(s.created_at))}</small></span><strong>${money(s.total)} دج<br><small class="saleStatusText ${meta.key}">${meta.label}</small></strong></button><div class="rowActions">${meta.canEdit?`<button type="button" class="smallAction" data-edit-sale="${esc(s.id)}">تعديل</button>`:''}${meta.canCancel?`<button type="button" class="smallAction" data-cancel-sale="${esc(s.id)}">إلغاء</button>`:''}${meta.canReturn?`<button type="button" class="smallAction" data-return-sale="${esc(s.id)}">مرتجع</button>`:''}</div></div>`;
+  }).join('')||'<p class="empty">لا توجد فواتير.</p>';
+}
+async function loadSalesManagement(){
+  try{
+    if(bazaarConnected()){
+      state.sales=await api('/sales?limit=500');
+      await replaceCacheRows('sales',state.sales||[]);
+    }else{
+      await loadLocal();
+    }
+    renderSalesManagement();
+  }catch{
+    await loadLocal();
+    renderSalesManagement();
+  }
+}
+async function cancelSaleMobile(id){
+  const s=(state.sales||[]).find(x=>String(x.id)===String(id)); if(!s)return;
+  const status=saleStatusMetaMobile(s);
+  if(!status.canCancel)return setStatus('لا يمكن إلغاء فاتورة ملغاة أو مرتجعة بالكامل.','warn');
+  if(!confirm(`هل تريد إلغاء الفاتورة #${s.invoice_number||s.id}؟ سيتم إعادة المخزون.`))return;
+  try{await api(`/sales/${encodeURIComponent(id)}/cancel`,{method:'POST',body:JSON.stringify({reason:'إلغاء من تطبيق Android'})});setStatus('تم إلغاء الفاتورة وإعادة المخزون','ok',{action:true});await bootstrap(true,true);renderAll();renderSalesManagement();}
+  catch(e){setStatus(e.message,'error')}
+}
+async function editSaleMobile(id){
+  if(!bazaarConnected())return setStatus('تعديل الفاتورة يحتاج اتصالًا بالخادم.','warn');
+  const s=(state.sales||[]).find(x=>String(x.id)===String(id));
+  if(!s)return;
+  if(!saleStatusMetaMobile(s).canEdit)return setStatus('لا يمكن تعديل فاتورة مرتجعة أو ملغاة.','warn');
+  try{
+    const rows=await api(`/sales?limit=500&search=${encodeURIComponent(s.invoice_number||s.id)}`);
+    const full=(rows||[]).find(x=>String(x.id)===String(id))||s;
+    const items=Array.isArray(full.items)?full.items:[];
+    if(!items.length)return setStatus('لا توجد تفاصيل لهذه الفاتورة لتعديلها.','error');
+    const next=items.map(it=>({productId:it.product_id||it.productId,name:it.name||'سلعة',price:Number(it.price??it.unit_price??0),quantity:Number(it.quantity||1)})).filter(it=>it.productId);
+    if(!next.length)return setStatus('تعذر تجهيز منتجات الفاتورة للتعديل.','error');
+    carts[activeCart]=next;cart=next;editingSaleId=String(id);
+    $('saleCustomer').value=full.customer_id||'';$('saleDiscount').value=Number(full.discount||0);$('salePaid').value=Number(full.paid||0);$('saleMethod').value=full.payment_method||'cash';
+    showScreen('saleScreen');renderCart();setStatus(`جاري تعديل الفاتورة #${full.invoice_number||id}.`,'ok',{action:true});
+  }catch(e){setStatus(e.message||'تعذر فتح الفاتورة للتعديل.','error')}
+}
+
+async function returnSaleMobile(id){
+  const s=(state.sales||[]).find(x=>String(x.id)===String(id));if(!s)return;
+  if(!saleStatusMetaMobile(s).canReturn)return setStatus('لا يمكن إرجاع فاتورة ملغاة أو مرتجعة بالكامل.','warn');
+  if(!bazaarConnected())return setStatus('المرتجع يحتاج اتصالًا بالخادم.','warn');
+  let full=s;
+  try{
+    const rows=await api(`/sales?limit=500&search=${encodeURIComponent(s.invoice_number||s.id)}`);
+    full=(rows||[]).find(x=>String(x.id)===String(id))||s;
+    state.sales=(state.sales||[]).map(x=>String(x.id)===String(id)?full:x);
+  }catch{}
+  if(!saleStatusMetaMobile(full).canReturn)return setStatus('حالة الفاتورة لا تسمح بتسجيل مرتجع جديد.','warn');
+  const items=Array.isArray(full.items)?full.items:[];
+  if(!items.length)return setStatus('لا توجد تفاصيل للمرتجع في الفاتورة.','error');
+  const text=items.map((x,i)=>`${i+1}. ${x.name||'سلعة'} — الكمية ${x.quantity}`).join('\n');
+  const raw=prompt(`أدخل كميات المرتجع بنفس ترتيب المنتجات، مفصولة بفواصل.\n\n${text}`,'0'.repeat(items.length).split('').join(','));
+  if(raw===null)return;
+  const qtys=raw.split(',').map(v=>Math.max(0,Math.floor(Number(v.trim()||0))));
+  const ret=items.map((it,i)=>({saleItemId:it.id,quantity:Math.min(qtys[i]||0,Number(it.quantity||0))})).filter(x=>x.quantity>0);
+  if(!ret.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
+  try{await api(`/sales/${encodeURIComponent(id)}/return`,{method:'POST',body:JSON.stringify({items:ret,reason:'مرتجع من تطبيق Android'})});setStatus('تم تسجيل المرتجع وإعادة الكمية للمخزون','ok',{action:true});await bootstrap(true,true);renderAll();renderSalesManagement();}
+  catch(e){setStatus(e.message,'error')}
+}
+async function deleteCustomerMobile(id){
+  const c=(state.customers||[]).find(x=>String(x.id)===String(id)); if(!c)return;
+  if(!bazaarConnected())return setStatus('حذف العميل يحتاج اتصالًا بالخادم.','warn');
+  if(!confirm(`هل تريد حذف العميل «${c.name}»؟ إذا كان مرتبطًا بفواتير قد يرفض الخادم العملية.`))return;
+  try{await api(`/customers/${encodeURIComponent(id)}`,{method:'DELETE'});state.customers=state.customers.filter(x=>String(x.id)!==String(id));await del('customers',id);renderAll();showScreen('customersScreen');setStatus('تم حذف العميل.','ok',{action:true});}catch(e){setStatus(e.message||'تعذر حذف العميل.','error')}}
+
+
+function exportCustomerStatementMobile(){
+  const d=window.mobileCustomerDetailData;
+  const rows=Array.isArray(d?.ledger)?d.ledger:[];
+  if(!rows.length)return setStatus('لا توجد حركات في كشف حساب العميل لتصديرها.','warn');
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[['التاريخ','نوع الحركة','البيان','مدين','دائن','الرصيد'].map(q).join(';')];
+  for(const row of rows){
+    const kind=row.type==='payment'?'دفعة':'فاتورة';
+    const description=row.status==='cancelled'?'فاتورة ملغاة':(row.description||kind);
+    lines.push([fmtDate(row.created_at),kind,description,Number(row.debit||0),Number(row.credit||0),Number(row.balance||0)].map(q).join(';'));
+  }
+  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const customerName=d.customer?.name||'عميل';
+  const fileName=`كشف-حساب-${customerName.replace(/[^\p{L}\p{N}-]/gu,'_')}.csv`;
+  deliverFileMobile(blob,fileName);
+  setStatus('تم تجهيز كشف حساب العميل بصيغة Excel XLSX.','ok',{action:true});
+}
+async function recordInactiveCustomerPaymentMobile(customerId,balance){
+  if(!bazaarConnected())return setStatus('تسجيل دفعة لعميل معطّل يحتاج اتصالًا بالخادم.','warn');
+  const raw=prompt('مبلغ الدفعة:', '');
+  if(raw===null)return;
+  const amount=Number(raw);
+  if(!Number.isFinite(amount)||amount<=0)return setStatus('أدخل مبلغًا صحيحًا أكبر من صفر.','error');
+  if(amount>Number(balance||0)+0.009)return setStatus('مبلغ الدفعة أكبر من الدين المستحق.','error');
+  const note=prompt('بيان الدفعة:', '');
+  if(note===null)return;
+  try{
+    await api(`/customers/${encodeURIComponent(customerId)}/payments`,{method:'POST',body:JSON.stringify({amount,note:note.trim()||null})});
+    setStatus('تم تسجيل دفعة العميل.','ok',{action:true});
+    await bootstrap(true,true);await loadCustomerDirectoryMobile();await openCustomerDetail(customerId);
+  }catch(e){setStatus(e.message||'تعذر تسجيل دفعة العميل.','error')}
+}
+async function editCustomerPaymentMobile(paymentId){
+  const d=window.mobileCustomerDetailData;
+  const p=(d?.payments||[]).find(x=>String(x.id)===String(paymentId));
+  if(!p||!customerDetailId)return;
+  if(!bazaarConnected())return setStatus('تعديل الدفعات يحتاج اتصالًا بالخادم.','warn');
+  const amountText=prompt('المبلغ الجديد للدفعة:',String(p.amount??''));
+  if(amountText===null)return;
+  const amount=Number(amountText);
+  const maxAllowed=Math.max(0,Number(d?.balance||0))+Number(p.amount||0);
+  if(!Number.isFinite(amount)||amount<=0)return setStatus('أدخل مبلغًا صحيحًا أكبر من صفر.','error');
+  if(amount>maxAllowed+0.009)return setStatus('مبلغ الدفعة أكبر من الدين المسموح به.','error');
+  const note=prompt('بيان الدفعة:',String(p.note||''));
+  if(note===null)return;
+  try{
+    await api(`/customers/${encodeURIComponent(customerDetailId)}/payments/${encodeURIComponent(paymentId)}`,{
+      method:'PATCH',body:JSON.stringify({amount,note:note.trim()||null})
+    });
+    setStatus('تم تعديل دفعة العميل.','ok',{action:true});
+    await bootstrap(true,true);await openCustomerDetail(customerDetailId);
+  }catch(e){setStatus(e.message||'تعذر تعديل الدفعة.','error')}
+}
+async function deleteCustomerPaymentMobile(paymentId){
+  const d=window.mobileCustomerDetailData;
+  const p=(d?.payments||[]).find(x=>String(x.id)===String(paymentId));
+  if(!p||!customerDetailId)return;
+  if(!bazaarConnected())return setStatus('حذف الدفعات يحتاج اتصالًا بالخادم.','warn');
+  if(!confirm(`هل تريد حذف دفعة ${money(p.amount||0)} دج؟`))return;
+  try{
+    await api(`/customers/${encodeURIComponent(customerDetailId)}/payments/${encodeURIComponent(paymentId)}`,{method:'DELETE'});
+    setStatus('تم حذف دفعة العميل.','ok',{action:true});
+    await bootstrap(true,true);await openCustomerDetail(customerDetailId);
+  }catch(e){setStatus(e.message||'تعذر حذف الدفعة.','error')}
+}
+
+async function openCustomerDetail(id){
+  customerDetailId=String(id);customerDetailTab='invoices';customerDetailQuery='';showScreen('customerDetailScreen');
+  const el=$('customerDetailContent');el.innerHTML='<div class="card"><p>جارٍ تحميل ملف العميل…</p></div>';
+  const c=(state.customers||[]).find(x=>String(x.id)===String(id))||customerDirectoryRows.find(x=>String(x.id)===String(id));
+  try{
+    const d=bazaarConnected()?await api(`/customers/${encodeURIComponent(id)}`):null;
+    const customer=d?.customer||(d&&d.id?d:c)||{};
+    const balance=Math.max(0,Number(d?.balance??debtFor(id)));
+    const sales=Array.isArray(d?.sales)?[...d.sales]:(state.sales||[]).filter(x=>String(x.customer_id||x.customerId||'')===String(id));
+    const payments=Array.isArray(d?.payments)?[...d.payments]:[];
+    const ledger=Array.isArray(d?.ledger)?[...d.ledger]:[];
+    window.mobileCustomerDetailData=d||null;
+    const activeSales=sales.filter(x=>x.status!=='cancelled');
+    const totalSales=activeSales.reduce((n,x)=>n+Number(x.total||0),0);
+    const invoicePaid=activeSales.reduce((n,x)=>n+Number(x.paid||0),0);
+    const paymentTotal=payments.reduce((n,x)=>n+Number(x.amount||0),0);
+    const canChangeStatus=!customer.is_default&&bazaarConnected();
+    const renderActivity=()=>{
+      const q=customerDetailQuery.trim().toLowerCase();
+      const match=row=>!q||[row.invoice_number,row.id,row.status,row.created_at,row.total,row.paid,row.remaining,row.amount,row.note,row.description,row.type].some(v=>String(v??'').toLowerCase().includes(q));
+      let html='';
+      if(customerDetailTab==='invoices'){
+        const rows=sales.filter(match).sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+        html=rows.map(x=>`<button class="row customerActivityInvoice" data-customer-invoice="${esc(x.id)}" type="button"><span><b>#${esc(x.invoice_number||x.id)}</b><small>${fmtDate(x.created_at)} · ${x.status==='cancelled'?'ملغاة':x.status==='returned'?'مرتجعة':x.status==='partially_returned'?'مرتجع جزئي':'مكتملة'}</small></span><strong>${money(x.total)} دج<br><small>مدفوع ${money(x.paid||0)} · متبقٍ ${money(x.remaining??Math.max(0,Number(x.total||0)-Number(x.paid||0)))}</small></strong></button>`).join('')||'<p class="empty">لا توجد فواتير مطابقة.</p>';
+      }else if(customerDetailTab==='payments'){
+        const rows=payments.filter(match).sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+        html=rows.map(x=>`<div class="row"><span><b>${money(x.amount||0)} دج</b><small>${fmtDate(x.created_at)} · ${esc(x.note||'دفعة')}</small></span><div class="rowActions"><button class="smallAction" type="button" data-customer-payment-edit="${esc(x.id)}">تعديل</button><button class="smallAction dangerText" type="button" data-customer-payment-delete="${esc(x.id)}">حذف</button></div></div>`).join('')||'<p class="empty">لا توجد دفعات مطابقة.</p>';
+      }else{
+        const rows=ledger.filter(match).sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+        html=rows.map(x=>`<div class="row customerLedgerRow"><span><b>${x.type==='payment'?'دفعة':'فاتورة'} · ${esc(x.description|| (x.type==='payment'?'تسديد':'بيع'))}</b><small>${fmtDate(x.created_at)}${x.note?' · '+esc(x.note):''}${x.status==='cancelled'?' · ملغاة':''}</small></span><strong>${x.type==='payment'?'-':'+'}${money(x.type==='payment'?x.credit||x.amount||0:x.debit||0)} دج<br><small>الرصيد ${money(x.balance||0)}</small></strong></div>`).join('')||'<p class="empty">لا توجد حركات في كشف الحساب.</p>';
+      }
+      const target=$('customerActivityRows');if(target)target.innerHTML=html;
+      document.querySelectorAll('[data-customer-activity-tab]').forEach(b=>b.classList.toggle('active',b.dataset.customerActivityTab===customerDetailTab));
+      const count=$('customerActivityCount');if(count)count.textContent=customerDetailTab==='invoices'?`${sales.length} فاتورة`:customerDetailTab==='payments'?`${payments.length} دفعة`:`${ledger.length} حركة`;
+      target?.querySelectorAll('[data-customer-payment-edit]').forEach(b=>b.onclick=()=>void editCustomerPaymentMobile(b.dataset.customerPaymentEdit));
+      target?.querySelectorAll('[data-customer-payment-delete]').forEach(b=>b.onclick=()=>void deleteCustomerPaymentMobile(b.dataset.customerPaymentDelete));
+      target?.querySelectorAll('[data-customer-invoice]').forEach(b=>b.onclick=()=>void openInvoiceDetail(b.dataset.customerInvoice));
+    };
+    el.innerHTML=`<div class="card customerDetailCard">
+      <div class="customerDetailHead"><div><h2>${esc(customer.name||'العميل')}${customer.active===false?'<i class="customerInactiveBadgeMobile">معطّل</i>':''}</h2><p>${esc(customer.phone||'')}${customer.address?' · '+esc(customer.address):''}</p><small>${esc(customer.note||'')}</small></div><strong>${money(balance)} دج<br><small>الرصيد المستحق</small></strong></div>
+      <div class="customerDetailMetrics"><div class="customerDetailMetric"><small>إجمالي الفواتير النشطة</small><b>${money(totalSales)} دج</b></div><div class="customerDetailMetric"><small>المدفوع على الفواتير</small><b>${money(invoicePaid)} دج</b></div><div class="customerDetailMetric"><small>إجمالي الدفعات المسجلة</small><b>${money(paymentTotal)} دج</b></div><div class="customerDetailMetric"><small>عدد الفواتير / الدفعات</small><b>${sales.length} / ${payments.length}</b></div></div>
+      <div class="formStack"><input id="editCustomerName" value="${esc(customer.name||'')}" placeholder="اسم العميل"><input id="editCustomerPhone" value="${esc(customer.phone||'')}" placeholder="الهاتف"><input id="editCustomerAddress" value="${esc(customer.address||'')}" placeholder="العنوان"><textarea id="editCustomerNote" placeholder="ملاحظة">${esc(customer.note||'')}</textarea><div class="grid2"><button class="primary bigBtn" id="saveCustomerEditBtn" type="button">حفظ بيانات العميل</button><button class="bigBtn" id="customerPaymentFromDetailBtn" type="button" ${balance<=0?'disabled':''}>تسجيل دفعة</button></div>${customer.is_default?'':`<button class="bigBtn ${customer.active===false?'primary':'dangerText'}" id="toggleCustomerStatusBtn" type="button" ${canChangeStatus?'':'disabled'}>${customer.active===false?'إعادة تفعيل العميل':'تعطيل العميل'}</button>`}</div>
+      </div>
+      <div class="card"><div class="sectionTitle"><h3>كشف حساب العميل</h3><button class="smallAction" id="exportCustomerStatementBtn" type="button">تصدير Excel</button></div><div class="customerActivityTabs"><button class="customerActivityTab active" data-customer-activity-tab="invoices" type="button">الفواتير</button><button class="customerActivityTab" data-customer-activity-tab="payments" type="button">الدفعات</button><button class="customerActivityTab" data-customer-activity-tab="ledger" type="button">كشف الحساب</button></div><div class="sectionTitle"><b id="customerActivityCount">${sales.length} فاتورة</b></div><input id="customerActivitySearch" type="search" placeholder="بحث في الفواتير والدفعات والحركات"><div id="customerActivityRows" class="list"></div></div>`;
+    $('saveCustomerEditBtn').onclick=async()=>{
+      const payload={name:$('editCustomerName').value.trim(),phone:$('editCustomerPhone').value.trim()||null,address:$('editCustomerAddress').value.trim()||null,note:$('editCustomerNote').value.trim()||null};
+      if(!payload.name)return setStatus('أدخل اسم العميل.','error');
+      if(!bazaarConnected())return setStatus('تعديل بيانات العميل يحتاج اتصالًا بالخادم حاليًا.','warn');
+      try{await api(`/customers/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)});setStatus('تم تحديث بيانات العميل.','ok',{action:true});await bootstrap(true,true);await loadCustomerDirectoryMobile();await openCustomerDetail(id)}catch(e){setStatus(e.message,'error')}
+    };
+    $('customerPaymentFromDetailBtn').onclick=()=>{
+      if(customer.active===false){void recordInactiveCustomerPaymentMobile(id,balance);return;}
+      showScreen('customersScreen');$('paymentCustomer').value=String(id);$('paymentAmount').focus();
+    };
+    if($('toggleCustomerStatusBtn'))$('toggleCustomerStatusBtn').onclick=()=>void toggleCustomerStatusMobile(id);
+    $('exportCustomerStatementBtn').onclick=exportCustomerStatementMobile;
+    $('customerActivitySearch').oninput=e=>{customerDetailQuery=e.target.value||'';renderActivity()};
+    el.querySelectorAll('[data-customer-activity-tab]').forEach(b=>b.onclick=()=>{customerDetailTab=b.dataset.customerActivityTab;renderActivity()});
+    renderActivity();
+  }catch(e){el.innerHTML=`<div class="card"><p class="errorText">${esc(e.message||'تعذر فتح ملف العميل.')}</p></div>`}
+}
+async function loadCatalogMobile(){
+  try{
+    if(bazaarConnected()){
+      catalogCache.categories=await api('/catalog/categories');catalogCache.units=await api('/catalog/units');
+      await put('catalog',{id:'catalog',categories:catalogCache.categories||[],units:catalogCache.units||[]});
+    }else{
+      const cached=await loadCachedAuxiliary();
+      catalogCache={categories:cached.catalog?.categories||[],units:cached.catalog?.units||[]};
+    }
+    $('categoriesList').innerHTML=(catalogCache.categories||[]).map(x=>`<div class="row"><span><b>${esc(x.name)}</b></span><div class="rowActions"><button class="smallAction" data-edit-category="${esc(x.id)}">تعديل</button><button class="smallAction dangerText" data-delete-category="${esc(x.id)}">حذف</button></div></div>`).join('')||'<p class="empty">لا توجد تصنيفات.</p>';
+    $('unitsList').innerHTML=(catalogCache.units||[]).map(x=>`<div class="row"><span><b>${esc(x.name)}</b><small>${esc(x.symbol||'')}</small></span><div class="rowActions"><button class="smallAction" data-edit-unit="${esc(x.id)}">تعديل</button><button class="smallAction dangerText" data-delete-unit="${esc(x.id)}">حذف</button></div></div>`).join('')||'<p class="empty">لا توجد وحدات.</p>';
+  }catch(e){setStatus(e.message,'warn')}
+}
+async function catalogAction(path,method,body,msg){try{await api(path,{method,body:body?JSON.stringify(body):undefined});setStatus(msg,'ok',{action:true});await loadCatalogMobile();await loadCatalogs()}catch(e){setStatus(e.message,'error')}}
+function renderPrintLogoPreviewMobile(){
+ const el=$('printLogoPreviewMobile');if(!el)return;
+ el.innerHTML=mobilePrintLogo?`<img src="${esc(mobilePrintLogo)}" alt="شعار المحل">`:'<span class="subtle">لم يتم اختيار شعار.</span>';
+}
+function fillPrintSettingsFormMobile(){
+ const p={...MOBILE_PRINT_DEFAULTS,...mobilePrintSettings};
+ const values={printShopNameMobile:mobilePrintStore.shopName||p.shopName,printShopSubtitleMobile:p.shopSubtitle||'',printAddressMobile:mobilePrintStore.address||p.address,printPhoneMobile:mobilePrintStore.phone||p.phone,printFooterMobile:p.footer??mobilePrintStore.invoiceFooter??'',printBarcodeTextMobile:p.barcodeText||''};
+ Object.entries(values).forEach(([id,value])=>{if($(id))$(id).value=value||''});
+ const checks={printShowLogoMobile:p.showLogo,printShowInvoiceMobile:p.showInvoice,printShowDateMobile:p.showDate,printShowItemsMobile:p.showItems,printShowDiscountMobile:p.showDiscount,printShowPaidMobile:p.showPaid,printShowChangeMobile:p.showChange,printBarcodeEnabledMobile:p.barcodeEnabled};
+ Object.entries(checks).forEach(([id,value])=>{if($(id))$(id).checked=value!==false});
+ renderPrintLogoPreviewMobile();
+}
+async function loadPrintSettingsMobile(){
+ const status=$('printSettingsStatusMobile');if(status)status.textContent='جاري تحميل إعدادات الوصل…';
+ try{
+  const x=await api('/settings',{preserveConnection:true});
+  mobilePrintStore={shopName:x?.store?.store_name||'',phone:x?.store?.phone||'',address:x?.store?.address||'',currency:x?.store?.currency||'DZD',invoiceFooter:x?.store?.invoice_footer||''};
+  mobilePrintSettings={...MOBILE_PRINT_DEFAULTS,...(x?.print||{})};
+  const candidate=String(mobilePrintSettings.logo||'');
+  mobilePrintLogo=/^data:image\/(png|jpeg|webp);base64,/i.test(candidate)?candidate:'';
+  fillPrintSettingsFormMobile();
+  if(status)status.textContent='تم تحميل إعدادات الطباعة المشتركة.';
+ }catch(e){if(status)status.textContent=`تعذر تحميل الإعدادات: ${e.message||'تحقق من الاتصال'}`;}
+}
+async function savePrintSettingsMobile(){
+ const status=$('printSettingsStatusMobile');
+ try{
+  const numberOfSettings={
+   ...mobilePrintSettings,
+   shopName:$('printShopNameMobile').value.trim(),
+   shopSubtitle:$('printShopSubtitleMobile').value.trim(),
+   barcodeText:$('printBarcodeTextMobile').value.trim(),
+   address:$('printAddressMobile').value.trim(),
+   phone:$('printPhoneMobile').value.trim(),
+   footer:$('printFooterMobile').value,
+   showLogo:$('printShowLogoMobile').checked,
+   showInvoice:$('printShowInvoiceMobile').checked,
+   showDate:$('printShowDateMobile').checked,
+   showItems:$('printShowItemsMobile').checked,
+   showDiscount:$('printShowDiscountMobile').checked,
+   showPaid:$('printShowPaidMobile').checked,
+   showChange:$('printShowChangeMobile').checked,
+   barcodeEnabled:$('printBarcodeEnabledMobile').checked,
+   logo:mobilePrintLogo
+  };
+  await api('/settings',{method:'PUT',body:JSON.stringify({shopName:numberOfSettings.shopName,phone:numberOfSettings.phone,address:numberOfSettings.address,currency:mobilePrintStore.currency||'DZD',invoiceFooter:mobilePrintStore.invoiceFooter||'',printSettings:numberOfSettings})});
+  mobilePrintSettings=numberOfSettings;mobilePrintStore={...mobilePrintStore,shopName:numberOfSettings.shopName,phone:numberOfSettings.phone,address:numberOfSettings.address};
+  if(status)status.textContent='تم حفظ إعدادات الوصل في إعدادات المتجر المشتركة.';
+  setStatus('تم حفظ إعدادات الطباعة.','ok',{action:true});
+ }catch(e){if(status)status.textContent=`تعذر حفظ إعدادات الوصل: ${e.message||'خطأ غير معروف'}`;setStatus(e.message||'تعذر حفظ إعدادات الطباعة','error');}
+}
+function resetPrintSettingsFormMobile(){
+ mobilePrintSettings={...MOBILE_PRINT_DEFAULTS};mobilePrintLogo='';
+ mobilePrintStore={...mobilePrintStore,shopName:MOBILE_PRINT_DEFAULTS.shopName,phone:'',address:''};
+ fillPrintSettingsFormMobile();
+ if($('printSettingsStatusMobile'))$('printSettingsStatusMobile').textContent='تمت استعادة القيم الافتراضية في النموذج. اضغط حفظ لتطبيقها.';
+}
+function handlePrintLogoMobile(file){
+ if(!file)return;
+ if(!/^image\/(png|jpeg|webp)$/i.test(file.type||''))return setStatus('اختر صورة PNG أو JPG أو WEBP.','warn');
+ if(file.size>1024*1024)return setStatus('حجم الشعار يجب ألا يتجاوز 1 ميغابايت.','warn');
+ const reader=new FileReader();reader.onload=()=>{const value=String(reader.result||'');if(!/^data:image\/(png|jpeg|webp);base64,/i.test(value))return setStatus('تعذر قراءة صورة الشعار.','error');mobilePrintLogo=value;renderPrintLogoPreviewMobile();setStatus('تم تحميل الشعار. اضغط حفظ لتثبيته.','ok')};reader.onerror=()=>setStatus('تعذرت قراءة صورة الشعار.','error');reader.readAsDataURL(file);
+}
+async function loadSettingsMobile(){try{let x=null;if(bazaarConnected()){x=await api('/settings',{preserveConnection:true});await put('settings',{id:'settings',value:x});}else{x=(await loadCachedAuxiliary()).settings;}const s=x?.store||{};const st=x?.stagnant||{};$('settingsShopName').value=s.store_name||'';$('settingsPhone').value=s.phone||'';$('settingsAddress').value=s.address||'';$('settingsCurrency').value=s.currency==='DZD'?'دج':(s.currency||'دج');$('settingsInvoiceFooter').value=s.invoice_footer||'';$('stagnantDays').value=st.days??30;$('stagnantProfit').value=st.minProfitPercent??5;$('stagnantDiscount1').value=st.discountFirst??10;$('stagnantDiscount2').value=st.discountSecond??15;$('stagnantDiscount3').value=st.discountThird??20;}catch(e){$('settingsStatus').textContent='لا توجد إعدادات محلية محفوظة.'}}
+async function saveSettingsMobile(){try{await api('/settings',{method:'PUT',body:JSON.stringify({shopName:$('settingsShopName').value.trim(),phone:$('settingsPhone').value.trim(),address:$('settingsAddress').value.trim(),currency:$('settingsCurrency').value.trim()||'دج',invoiceFooter:$('settingsInvoiceFooter').value.trim()})});$('settingsStatus').textContent='تم حفظ إعدادات المحل والفواتير.';await loadShopHeader();setStatus('تم الحفظ','ok',{action:true})}catch(e){$('settingsStatus').textContent=e.message}}
+async function saveStagnantMobile(){try{await api('/settings/stagnant',{method:'PUT',body:JSON.stringify({stagnant:{days:Number($('stagnantDays').value||30),minProfitPercent:Number($('stagnantProfit').value||5),discountFirst:Number($('stagnantDiscount1').value||10),discountSecond:Number($('stagnantDiscount2').value||15),discountThird:Number($('stagnantDiscount3').value||20)}})});$('settingsStatus').textContent='تم حفظ إعدادات المخزون الراكد.';setStatus('تم الحفظ','ok',{action:true})}catch(e){$('settingsStatus').textContent=e.message}}
+let mobileUsersRows=[];
+let mobileUsersPage=1;
+const MOBILE_USERS_PAGE_SIZE=8;
+function getFilteredUsersMobile(){
+ const q=($('usersSearch')?.value||'').trim().toLocaleLowerCase('ar');
+ const role=$('usersRoleFilter')?.value||'all';
+ const status=$('usersStatusFilter')?.value||'all';
+ return mobileUsersRows.filter(u=>{
+  const userRole=(Array.isArray(u.roles)?u.roles[0]:'')||'موظف';
+  const matchesText=!q||`${u.name||''} ${u.username||''} ${userRole}`.toLocaleLowerCase('ar').includes(q);
+  const matchesRole=role==='all'||userRole===role;
+  const matchesStatus=status==='all'||(status==='active'?u.active===true:u.active===false);
+  return matchesText&&matchesRole&&matchesStatus;
+ });
+}
+function renderUsersMobile(){
+ const list=$('usersList');if(!list)return;
+ const rows=getFilteredUsersMobile();
+ const active=mobileUsersRows.filter(u=>u.active===true).length;
+ const inactive=mobileUsersRows.filter(u=>u.active===false).length;
+ if($('usersSummary'))$('usersSummary').textContent=`الإجمالي: ${mobileUsersRows.length} · نشط: ${active} · متوقف: ${inactive}`;
+ const pages=Math.max(1,Math.ceil(rows.length/MOBILE_USERS_PAGE_SIZE));
+ mobileUsersPage=Math.min(Math.max(1,mobileUsersPage),pages);
+ const start=(mobileUsersPage-1)*MOBILE_USERS_PAGE_SIZE;
+ const pageRows=rows.slice(start,start+MOBILE_USERS_PAGE_SIZE);
+ list.innerHTML=pageRows.map(u=>`<div class="row"><span><b>${esc(u.name)}</b><small>${esc(u.username)} · ${(u.roles||[]).map(esc).join('، ')||'موظف'} · ${u.active?'نشط':'متوقف'}</small></span><div class="rowActions"><button class="smallAction" data-edit-user="${esc(u.id)}">تعديل</button><button class="smallAction" data-toggle-user="${esc(u.id)}">${u.active?'إيقاف':'تفعيل'}</button></div></div>`).join('')||'<p class="empty">لا توجد نتائج مطابقة.</p>';
+ if($('usersResultCount'))$('usersResultCount').textContent=`${rows.length} نتيجة`;
+ if($('usersPagination'))$('usersPagination').innerHTML=rows.length> MOBILE_USERS_PAGE_SIZE?`<button class="smallAction" data-users-page="prev" ${mobileUsersPage<=1?'disabled':''}>السابق</button><span>صفحة ${mobileUsersPage} من ${pages}</span><button class="smallAction" data-users-page="next" ${mobileUsersPage>=pages?'disabled':''}>التالي</button>`:'';
+}
+async function loadUsersMobile(){try{const rows=await api('/users');mobileUsersRows=Array.isArray(rows)?rows:[];mobileUsersPage=1;renderUsersMobile()}catch(e){setStatus(e.message,'warn')}}
+function exportUsersMobile(){
+ const rows=getFilteredUsersMobile();if(!rows.length)return setStatus('لا توجد نتائج لتصديرها.','warn');
+ const cell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const lines=[['الاسم','اسم المستخدم','الأدوار','الحالة'].map(cell).join(';')];
+ rows.forEach(u=>lines.push([u.name,u.username,(u.roles||[]).join('، ')||'موظف',u.active?'نشط':'متوقف'].map(cell).join(';')));
+ const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+ deliverFileMobile(blob,'المستخدمون.csv');
+ setStatus(`تم تجهيز ${rows.length} مستخدم للتصدير دون تضمين كلمات المرور أو بيانات الجلسات.`,'ok',{action:true});
+}
+async function saveUserMobile(){
+ const payload={name:$('userName').value.trim(),username:$('userUsername').value.trim(),role:$('userRole').value,password:$('userPassword').value.trim()};
+ if(!payload.name||!payload.username)return setStatus('أدخل اسم المستخدم والاسم.','error');
+ if(!editingUserId&&!payload.password)return setStatus('كلمة المرور مطلوبة عند إنشاء المستخدم.','error');
+ if(payload.password&&!/^\d{2,6}$/.test(payload.password))return setStatus('كلمة المرور يجب أن تتكون من رقمين إلى 6 أرقام.','error');
+ try{const u=await api('/users',{method:'POST',body:JSON.stringify({...payload,id:editingUserId||undefined})});await api(`/users/${u.id}/roles`,{method:'POST',body:JSON.stringify({roles:[payload.role]})});editingUserId=null;$('saveUserBtn').textContent='إضافة مستخدم';$('cancelUserEditBtn').hidden=true;$('userName').value='';$('userUsername').value='';$('userPassword').value='';await loadUsersMobile();setStatus('تم حفظ المستخدم','ok',{action:true})}catch(e){setStatus(e.message,'error')}
+}
+async function editUserMobile(id){try{const u=(await api('/users')).find(x=>String(x.id)===String(id));if(!u)return;editingUserId=String(id);$('userName').value=u.name||'';$('userUsername').value=u.username||'';$('userRole').value=(u.roles||[])[0]||'موظف';$('userPassword').value='';$('saveUserBtn').textContent='حفظ التعديل';$('cancelUserEditBtn').hidden=false;showScreen('usersScreen');}catch(e){setStatus(e.message,'error')}}
+async function toggleUserMobile(id){try{const u=(await api('/users')).find(x=>String(x.id)===String(id));if(!u)return;await api('/users',{method:'POST',body:JSON.stringify({id:u.id,name:u.name,username:u.username,active:!u.active})});await loadUsersMobile();setStatus('تم تغيير حالة المستخدم','ok',{action:true})}catch(e){setStatus(e.message,'error')}}
+const PERMISSION_ROLES=['مدير','موظف','بائع'];
+let permissionRole='مدير',permissionRows=[],permissionMap={};
+async function loadPermissionsMobile(){
+  try{permissionRows=await api('/permissions');permissionRows=Array.isArray(permissionRows)?permissionRows:[];permissionMap={};for(const role of PERMISSION_ROLES)permissionMap[role]={};for(const p of permissionRows)for(const role of (p.roles||[]))if(permissionMap[role])permissionMap[role][p.code]=true;renderPermissionsMobile();}
+  catch(e){if($('permissionsList'))$('permissionsList').innerHTML=`<p class="empty">${esc(e.message)}</p>`;}
+}
+function renderPermissionsMobile(){const current=permissionMap[permissionRole]||{};if($('permissionRoleLabel'))$('permissionRoleLabel').textContent=`صلاحيات دور: ${permissionRole}`;if($('permissionCount'))$('permissionCount').textContent=`${permissionRows.filter(p=>current[p.code]).length} / ${permissionRows.length}`;document.querySelectorAll('[data-permission-role]').forEach(b=>b.classList.toggle('active',b.dataset.permissionRole===permissionRole));if($('permissionsList'))$('permissionsList').innerHTML=permissionRows.map(p=>`<label class="permissionMobileRow"><span><b>${esc(p.description||p.code)}</b><small>${esc(p.code)}</small></span><input type="checkbox" data-permission-code="${esc(p.code)}" ${current[p.code]?'checked':''}></label>`).join('')||'<p class="empty">لا توجد صلاحيات.</p>';}
+async function savePermissionsMobile(){try{const current=permissionMap[permissionRole]||{};const codes=Object.keys(current).filter(k=>current[k]);await api(`/roles/${encodeURIComponent(permissionRole)}/permissions`,{method:'POST',body:JSON.stringify({permissions:codes})});setStatus('تم حفظ الصلاحيات','ok',{action:true});await bootstrap(true,true);applyPermissionVisibility()}catch(e){setStatus(e.message,'error')}}
+function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',barcodes:'products.view',settings:'settings.manage',users:'permissions.manage',permissions:'permissions.manage',backup:'backup.manage',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');hide('createBackupBtn','backup.manage');}
+let selectedBarcodeProductId=null;
+function renderBarcodeLabelsMobile(){const q=($('barcodeLabelSearch')?.value||'').trim().toLowerCase();const rows=(state.products||[]).filter(p=>!q||`${p.name} ${p.barcode||''}`.toLowerCase().includes(q)).slice(0,100);if(!selectedBarcodeProductId&&rows[0])selectedBarcodeProductId=rows[0].id;const list=$('barcodeLabelProducts');if(list)list.innerHTML=rows.map(p=>`<button class="row barcodeProductChoice ${String(p.id)===String(selectedBarcodeProductId)?'selected':''}" data-barcode-product="${esc(p.id)}" type="button"><span><b>${esc(p.name)}</b><small>${esc(p.barcode||'بدون باركود')}</small></span><strong>${money(p.sale_price)} دج</strong></button>`).join('')||'<p class="empty">لا توجد سلع مطابقة.</p>';renderBarcodeLabelPreview();}
+function productBarcodeSvg(value){const clean=String(value||'').replace(/\D/g,'');if(!clean)return '<div class="barcodeInvalid">لا يوجد باركود رقمي</div>';return code128Svg(clean).replace(/invoiceBarcodeSvg/g,'productBarcodeSvg');}
+function renderBarcodeLabelPreview(){const p=(state.products||[]).find(x=>String(x.id)===String(selectedBarcodeProductId));const el=$('barcodeLabelPreview');if(!el)return;if(!p){el.innerHTML='<p class="empty">اختر سلعة.</p>';return;}el.innerHTML=`<div class="printLabel"><small>بزار كل شيء بالمعقول</small><strong>${esc(p.name)}</strong>${productBarcodeSvg(p.barcode)}<b>${esc(p.barcode||'')}</b><em>${money(p.sale_price)} دج</em></div>`;}
+async function copySelectedBarcode(){const p=(state.products||[]).find(x=>String(x.id)===String(selectedBarcodeProductId));if(!p)return;try{await navigator.clipboard.writeText(String(p.barcode||''));setStatus('تم نسخ الباركود','ok',{action:true})}catch{setStatus(String(p.barcode||''),'ok',{autoHide:false})}}
+
+async function loadBackupMobile(){try{const x=await api('/backup');$('backupDirectory').textContent=`مجلد النسخ: ${x.directory||'—'}`;$('backupList').innerHTML=(x.files||[]).map(f=>`<div class="row"><span><b>${esc(f.name)}</b><small>${fmtDate(f.modifiedAt)} · ${Math.round(Number(f.size||0)/1024)} KB</small></span><button class="smallAction" data-restore-backup="${esc(f.name)}">استعادة</button></div>`).join('')||'<p class="empty">لا توجد نسخ احتياطية.</p>'}catch(e){setStatus(e.message,'warn')}}
+async function createBackupMobile(){try{$('createBackupBtn').disabled=true;setStatus('جارٍ إنشاء النسخة الاحتياطية…');await api('/backup/create',{method:'POST'});setStatus('تم إنشاء النسخة الاحتياطية على الكمبيوتر المتصل ببرنامج Bazaar.','ok',{action:true});await loadBackupMobile()}catch(e){setStatus(e.message,'error')}finally{$('createBackupBtn').disabled=false}}
+let mobileBackupTimes=['02:00'];
+function renderBackupTimesMobile(){
+ const el=$('backupTimesList');if(!el)return;
+ el.innerHTML=mobileBackupTimes.map((time,index)=>`<div class="backupTimeMobileRow"><label>وقت النسخ ${index+1}<input type="time" data-backup-time-index="${index}" value="${esc(time)}"></label><button type="button" class="smallAction dangerText" data-remove-backup-time="${index}" ${mobileBackupTimes.length<=1?'disabled':''}>حذف</button></div>`).join('');
+}
+async function loadBackupScheduleMobile(){try{const x=await api('/backup/schedule');$('backupAutoEnabled').checked=!!x?.enabled;$('backupFrequency').value=x?.frequency||'daily';mobileBackupTimes=Array.isArray(x?.times)&&x.times.length?x.times.slice():['02:00'];renderBackupTimesMobile();}catch(e){if($('backupScheduleStatus'))$('backupScheduleStatus').textContent=e.message}}
+async function saveBackupScheduleMobile(){
+ const clean=[...new Set(mobileBackupTimes.map(v=>String(v||'').trim()).filter(v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v)))].sort();
+ if(!clean.length)return setStatus('أضف وقتاً صحيحاً واحداً على الأقل للنسخ الاحتياطي.','error');
+ try{const saved=await api('/backup/schedule',{method:'PUT',body:JSON.stringify({enabled:$('backupAutoEnabled').checked,frequency:$('backupFrequency').value,times:clean})});mobileBackupTimes=Array.isArray(saved?.times)&&saved.times.length?saved.times:clean;renderBackupTimesMobile();if($('backupScheduleStatus'))$('backupScheduleStatus').textContent=`تم حفظ الجدولة: ${mobileBackupTimes.join('، ')}`;setStatus('تم حفظ أوقات النسخ الاحتياطي.','ok',{action:true})}catch(e){if($('backupScheduleStatus'))$('backupScheduleStatus').textContent=e.message;setStatus(e.message,'error')}
+}
+async function restoreBackupMobile(name){if(!confirm(`استعادة النسخة ${name}؟ سيتم استبدال بيانات قاعدة PostgreSQL الحالية.`))return;try{await api('/backup/restore',{method:'POST',body:JSON.stringify({filename:name})});setStatus('تمت الاستعادة. أعد فتح التطبيق لإعادة تحميل البيانات.','ok',{autoHide:false});await loadBackupMobile()}catch(e){setStatus(e.message,'error')}}
+
+let activeSupplierId=null;
+const MOBILE_PRINT_DEFAULTS={paper:'80mm',copies:1,showLogo:true,showInvoice:true,showDate:true,showEmployee:true,showItems:true,showDiscount:true,showPaid:true,showChange:true,autoPrint:true,shopName:'كل شيء بالمعقول',shopSubtitle:'نقطة بيع',address:'',phone:'',barcodeEnabled:true,barcodeText:'رقم الفاتورة',footer:'شكراً لتسوقكم معنا\nنتمنى لكم يوماً سعيداً'};
+let mobilePrintSettings={...MOBILE_PRINT_DEFAULTS};
+let mobilePrintStore={shopName:'',phone:'',address:'',currency:'DZD',invoiceFooter:''};
+let mobilePrintLogo='';
+const fmtMoney=v=>`${money(Number(v||0))} دج`;
+function zakatDateLabel(value){
+ if(!value)return 'غير محدد';
+ const d=new Date(`${String(value).slice(0,10)}T12:00:00`);
+ return Number.isNaN(d.getTime())?String(value):d.toLocaleDateString('ar-DZ',{year:'numeric',month:'long',day:'numeric'});
+}
+function renderZakatMobile(){
+ const el=$('zakatSummary'),data=window.mobileZakatOverview;if(!el||!data)return;
+ const v=data.valuation||{},sc=data.schedule||{},c=data.calculation||{},st=data.settings||{};
+ const status={not_started:'لم يبدأ الحول',counting:'الحول قيد المتابعة',approaching:'اقترب موعد المراجعة',eligible:'اكتمل الحول وتحقق النصاب',below_nisab:'اكتمل الحول ولم يتحقق النصاب'}[sc.status]||'بيانات الزكاة';
+ const days=Number.isFinite(Number(sc.daysRemaining))?Number(sc.daysRemaining):null;
+ const scheduleText=sc.status==='not_started'?'حدّد تاريخ بداية الحول لمتابعة المدة.':days!==null&&days>0?`متبقي ${days} يومًا على موعد المراجعة.`:sc.status==='eligible'?'يمكن حساب الزكاة وفق النسبة المحددة.':sc.status==='below_nisab'?'الوعاء الحالي أقل من النصاب المحدد.':'اكتمل الحول أو اقترب موعد المراجعة.';
+ const canCalculate=c.canCalculate===true;
+ const showResult=window.mobileZakatCalculationVisible===true&&canCalculate;
+ el.innerHTML=`
+  <div class="zakatMobileStatus"><b>${esc(status)}</b><p>${esc(scheduleText)}</p><small>تاريخ المراجعة المتوقع: ${esc(zakatDateLabel(sc.dueDate))}</small></div>
+  <div class="zakatMobileMetrics">
+   <div><small>قيمة المخزون بسعر البيع</small><b>${fmtMoney(v.stockValue)}</b></div>
+   <div><small>ديون العملاء القابلة للتحصيل</small><b>${fmtMoney(v.customerReceivables)}</b></div>
+   <div><small>ديون الموردين المستحقة</small><b>${fmtMoney(v.supplierPayables)}</b></div>
+   <div class="zakatMobileNet"><small>صافي الوعاء الزكوي</small><b>${fmtMoney(v.netBase)}</b></div>
+  </div>
+  <h4 class="zakatMobileSectionTitle">متابعة النصاب والحول</h4>
+  <div class="row"><span>قيمة النصاب</span><b>${fmtMoney(st.nisab)}</b></div>
+  <div class="row"><span>حالة النصاب</span><b>${sc.nisabReached?'متحقق':'غير متحقق'}</b></div>
+  <div class="row"><span>نسبة الزكاة</span><b>${esc(st.rate??2.5)}%</b></div>
+  <div class="row"><span>مدة الحول</span><b>${esc(st.hawlDays??354)} يومًا</b></div>
+  <div class="row"><span>بداية الحول</span><b>${esc(zakatDateLabel(st.startDate))}</b></div>
+  <div class="row"><span>تاريخ الحساب</span><b>${esc(zakatDateLabel(sc.today))}</b></div>
+  <h4 class="zakatMobileSectionTitle">طريقة احتساب الوعاء</h4>
+  <div class="row"><span>المخزون بسعر البيع</span><b>${fmtMoney(v.stockValue)}</b></div>
+  <div class="row"><span>+ مستحقات العملاء</span><b>${fmtMoney(v.customerReceivables)}</b></div>
+  <div class="row"><span>− ديون الموردين</span><b>${fmtMoney(v.supplierPayables)}</b></div>
+  <div class="row"><span>صافي الوعاء</span><b>${fmtMoney(v.netBase)}</b></div>
+  <p class="zakatMobileNote">يعتمد التقييم على المخزون الحالي بسعر البيع والديون المسجلة في النظام. راجع قابلية تحصيل ديون العملاء واستحقاق ديون الموردين قبل اعتماد الحساب الشرعي النهائي.</p>
+  ${canCalculate?`<button id="toggleZakatCalculationBtn" class="primary" type="button">${showResult?'إخفاء نتيجة الحساب':'حساب الزكاة'}</button>${showResult?`<div class="zakatMobileResult"><small>مبلغ الزكاة المستحق وفق النسبة المحددة (${esc(st.rate??2.5)}%)</small><strong>${fmtMoney(c.zakatAmount)}</strong><p>الحساب مبني على صافي الوعاء بتاريخ ${esc(zakatDateLabel(sc.today))}.</p></div>`:''}`:`<div class="zakatMobileLocked">لن يتاح حساب الزكاة حتى اكتمال الحول وتحقق النصاب.</div>`}`;
+ const exportBtn=$('exportZakatBtn'),printBtn=$('printZakatBtn');
+ if(exportBtn)exportBtn.disabled=false;
+ if(printBtn)printBtn.disabled=false;
+}
+async function loadZakatMobile(){
+ const el=$('zakatSummary');if(!el)return;
+ try{
+  el.textContent='جارٍ تحميل بيانات الزكاة…';
+  const x=await api('/zakat/overview');window.mobileZakatOverview=x||{};window.mobileZakatCalculationVisible=false;
+  const st=x.settings||{};
+  $('zakatNisab').value=st.nisab??1800000;$('zakatRate').value=st.rate??2.5;$('zakatHawl').value=st.hawlDays??354;$('zakatStart').value=st.startDate||'';
+  renderZakatMobile();
+ }catch(e){el.textContent=e.message||'تعذر تحميل بيانات الزكاة.';}
+}
+async function saveZakatMobile(){
+ const nisab=Number($('zakatNisab').value),rate=Number($('zakatRate').value),hawlDays=Number($('zakatHawl').value),startDate=$('zakatStart').value||'';
+ if(!Number.isFinite(nisab)||nisab<=0)return setStatus('قيمة النصاب يجب أن تكون أكبر من صفر.','warn');
+ if(!Number.isFinite(rate)||rate<=0||rate>10)return setStatus('نسبة الزكاة يجب أن تكون أكبر من صفر ولا تتجاوز 10٪.','warn');
+ if(!Number.isInteger(hawlDays)||hawlDays<300||hawlDays>400)return setStatus('مدة الحول يجب أن تكون بين 300 و400 يوم.','warn');
+ try{await api('/settings/zakat',{method:'PUT',body:JSON.stringify({nisab,rate,hawlDays,startDate:startDate||null})});setStatus('تم حفظ إعدادات الزكاة','ok',{action:true});await loadZakatMobile()}catch(e){setStatus(e.message,'error')}
+}
+function exportZakatMobile(){
+ const data=window.mobileZakatOverview;if(!data)return setStatus('حمّل بيانات الزكاة أولاً.','warn');
+ const v=data.valuation||{},sc=data.schedule||{},c=data.calculation||{},st=data.settings||{};
+ const rows=[['البيان','القيمة'],['تاريخ الحساب',sc.today||''],['قيمة المخزون بسعر البيع',v.stockValue??0],['ديون العملاء القابلة للتحصيل',v.customerReceivables??0],['ديون الموردين المستحقة',v.supplierPayables??0],['صافي الوعاء الزكوي',v.netBase??0],['قيمة النصاب',st.nisab??0],['حالة النصاب',sc.nisabReached?'متحقق':'غير متحقق'],['نسبة الزكاة %',st.rate??2.5],['مدة الحول بالأيام',st.hawlDays??354],['بداية الحول',st.startDate||''],['تاريخ اكتمال الحول',sc.dueDate||''],['حالة الحول',sc.status||''],['مبلغ الزكاة المستحق',c.canCalculate?c.zakatAmount:'غير مستحق حالياً']];
+ const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
+ const csv='\uFEFF'+rows.map(row=>row.map(quote).join(';')).join('\r\n');
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
+ deliverFileMobile(blob,`تقرير-الزكاة-${sc.today||'اليوم'}.csv`);
+ setStatus('تم تجهيز تقرير الزكاة بصيغة Excel XLSX.','ok',{action:true});
+}
+function printZakatMobile(){
+ if(!window.mobileZakatOverview)return setStatus('حمّل بيانات الزكاة أولاً.','warn');
+ document.body.classList.add('printZakatMode');
+ const done=()=>document.body.classList.remove('printZakatMode');
+ window.addEventListener('afterprint',done,{once:true});
+ setTimeout(()=>{try{window.print()}catch(e){done();setStatus('الطباعة غير مدعومة في هذا الجهاز.','warn')}},80);
+ setTimeout(done,3000);
+}
+function stocktakeTodayIso(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function stocktakeShiftIso(value,days){const d=new Date(`${value}T12:00:00`);d.setDate(d.getDate()+days);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function stocktakeRange(){
+ const today=stocktakeTodayIso(),period=$('stocktakePeriod')?.value||'daily';
+ if(period==='weekly')return {from:stocktakeShiftIso(today,-6),to:today,label:'آخر 7 أيام'};
+ if(period==='monthly')return {from:`${today.slice(0,7)}-01`,to:today,label:'من بداية الشهر'};
+ if(period==='yearly')return {from:`${today.slice(0,4)}-01-01`,to:today,label:'من بداية السنة'};
+ if(period==='custom')return {from:$('stocktakeFrom')?.value||'',to:$('stocktakeTo')?.value||'',label:'فترة مخصصة'};
+ return {from:today,to:today,label:'يومي'};
+}
+function renderStocktakeRange(){
+ const period=$('stocktakePeriod')?.value||'daily',custom=$('stocktakeCustomDates');if(custom)custom.hidden=period!=='custom';
+ const range=stocktakeRange(),label=$('stocktakeRangeLabel');if(label)label.textContent=range.from&&range.to?`الفترة: ${range.from} إلى ${range.to} · يعرض الجرد الكمية حتى تاريخ النهاية`:'حدد تاريخ البداية والنهاية.';
+}
+async function loadStocktakeMobile(){
+ const el=$('stocktakeList');if(!el)return;const range=stocktakeRange();
+ if(!range.from||!range.to||range.from>range.to)return setStatus('يرجى تحديد فترة جرد صحيحة.','warn');
+ const today=stocktakeTodayIso();if(range.to>today)return setStatus('تاريخ نهاية الجرد لا يمكن أن يكون في المستقبل.','warn');
+ try{const rows=await api(`/inventory/stocktake?asOf=${encodeURIComponent(range.to)}`);window.mobileStocktakeRows=Array.isArray(rows)?rows:[];window.mobileStocktakeAsOf=range.to;window.mobileStocktakeRange=range;renderStocktakeMobile();}
+ catch(e){el.textContent=e.message||'تعذر تحميل بيانات الجرد.';}
+}
+function stocktakeProductMeta(row){return (state.products||[]).find(p=>String(p.id)===String(row.id))||{}}
+function renderStocktakeMobile(){
+ const rows=window.mobileStocktakeRows||[],q=($('stocktakeSearch')?.value||'').trim().toLocaleLowerCase('ar');
+ const enriched=rows.map(x=>({...x,_product:stocktakeProductMeta(x)}));
+ const filtered=enriched.filter(x=>`${x.name||x.product_name||''} ${x.unit||''} ${x._product.barcode||''} ${(Array.isArray(x._product.barcodes)?x._product.barcodes:[]).join(' ')}`.toLocaleLowerCase('ar').includes(q));
+ const qty=rows.reduce((a,x)=>a+Number(x.quantity??x.current_stock??0),0),purchaseRows=rows.filter(x=>Number(x.purchasePrice??x.purchase_price)>0),unpriced=rows.length-purchaseRows.length,purchaseValue=purchaseRows.reduce((a,x)=>a+Number(x.quantity??x.current_stock??0)*Number(x.purchasePrice??x.purchase_price??0),0),saleValue=rows.reduce((a,x)=>a+Number(x.quantity??x.current_stock??0)*Number(x.salePrice??x.sale_price??0),0);
+ const range=window.mobileStocktakeRange||stocktakeRange();
+ $('stocktakeTotals').textContent=`السلع: ${rows.length} · مجموع الكميات: ${qty} · قيمة الشراء: ${fmtMoney(purchaseValue)} · قيمة البيع: ${fmtMoney(saleValue)} · دون سعر شراء: ${unpriced}`;
+ const list=$('stocktakeList');if(list)list.innerHTML=filtered.map(x=>{const n=Number(x.quantity??x.current_stock??0),pp=Number(x.purchasePrice??x.purchase_price??0),sp=Number(x.salePrice??x.sale_price??0),barcode=x._product.barcode||'',unit=x.unit||x._product.unit_symbol||x._product.unit||'';return `<div class="row stocktakeMobileRow"><span><b>${esc(x.name||x.product_name||'سلعة')}</b><small>${esc(unit)}${unit?' · ':''}${esc(barcode||'بدون باركود')} · شراء: ${pp>0?fmtMoney(pp):'غير محدد'} · بيع: ${fmtMoney(sp)} · قيمة المخزون: ${pp>0?fmtMoney(n*pp):'غير محدد'}</small></span><strong>${n}</strong></div>`}).join('')||'<p class="empty">لا توجد نتائج مطابقة.</p>';
+ const label=$('stocktakeRangeLabel');if(label)label.textContent=`${range.label}: ${range.from} إلى ${range.to} · احتساب الكميات حتى ${range.to}`;
+}
+function exportStocktakeMobile(){
+ const rows=window.mobileStocktakeRows||[];if(!rows.length)return setStatus('لا توجد بيانات لتصديرها.','warn');
+ const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"',range=window.mobileStocktakeRange||stocktakeRange();
+ const totalQty=rows.reduce((a,x)=>a+Number(x.quantity??0),0),priced=rows.filter(x=>Number(x.purchasePrice??x.purchase_price)>0),unpriced=rows.length-priced.length,totalBuy=priced.reduce((a,x)=>a+Number(x.quantity??0)*Number(x.purchasePrice??x.purchase_price??0),0),totalSell=rows.reduce((a,x)=>a+Number(x.quantity??0)*Number(x.salePrice??x.sale_price??0),0);
+ const lines=[['تقرير جرد المخزون'],['نوع الجرد',range.label],['من تاريخ',range.from],['إلى تاريخ',range.to],['تاريخ احتساب الكميات',window.mobileStocktakeAsOf||range.to],['عدد السلع',rows.length],['مجموع الكميات',totalQty],['قيمة المخزون بسعر الشراء',totalBuy],['قيمة المخزون بسعر البيع',totalSell],['سلع دون سعر شراء',unpriced],[],['الرقم','اسم السلعة','الوحدة','الباركود','الكمية','سعر الشراء','سعر البيع','قيمة الشراء','قيمة البيع']].map(row=>row.map(quote).join(';'));
+ rows.forEach((x,i)=>{const p=stocktakeProductMeta(x),qty=Number(x.quantity??0),buy=Number(x.purchasePrice??x.purchase_price??0),sell=Number(x.salePrice??x.sale_price??0);lines.push([i+1,x.name||x.product_name,x.unit||p.unit_symbol||p.unit||'',p.barcode||'',qty,buy>0?buy:'غير محدد',sell,buy>0?qty*buy:'غير محدد',qty*sell].map(quote).join(';'))});
+ const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});deliverFileMobile(blob,`جرد-المخزون-${range.to||stocktakeTodayIso()}.csv`);setStatus('تم تجهيز تقرير الجرد بصيغة Excel XLSX.','ok',{action:true});
+}
+function printStocktakeMobile(){
+ if(!(window.mobileStocktakeRows||[]).length)return setStatus('حمّل بيانات الجرد أولاً.','warn');
+ document.body.classList.add('printStocktakeMode');const done=()=>document.body.classList.remove('printStocktakeMode');
+ window.addEventListener('afterprint',done,{once:true});setTimeout(()=>{try{window.print()}catch(e){done();setStatus('الطباعة غير مدعومة في هذا الجهاز.','warn')}},80);setTimeout(done,3000);
+}
+function getFilteredSuppliersMobile(){
+ const q=($('supplierSearch')?.value||'').trim().toLowerCase(),filter=$('supplierBalanceFilter')?.value||'all';
+ return (window.mobileSuppliersRows||[]).filter(x=>{
+  const matchesText=`${x.name||''} ${x.phone||''}`.toLowerCase().includes(q),balance=Number(x.balance||0);
+  return matchesText&&(filter==='all'||(filter==='debt'?balance>0:balance<=0));
+ });
+}
+function renderSuppliersMobile(){
+ const rows=getFilteredSuppliersMobile();
+ $('suppliersList').innerHTML=rows.map(x=>`<button class="row" type="button" data-supplier-id="${esc(x.id)}"><span><b>${esc(x.name)}</b><small>${esc(x.phone||'بدون هاتف')} · دين ${fmtMoney(x.total_debt)} · مدفوع ${fmtMoney(x.total_paid)}</small></span><strong>${fmtMoney(x.balance)}</strong></button>`).join('')||'<p class="empty">لا توجد نتائج.</p>';
+}
+async function loadSuppliersMobile(){
+ try{
+  const rows=await api('/suppliers');window.mobileSuppliersRows=Array.isArray(rows)?rows:[];
+  const totalDebt=window.mobileSuppliersRows.reduce((a,x)=>a+Number(x.total_debt||0),0),totalPaid=window.mobileSuppliersRows.reduce((a,x)=>a+Number(x.total_paid||0),0),balance=window.mobileSuppliersRows.reduce((a,x)=>a+Number(x.balance||0),0),debtors=window.mobileSuppliersRows.filter(x=>Number(x.balance||0)>0).length;
+  $('supplierSummary').textContent=`الموردون: ${window.mobileSuppliersRows.length} · المدينون: ${debtors} · إجمالي الديون: ${fmtMoney(totalDebt)} · المدفوع: ${fmtMoney(totalPaid)} · المتبقي: ${fmtMoney(balance)}`;
+  renderSuppliersMobile();
+ }catch(e){$('suppliersList').textContent=e.message}
+}
+function exportSuppliersMobile(){
+ const rows=getFilteredSuppliersMobile();if(!rows.length)return setStatus('لا توجد بيانات لتصديرها.','warn');
+ const cell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const lines=[['اسم المورد','الهاتف','إجمالي الديون','إجمالي المدفوع','الرصيد المتبقي','الحالة'].map(cell).join(';')];
+ rows.forEach(x=>lines.push([x.name,x.phone,Number(x.total_debt||0),Number(x.total_paid||0),Number(x.balance||0),Number(x.balance||0)>0?'عليه دين':'مسدد'].map(cell).join(';')));
+ const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});deliverFileMobile(blob,'الموردون-والأرصدة.csv');setStatus('تم تجهيز قائمة الموردين بصيغة Excel XLSX.','ok',{action:true});
+}
+async function addSupplierMobile(){const name=$('supplierName').value.trim();if(!name)return setStatus('أدخل اسم المورد','error');try{await api('/suppliers',{method:'POST',body:JSON.stringify({name,phone:$('supplierPhone').value.trim()})});$('supplierName').value='';$('supplierPhone').value='';setStatus('تمت إضافة المورد','ok',{action:true});await loadSuppliersMobile()}catch(e){setStatus(e.message,'error')}}
+function renderSupplierLedgerMobile(){
+  const x=window.mobileSupplierLedger;
+  const q=($('supplierLedgerSearch')?.value||'').trim().toLocaleLowerCase('ar');
+  const entries=Array.isArray(x?.entries)?x.entries:[];
+  const shown=entries.filter(e=>{
+    const type=e.type==='debt'?'دين':'تسديد';
+    return !q || [type,e.note,fmtDate(e.created_at),e.amount].some(v=>String(v??'').toLocaleLowerCase('ar').includes(q));
+  });
+  $('supplierLedger').innerHTML=shown.map(e=>`<div class="row"><span>${e.type==='debt'?'دين':'تسديد'}<small>${esc(e.note||'')} · ${fmtDate(e.created_at)}</small></span><b>${fmtMoney(e.amount)}</b></div>`).join('')||'<p class="empty">لا توجد حركات مطابقة.</p>';
+}
+async function openSupplierLedgerMobile(id){
+  activeSupplierId=id;
+  try{
+    const x=await api(`/suppliers/${encodeURIComponent(id)}/ledger`);
+    window.mobileSupplierLedger=x;
+    $('supplierLedgerSearch').value='';
+    $('supplierLedgerCard').hidden=false;
+    $('supplierLedgerTitle').textContent=`كشف حساب: ${x.supplier.name} · الرصيد ${fmtMoney(x.balance)}`;
+    renderSupplierLedgerMobile();
+  }catch(e){setStatus(e.message,'error')}
+}
+
+function exportSupplierLedgerMobile(){
+  const x=window.mobileSupplierLedger;
+  if(!x?.entries?.length)return setStatus('لا توجد حركات لتصديرها.','warn');
+  const q=($('supplierLedgerSearch')?.value||'').trim().toLocaleLowerCase('ar');
+  const entries=x.entries.filter(e=>{
+    const type=e.type==='debt'?'دين':'تسديد';
+    return !q || [type,e.note,fmtDate(e.created_at),e.amount].some(v=>String(v??'').toLocaleLowerCase('ar').includes(q));
+  });
+  if(!entries.length)return setStatus('لا توجد حركات مطابقة للتصدير.','warn');
+  const cell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[['التاريخ','النوع','البيان','المبلغ'].map(cell).join(';')];
+  entries.forEach(e=>lines.push([fmtDate(e.created_at),e.type==='debt'?'دين':'تسديد',e.note||'',Number(e.amount||0)].map(cell).join(';')));
+  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const fileName=`كشف-حساب-${(x.supplier?.name||'مورد').replace(/[^\p{L}\p{N}-]/gu,'_')}.csv`;
+  deliverFileMobile(blob,fileName);
+  setStatus(`تم تجهيز ${entries.length} حركة في كشف الحساب للتصدير.`,'ok',{action:true});
+}
+async function supplierTransactionMobile(kind){if(!activeSupplierId)return;const amount=Number($('supplierAmount').value);if(!(amount>0))return setStatus('أدخل مبلغاً صحيحاً','error');try{await api(`/suppliers/${encodeURIComponent(activeSupplierId)}/${kind}`,{method:'POST',body:JSON.stringify({amount,note:$('supplierNote').value.trim()})});$('supplierAmount').value='';$('supplierNote').value='';setStatus(kind==='debts'?'تم تسجيل الدين':'تم تسجيل التسديد','ok',{action:true});await openSupplierLedgerMobile(activeSupplierId);await loadSuppliersMobile()}catch(e){setStatus(e.message,'error')}}
+
+function populateSelectors(){
+  // Preserve the user's current selection. Background synchronization must
+  // never reset the customer while the "إتمام البيع" dialog is open.
+  const saleCustomer=$('saleCustomer');
+  const paymentCustomer=$('paymentCustomer');
+  const saleValue=saleCustomer?.value||'';
+  const paymentValue=paymentCustomer?.value||'';
+
+  saleCustomer.innerHTML='<option value="">زبون / نقدي</option>'+state.customers.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  paymentCustomer.innerHTML='<option value="">اختر العميل</option>'+state.customers.map(c=>`<option value="${c.id}">${esc(c.name)} — ${money(debtFor(c.id))}</option>`).join('');
+
+  if(saleValue && [...saleCustomer.options].some(o=>o.value===saleValue)) saleCustomer.value=saleValue;
+  if(paymentValue && [...paymentCustomer.options].some(o=>o.value===paymentValue)) paymentCustomer.value=paymentValue;
+}
+function esc(v){return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+function fmtDate(v){try{return new Date(v).toLocaleString('ar-DZ')}catch{return ''}}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='saveZakatBtn'){void saveZakatMobile();return;}
+  if(b.id==='exportZakatBtn'){exportZakatMobile();return;}
+  if(b.id==='printZakatBtn'){printZakatMobile();return;}
+  if(b.id==='toggleZakatCalculationBtn'){window.mobileZakatCalculationVisible=!(window.mobileZakatCalculationVisible===true);renderZakatMobile();return;}
+  if(b.id==='addBackupTimeBtn'){mobileBackupTimes.push('02:00');renderBackupTimesMobile();return;}
+  if(b.dataset.removeBackupTime!==undefined){if(mobileBackupTimes.length>1){mobileBackupTimes.splice(Number(b.dataset.removeBackupTime),1);renderBackupTimesMobile()}return;}
+  if(b.id==='exportSuppliersBtn'){exportSuppliersMobile();return;}
+  if(b.id==='exportUsersBtn'){exportUsersMobile();return;}
+  if(b.dataset.usersPage){mobileUsersPage+=b.dataset.usersPage==='next'?1:-1;renderUsersMobile();return;}
+  if(b.id==='loadStocktakeBtn'){void loadStocktakeMobile();return;}
+  if(b.id==='exportStocktakeBtn'){exportStocktakeMobile();return;}
+  if(b.id==='printStocktakeBtn'){printStocktakeMobile();return;}
+  if(b.id==='addSupplierBtn'){void addSupplierMobile();return;}
+  if(b.id==='supplierDebtBtn'){void supplierTransactionMobile('debts');return;}
+  if(b.id==='supplierPaymentBtn'){void supplierTransactionMobile('payments');return;}
+  if(b.id==='exportSupplierLedgerBtn'){exportSupplierLedgerMobile();return;}
+  if(b.dataset.detailEditSale){void editSaleMobile(b.dataset.detailEditSale);return;}
+  if(b.dataset.detailReturnSale){void returnSaleMobile(b.dataset.detailReturnSale);return;}
+  if(b.dataset.detailCancelSale){void cancelSaleMobile(b.dataset.detailCancelSale);return;}
+  if(b.dataset.shareInvoice){void shareInvoiceMobile(b.dataset.shareInvoice);return;}
+  if(b.dataset.favoriteProduct){void toggleFavoriteMobile(b.dataset.favoriteProduct);return;}
+  if(b.dataset.addProduct){addToCart(b.dataset.addProduct);const search=$('productSearch');if(search){search.value='';search.focus()}renderProducts();return;}
+  if(b.id==='exportInventoryHistoryBtn'){exportInventoryHistoryMobile();return;}
+  if(b.dataset.historyPage){inventoryHistoryPageMobile+=b.dataset.historyPage==='next'?1:-1;renderInventoryHistoryMobile();return;}
+  if(b.dataset.removeCart!=null){removeCartItem(b.dataset.removeCart);return;}
+  if(b.dataset.barcodeProduct){selectedBarcodeProductId=b.dataset.barcodeProduct;renderBarcodeLabelsMobile();return;}
+  if(b.dataset.permissionRole){permissionRole=b.dataset.permissionRole;renderPermissionsMobile();return;}
+  if(b.classList.contains('favoriteProductChip')&&b.dataset.id){addToCart(b.dataset.id);return;}
+  if(b.hasAttribute('data-select-product')){e.preventDefault();const id=String(b.getAttribute('data-select-product')??'');if(!id)return;if(selectedInventoryProducts.has(id))selectedInventoryProducts.delete(id);else selectedInventoryProducts.add(id);renderInventory();return;}
+  if(b.id==='selectVisibleProductsBtn'){e.preventDefault();selectVisibleInventoryProductsMobile();return;}
+  if(b.id==='clearSelectedProductsBtn'){e.preventDefault();clearSelectedInventoryProductsMobile();return;}
+  if(b.id==='bulkDeleteProductsBtn'){e.preventDefault();void bulkDeleteProductsMobile();return;}
+  e.preventDefault();
+  if(b.dataset.id&&b.classList.contains('productRow')){
+    addToCart(b.dataset.id);
+    const search=$('productSearch');
+    if(search){search.value='';search.focus();}
+    renderProducts();
+  }
+  if(b.dataset.editId)openProductForm(b.dataset.editId);
+  if(b.id==='addProductBtn')openProductForm();
+  if(b.id==='cancelProductBtn')resetProductForm();
+  if(b.dataset.qty!==undefined)openQuantityModal(Number(b.dataset.qty));
+  if(b.dataset.invoiceId)void openInvoiceDetail(b.dataset.invoiceId);
+  if(b.dataset.deleteProduct){void deleteProductMobile(b.dataset.deleteProduct);return;}
+  if(b.dataset.deleteExpense){void deleteExpenseMobile(b.dataset.deleteExpense);return;}
+  if(b.dataset.cartTab!==undefined){selectCart(Number(b.dataset.cartTab));return;}
+  if(b.dataset.applyStagnant){void applySuggestedPriceMobile(b.dataset.applyStagnant,Number(b.dataset.suggestedPrice));return;}
+  if(b.dataset.reportPeriod){reportPeriod=b.dataset.reportPeriod;renderReportPeriods();void loadReportsMobile();return;}
+  if(b.dataset.tab)showScreen(b.dataset.tab);
+  if(b.classList.contains('customerRow') && b.dataset.id){void openCustomerDetail(b.dataset.id);return;}
+  if(b.dataset.invoiceId && b.classList.contains('rowMainButton')){void openInvoiceDetail(b.dataset.invoiceId);return;}
+  if(b.dataset.editSale){void editSaleMobile(b.dataset.editSale);return;}
+  if(b.dataset.cancelSale){void cancelSaleMobile(b.dataset.cancelSale);return;}
+  if(b.dataset.returnSale){void returnSaleMobile(b.dataset.returnSale);return;}
+  if(b.dataset.editCategory){const x=catalogCache.categories.find(v=>String(v.id)===String(b.dataset.editCategory));if(x){const n=prompt('اسم التصنيف',x.name);if(n?.trim())void catalogAction(`/catalog/categories/${x.id}`,'PUT',{name:n.trim()},'تم تعديل التصنيف');}return;}
+  if(b.dataset.deleteCategory){if(confirm('حذف التصنيف؟'))void catalogAction(`/catalog/categories/${b.dataset.deleteCategory}`,'DELETE',null,'تم حذف التصنيف');return;}
+  if(b.dataset.editUnit){const x=catalogCache.units.find(v=>String(v.id)===String(b.dataset.editUnit));if(x){const n=prompt('اسم الوحدة',x.name);if(n?.trim())void catalogAction(`/catalog/units/${x.id}`,'PUT',{name:n.trim(),symbol:x.symbol||null},'تم تعديل الوحدة');}return;}
+  if(b.dataset.deleteUnit){if(confirm('حذف الوحدة؟'))void catalogAction(`/catalog/units/${b.dataset.deleteUnit}`,'DELETE',null,'تم حذف الوحدة');return;}
+  if(b.dataset.editUser){void editUserMobile(b.dataset.editUser);return;}
+  if(b.dataset.toggleUser){void toggleUserMobile(b.dataset.toggleUser);return;}
+  if(b.dataset.restoreBackup){void restoreBackupMobile(b.dataset.restoreBackup);return;}
+  if(b.dataset.supplierId){void openSupplierLedgerMobile(b.dataset.supplierId);return;}
+  if(b.hasAttribute('data-refresh-zakat')){void loadZakatMobile();return;}
+  if(b.hasAttribute('data-refresh-stocktake')){void loadStocktakeMobile();return;}
+  if(b.hasAttribute('data-refresh-suppliers')){void loadSuppliersMobile();return;}
+});
+
+let scannerStream=null,scannerTimer=null,scannerTorchTimer=null,scannerTorchSupported=false,scannerTorchOn=false,scannerLightCanvas=null,scannerLightCtx=null;
+
+function scannerSupportedVideoConstraints(){
+  const base={facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:60}};
+  try{
+    const supported=navigator.mediaDevices.getSupportedConstraints?.()||{};
+    if(supported.focusMode)base.focusMode='continuous';
+    if(supported.exposureMode)base.exposureMode='continuous';
+    if(supported.whiteBalanceMode)base.whiteBalanceMode='continuous';
+  }catch{}
+  return base;
+}
+
+async function configureScannerCamera(track){
+  if(!track)return;
+  try{
+    const caps=track.getCapabilities?.()||{};
+    const advanced={};
+    if(caps.focusMode?.includes?.('continuous'))advanced.focusMode='continuous';
+    if(caps.exposureMode?.includes?.('continuous'))advanced.exposureMode='continuous';
+    if(caps.whiteBalanceMode?.includes?.('continuous'))advanced.whiteBalanceMode='continuous';
+    if(Object.keys(advanced).length)await track.applyConstraints({advanced:[advanced]});
+    scannerTorchSupported=!!caps.torch;
+    if(scannerTorchSupported){
+      try{await track.applyConstraints({advanced:[{torch:false}]});}catch{}
+      scannerTorchOn=false;
+    }
+    const badge=$('scannerTorchBadge');
+    if(badge){badge.hidden=!scannerTorchSupported;badge.textContent='⚡ الفلاش تلقائي';}
+  }catch{}
+}
+
+async function setScannerTorch(enabled){
+  const track=scannerStream?.getVideoTracks?.()[0];
+  if(!track||!scannerTorchSupported)return false;
+  if(scannerTorchOn===enabled)return true;
+  try{
+    await track.applyConstraints({advanced:[{torch:!!enabled}]});
+    scannerTorchOn=!!enabled;
+    return true;
+  }catch{return false}
+}
+
+function stopScannerAutoTorch(){
+  if(scannerTorchTimer)clearInterval(scannerTorchTimer);
+  scannerTorchTimer=null;
+  scannerLightCanvas=null;
+  scannerLightCtx=null;
+}
+
+function startScannerAutoTorch(video){
+  stopScannerAutoTorch();
+  if(!scannerTorchSupported)return;
+  scannerLightCanvas=document.createElement('canvas');
+  scannerLightCanvas.width=48;scannerLightCanvas.height=36;
+  scannerLightCtx=scannerLightCanvas.getContext('2d',{willReadFrequently:true});
+  let darkHits=0,brightHits=0;
+  scannerTorchTimer=setInterval(async()=>{
+    if(!scannerStream||!scannerLightCtx||video.readyState<2)return;
+    try{
+      scannerLightCtx.drawImage(video,0,0,48,36);
+      const data=scannerLightCtx.getImageData(0,0,48,36).data;
+      let sum=0;
+      for(let i=0;i<data.length;i+=4)sum+=(0.2126*data[i]+0.7152*data[i+1]+0.0722*data[i+2]);
+      const avg=sum/(data.length/4);
+      // Hysteresis prevents the torch from rapidly toggling near the threshold.
+      if(!scannerTorchOn){
+        if(avg<58)darkHits++;else darkHits=Math.max(0,darkHits-1);
+        brightHits=0;
+        if(darkHits>=2){await setScannerTorch(true);darkHits=0;}
+      }else{
+        if(avg>118)brightHits++;else brightHits=Math.max(0,brightHits-1);
+        if(brightHits>=5){await setScannerTorch(false);brightHits=0;}
+      }
+    }catch{}
+  },500);
+}
+
+async function handleScannedValue(rawValue){
+  const v=String(rawValue??'').trim();
+  if(!v)return false;
+
+  // 1) Product barcode keeps its existing behavior.
+  const scannedCode=normalizeScannerValue(v);
+  const p=state.products.find(x=>[x.barcode,...(Array.isArray(x.barcodes)?x.barcodes:[])].filter(Boolean).some(code=>String(code).trim()===v||normalizeScannerValue(code)===scannedCode));
+  if(p){
+    addToCart(p.id);
+    $('productSearch').value='';
+    renderProducts();
+    closeScanner();
+    setStatus('تمت إضافة السلعة إلى السلة','ok',{action:true});
+    notifyNative('إضافة إلى السلة', `${p.name||'السلعة'} تمت إضافتها تلقائيًا إلى السلة.`);
+    return true;
+  }
+
+  // 2) A receipt barcode is the invoice number, not a product barcode.
+  // Try local sales first so scanning a receipt works even when offline.
+  const invoiceNo=v.replace(/\D/g,'');
+  if(invoiceNo){
+    let sale=(state.sales||[]).find(x=>String(x.invoice_number||x.invoiceNumber||'').replace(/\D/g,'')===invoiceNo);
+    if(sale){
+      closeScanner();
+      await openInvoiceDetail(sale.id);
+      return true;
+    }
+
+    // If it is not cached locally, ask the server for the invoice by number.
+    if(bazaarConnected()){
+      try{
+        const rows=await api(`/sales?limit=10&search=${encodeURIComponent(invoiceNo)}`);
+        sale=(rows||[]).find(x=>String(x.invoice_number||x.invoiceNumber||'').replace(/\D/g,'')===invoiceNo);
+        if(sale){
+          const existing=(state.sales||[]).find(x=>String(x.id)===String(sale.id));
+          if(!existing)state.sales=[...(state.sales||[]),sale];
+          closeScanner();
+          await openInvoiceDetail(sale.id);
+          return true;
+        }
+      }catch{}
+    }
+  }
+
+  return false;
+}
+async function openScanner(){
+  const modal=$('scannerModal'),video=$('scannerVideo'),hint=$('scannerHint');
+  modal.hidden=false;
+  scannerTorchSupported=false;scannerTorchOn=false;
+  if(hint)hint.textContent='وجّه الكاميرا نحو الباركود داخل الإطار. سيتم تحسين الصورة تلقائياً قبل القراءة.';
+
+  try{
+    scannerStream=await navigator.mediaDevices.getUserMedia({video:scannerSupportedVideoConstraints(),audio:false});
+    video.srcObject=scannerStream;
+    await video.play().catch(()=>{});
+    await configureScannerCamera(scannerStream.getVideoTracks()[0]);
+    startScannerAutoTorch(video);
+
+    if(!('BarcodeDetector' in window)){
+      if(hint)hint.textContent='هذا الجهاز لا يدعم قراءة الباركود بالكاميرا. استخدم البحث بالباركود.';
+      return;
+    }
+
+    let detector;
+    try{
+      // The product barcodes used by the POS are normally EAN-13.
+      // Keeping the detector focused on EAN-13 reduces false decodes on blurry labels.
+      detector=new BarcodeDetector({formats:['ean_13']});
+    }catch{
+      try{detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf']});}
+      catch{detector=new BarcodeDetector();}
+    }
+
+    // Read the whole frame and a centered, enlarged crop. The crop corresponds
+    // to the visible scanner box and gives the decoder more pixels per bar.
+    const canvas=document.createElement('canvas');
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    let lastValue='',lastAt=0;
+    let scanBusy=false;
+
+    const normalizeDetected=value=>String(value??'').trim().replace(/\D/g,'');
+    const isValidEan13=value=>{
+      const d=normalizeDetected(value);
+      if(d.length!==13)return false;
+      let sum=0;
+      for(let i=0;i<12;i++)sum+=Number(d[i])*(i%2===0?1:3);
+      return (10-(sum%10))%10===Number(d[12]);
+    };
+
+    const findKnownProduct=value=>{
+      const code=normalizeDetected(value);
+      if(!code)return null;
+      return (state.products||[]).find(p=>normalizeBarcode(p.barcode)===code)||null;
+    };
+
+    const detectFromSource=async source=>{
+      try{
+        const codes=await detector.detect(source);
+        return (codes||[]).map(c=>normalizeDetected(c.rawValue)).filter(Boolean);
+      }catch{return []}
+    };
+
+    const scan=async()=>{
+      if(modal.hidden)return;
+      if(!scanBusy && video.readyState>=2){
+        scanBusy=true;
+        try{
+          const vw=video.videoWidth||1280, vh=video.videoHeight||720;
+          const results=[];
+
+          // 1) Full frame: keeps compatibility with barcodes outside the guide.
+          results.push(...await detectFromSource(video));
+
+          // 2) Center crop: the UI guide is intentionally centered around the barcode.
+          // Crop 92% of the width and 46% of the height, then enlarge 2x.
+          const cropW=Math.floor(vw*0.92), cropH=Math.floor(vh*0.46);
+          const sx=Math.floor((vw-cropW)/2), sy=Math.floor((vh-cropH)/2);
+          canvas.width=Math.max(640,cropW*2);
+          canvas.height=Math.max(320,cropH*2);
+          ctx.drawImage(video,sx,sy,cropW,cropH,0,0,canvas.width,canvas.height);
+          results.push(...await detectFromSource(canvas));
+
+          // Prefer a value that is both a valid EAN-13 and an actual product barcode.
+          const unique=[...new Set(results.filter(isValidEan13))];
+          const known=unique.map(findKnownProduct).find(Boolean);
+          const v=known ? String(known.barcode) : (unique[0]||results[0]||'');
+
+          if(v){
+            const now=Date.now();
+            if(v!==lastValue||now-lastAt>1800){
+              lastValue=v;lastAt=now;
+              const handled=await handleScannedValue(v);
+              if(!handled&&hint)hint.textContent=`الباركود: ${v} — لم يتم العثور على السلعة أو الفاتورة.`;
+              if(!modal.hidden&&handled&&hint)hint.textContent='تمت القراءة بنجاح.';
+            }
+          }
+        }catch{}
+        finally{scanBusy=false;}
+      }
+      if(!modal.hidden)scannerTimer=requestAnimationFrame(scan);
+    };
+    scan();
+  }catch(e){
+    stopScannerAutoTorch();
+    modal.hidden=true;
+    setStatus('تعذر فتح الكاميرا. اسمح بالوصول إلى الكاميرا.','error');
+  }
+}
+function closeScanner(){
+  const modal=$('scannerModal');modal.hidden=true;
+  if(scannerTimer)cancelAnimationFrame(scannerTimer);scannerTimer=null;
+  stopScannerAutoTorch();
+  if(scannerStream){
+    const track=scannerStream.getVideoTracks?.()[0];
+    if(track&&scannerTorchOn)track.applyConstraints({advanced:[{torch:false}]}).catch(()=>{});
+    scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null;
+  }
+  scannerTorchOn=false;scannerTorchSupported=false;
+  const v=$('scannerVideo');if(v)v.srcObject=null;
+  const badge=$('scannerTorchBadge');if(badge)badge.hidden=true;
+}
+
+
+async function autoDiscoverComputer(){
+  const status=$('autoDiscoverStatus');
+  if(status)status.textContent=connectionMode()==='cloud'
+    ? 'جاري اختبار الخادم السحابي...'
+    : 'جاري البحث عن كمبيوتر نقطة البيع...';
+  const candidates=apiCandidates();
+  for(const base of candidates){
+    try{
+      const normalized=normalizeApi(base);
+      const r=await fetch(`${normalized}/health`,{method:'GET',cache:'no-store'});
+      if(r.ok){
+        const isCloud=connectionMode()==='cloud' || normalized===normalizeApi(configuredCloudApi());
+        localStorage.setItem(isCloud?CLOUD_API_KEY:LOCAL_API_KEY,normalized);
+        if(!isCloud)localStorage.setItem(CONNECTION_MODE_KEY,'auto');
+        if(status)status.textContent=isCloud
+          ? 'تم الاتصال بالخادم السحابي بنجاح.'
+          : `تم العثور على الكمبيوتر — ${connectionLabel(normalized)}`;
+        renderConnectionModes();
+        await bootstrap(true,true);
+        renderAll();
+        return true;
+      }
+    }catch{}
+  }
+  if(status)status.textContent=connectionMode()==='cloud'
+    ? 'تعذر الاتصال بالخادم السحابي. تأكد من تشغيل برنامج سطح المكتب وبقاء Cloudflare Tunnel متصلًا.'
+    : 'لم يتم العثور على الكمبيوتر. تأكد أن الهاتف والكمبيوتر على نفس الشبكة وأن API يعمل.';
+  return false;
+}
+
+function renderConnectionModes(){
+  const mode=connectionMode();
+  // Android login is native, so keep the cloud endpoint in native storage too.
+  const savedCloud=configuredCloudApi();
+  if(savedCloud&&window.AndroidAuth?.saveCloudApi){
+    try{window.AndroidAuth.saveCloudApi(savedCloud)}catch{}
+  }
+  document.querySelectorAll('.connectionModeBtn').forEach(b=>b.classList.toggle('active',b.dataset.connectionMode===mode));
+  const li=$('localApiInput'), wi=$('wifiApiInput'), cl=$('cloudApiInput');
+  if(li)li.value=configuredLocalApi();
+  if(wi)wi.value=configuredWifiApi();
+  if(cl)cl.value=configuredCloudApi();
+  if($('connectionModeLabel'))$('connectionModeLabel').textContent=`الوضع: ${mode==='auto'?'تلقائي':mode==='local'?'محلي':mode==='wifi'?'Wi-Fi':'سحابي'}`;
+}
+function initConnectionModes(){
+  const adb=$('autoDiscoverBtn'); if(adb) adb.onclick=autoDiscoverComputer;
+  renderConnectionModes();
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('.connectionModeBtn');
+    if(!b)return;
+    const nextMode=b.dataset.connectionMode;
+    localStorage.setItem(CONNECTION_MODE_KEY,nextMode);
+    if(window.AndroidAuth?.setConnectionMode){
+      try{window.AndroidAuth.setConnectionMode(nextMode)}catch{}
+    }
+    activeApiBase='';
+    renderConnectionModes();
+    setStatus('جاري تبديل الاتصال…','info',{action:true});
+    void recoverConnection('manual-mode-change').then(async found=>{
+      if(found){ await syncQueue(true); await bootstrap(true,true); renderAll(); setStatus(`تم الاتصال عبر ${connectionLabel(found)}`,'ok',{action:true}); }
+      else { renderOnline(); setStatus('تعذر الاتصال بالمسار المحدد.','warn',{action:true}); }
+    });
+  });
+  const discover=$('discoverComputerBtn');
+  if(discover)discover.onclick=async()=>{
+    discover.disabled=true;
+    setStatus('جاري اختبار عنوان الكمبيوتر المحلي…','info',{action:true});
+    const found=await discoverComputer();
+    discover.disabled=false;
+    if(found){
+      renderConnectionModes();
+      setStatus(`نجح الاتصال بالخادم المحلي: ${found}`,'ok',{action:true});
+      try{await syncQueue(true);await bootstrap(true,true);renderAll()}catch(e){setStatus(`تم الاتصال لكن تعذر تحديث البيانات: ${e.message}`,'warn')}
+    }else setStatus('تعذر الوصول إلى العنوان المحلي. تحقق من عنوان IP والمنفذ 8787 ومن تشغيل خادم الكمبيوتر.','warn',{action:true});
+  };
+  const save=$('saveConnectionBtn');
+  if(save)save.onclick=()=>{
+    const li=$('localApiInput'),wi=$('wifiApiInput'),cl=$('cloudApiInput');
+    if(li)localStorage.setItem(LOCAL_API_KEY,normalizeApi(li.value));
+    if(wi)localStorage.setItem(WIFI_API_KEY,normalizeApi(wi.value));
+    if(cl){
+      const cloudValue=normalizeApi(cl.value);
+      localStorage.setItem(CLOUD_API_KEY,cloudValue);
+      if(window.AndroidAuth?.saveCloudApi){
+        try{window.AndroidAuth.saveCloudApi(cloudValue)}catch{}
+      }
+    }
+    renderConnectionModes();
+    setStatus('تم حفظ إعدادات الاتصال.','ok',{action:true});
+  };
+}
+
+async function initMobile(){
+  let nativeCloudSession=false;
+  try{
+    // Preserve a successful native Cloud login. The Android login screen already
+    // authenticated against Cloud, so WebView must not immediately overwrite the
+    // native "cloud" mode with "auto" and then render the dashboard as offline.
+    try{
+      const nativeMode=nativeStartupMode();
+      const nativeCloud=nativeStartupCloudApi();
+      if(nativeCloud){
+        localStorage.setItem(CLOUD_API_KEY,nativeCloud);
+      }
+      if(nativeMode==='cloud' && nativeCloud){
+        nativeCloudSession=true;
+        localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
+        activeApiBase=normalizeApi(nativeCloud);
+        noteConnectionSuccess();
+        setConnection('سحابي',true,'native-cloud-login');
+      }else{
+        localStorage.setItem(CONNECTION_MODE_KEY,'auto');
+        window.AndroidAuth?.setConnectionMode?.('auto');
+      }
+    }catch{}
+    initConnectionModes();
+    // A native Cloud token must stay paired with the Cloud API that issued it.
+    const discovered=nativeCloudSession?null:await discoverComputer();
+    if(discovered){
+      activeApiBase=normalizeApi(discovered);
+      const isCloud=normalizeApi(discovered)===normalizeApi(configuredCloudApi());
+      if(!isCloud){
+        // A working LAN discovery always wins over a previously saved Cloud mode.
+        // Keep the mode automatic so future requests continue preferring LAN.
+        localStorage.setItem(CONNECTION_MODE_KEY,'auto');
+        window.AndroidAuth?.setConnectionMode?.('auto');
+      }
+      state.online=true;
+      state.connection=isCloud?'سحابي':localLabel(discovered);
+      renderConnectionModes();
+    }
+     fixScannerInput('productSearch');
+     installScannerKeyNormalization();
+    fixScannerInput('productBarcode');
+    $('saleBtn').onclick=openPaymentModal;
+    $('confirmSaleBtn').onclick=async()=>{closePaymentModal();await createSale()};
+    $('closePaymentBtn').onclick=closePaymentModal;
+    $('closeQuantityBtn').onclick=closeQuantityModal;
+    $('saveQuantityBtn').onclick=saveQuantity;
+    $('quantityInput').addEventListener('keydown',e=>{if(e.key==='Enter')saveQuantity();if(e.key==='Escape')closeQuantityModal()});
+    $('newCustomerBtn').onclick=addCustomer;
+    $('paymentBtn').onclick=payDebt;
+    $('expenseBtn').onclick=addExpense;
+    if($('expenseSearchMobile'))$('expenseSearchMobile').oninput=renderExpenses;
+    if($('expenseFromMobile'))$('expenseFromMobile').onchange=renderExpenses;
+    if($('expenseToMobile'))$('expenseToMobile').onchange=renderExpenses;
+    if($('expenseResetMobile'))$('expenseResetMobile').onclick=()=>{['expenseSearchMobile','expenseFromMobile','expenseToMobile'].forEach(id=>{if($(id))$(id).value='';});renderExpenses();};
+    if($('expenseExportMobile'))$('expenseExportMobile').onclick=exportExpensesMobile;
+    if($('moreSalesBtn'))$('moreSalesBtn').onclick=()=>showScreen('salesManagementScreen');
+    if($('moreReportsBtn'))$('moreReportsBtn').onclick=()=>{showScreen('reportsScreen');renderReportPeriods();void loadReportsMobile()};
+    if($('moreMovementsBtn'))$('moreMovementsBtn').onclick=()=>{showScreen('inventoryMovementsScreen');void loadInventoryMovementsMobile()};
+    if($('refreshReportsBtn'))$('refreshReportsBtn').onclick=()=>void loadReportsMobile();
+    if($('reportFrom'))$('reportFrom').onchange=e=>{reportFrom=e.target.value;reportPeriod='custom';renderReportPeriods()};
+    if($('reportTo'))$('reportTo').onchange=e=>{reportTo=e.target.value;reportPeriod='custom';renderReportPeriods()};
+    if($('applyReportRange'))$('applyReportRange').onclick=()=>void loadReportsMobile();
+    if($('resetReportRange'))$('resetReportRange').onclick=()=>{reportFrom='';reportTo='';if($('reportFrom'))$('reportFrom').value='';if($('reportTo'))$('reportTo').value='';reportPeriod='today';renderReportPeriods();void loadReportsMobile()};
+    if($('exportReportsMobile'))$('exportReportsMobile').onclick=exportMobileReports;
+    if($('refreshMovementsBtn'))$('refreshMovementsBtn').onclick=()=>void loadInventoryMovementsMobile();
+    if($('inventoryMovementsSearch'))$('inventoryMovementsSearch').oninput=renderInventoryMovementsMobile;
+    if($('inventoryMovementsFrom'))$('inventoryMovementsFrom').onchange=renderInventoryMovementsMobile;
+    if($('inventoryMovementsTo'))$('inventoryMovementsTo').onchange=renderInventoryMovementsMobile;
+    if($('exportInventoryMovementsBtn'))$('exportInventoryMovementsBtn').onclick=exportInventoryMovementsMobile;
+    if($('refreshInventoryHistoryBtn'))$('refreshInventoryHistoryBtn').onclick=()=>void loadInventoryHistoryMobile();
+    if($('inventoryHistorySearch'))$('inventoryHistorySearch').oninput=()=>{inventoryHistoryPageMobile=1;renderInventoryHistoryMobile()};
+    ['inventoryHistoryFrom','inventoryHistoryTo','inventoryHistoryType'].forEach(id=>{if($(id))$(id).onchange=()=>{inventoryHistoryPageMobile=1;renderInventoryHistoryMobile()}});
+    if($('printLatestInvoiceBtn'))$('printLatestInvoiceBtn').onclick=()=>{const last=(state.sales||[])[0]; if(last){void openInvoiceDetail(last.id).then(()=>setTimeout(printInvoiceMobile,250))}else setStatus('لا توجد فاتورة للطباعة.','warn')};
+    if($('openBarcodeLabelsPrintBtn'))$('openBarcodeLabelsPrintBtn').onclick=()=>showScreen('barcodeLabelsScreen');
+    if($('savePrintSettingsMobile'))$('savePrintSettingsMobile').onclick=savePrintSettingsMobile;
+    if($('resetPrintSettingsMobile'))$('resetPrintSettingsMobile').onclick=resetPrintSettingsFormMobile;
+    if($('printLogoMobile'))$('printLogoMobile').onchange=e=>handlePrintLogoMobile(e.target.files?.[0]);
+    if($('removePrintLogoMobile'))$('removePrintLogoMobile').onclick=()=>{mobilePrintLogo='';if($('printLogoMobile'))$('printLogoMobile').value='';renderPrintLogoPreviewMobile();setStatus('تم حذف الشعار من النموذج. اضغط حفظ لتثبيت التغيير.','ok')};
+    $('productSearch').oninput=()=>renderProducts();
+    $('inventorySearch').oninput=renderInventory;
+    document.querySelectorAll('[data-inventory-filter]').forEach(b=>b.onclick=()=>{inventoryFilter=b.dataset.inventoryFilter||'all';renderInventory()});
+    $('addProductBtn').onclick=()=>openProductForm();
+    $('productSaveBtn').onclick=saveProduct;
+    $('cancelProductBtn').onclick=resetProductForm;
+    $('excelPickBtn').onclick=()=>$('excelFile').click();
+    $('excelFile').onchange=()=>chooseExcel($('excelFile').files[0]);
+    $('excelImportBtn').onclick=importExcel;
+    if($('exportProductsBtn'))$('exportProductsBtn').onclick=exportProductsMobile;
+    if($('refreshInventoryBtn'))$('refreshInventoryBtn').onclick=()=>void loadInventoryProductsMobile(false);
+    $('customerSearch').oninput=renderCustomers;
+    if($('refreshCustomersBtn'))$('refreshCustomersBtn').onclick=loadCustomerDirectoryMobile;
+    document.querySelectorAll('[data-customer-status]').forEach(b=>b.onclick=()=>void setCustomerDirectoryMode(b.dataset.customerStatus));
+    // On the Android POS app use the native CameraX + ZXing-C++ scanner.
+    // Browser/PWA builds keep the existing WebView BarcodeDetector fallback.
+    window.__nativeBarcodeResult = async value => {
+      const v = String(value ?? '').trim();
+      if (!v) return;
+      if (barcodeScannerTarget === 'product') {
+        const field=$('productBarcode');
+        if(field){
+          if(nativeInputValueSetter)nativeInputValueSetter.call(field,normalizeScannerValue(v));else field.value=normalizeScannerValue(v);
+          field.dispatchEvent(new Event('input',{bubbles:true}));
+          setStatus(`تم إدخال الباركود: ${normalizeScannerValue(v)}`,'ok',{action:true});
+        }
+        barcodeScannerTarget='pos';
+        return;
+      }
+      const handled = await handleScannedValue(normalizeScannerValue(v) || v);
+      if (!handled) setStatus(`الباركود: ${v} — لم يتم العثور على السلعة أو الفاتورة.`, 'error');
+    };
+    $('barcodeBtn').onclick=()=>{
+      barcodeScannerTarget='pos';
+      if (window.AndroidAuth?.openBarcodeScanner) window.AndroidAuth.openBarcodeScanner();
+      else openScanner();
+    };
+    $('productBarcodeScanBtn').onclick=()=>{
+      barcodeScannerTarget='product';
+      if (window.AndroidAuth?.openBarcodeScanner) window.AndroidAuth.openBarcodeScanner();
+      else openScanner();
+    };
+    $('clearCartBtn').onclick=clearCart;
+    if($('cartTabs'))$('cartTabs').addEventListener('click',e=>{const b=e.target.closest('[data-cart-tab]');if(b)selectCart(Number(b.dataset.cartTab))});
+    $('todayInvoicesBtn').onclick=openInvoiceList;
+     if($('invoiceSearch')) $('invoiceSearch').oninput=renderSales;
+    $('invoiceBackBtn').onclick=()=>showScreen('saleScreen');
+    $('invoiceDetailBackBtn').onclick=()=>showScreen('todayInvoicesScreen');
+    $('continueSaleBtn').onclick=()=>showScreen('saleScreen');
+    $('printInvoiceBtn').onclick=printInvoiceMobile;
+    if($('saveInvoicePdfBtn'))$('saveInvoicePdfBtn').onclick=saveInvoicePdfMobile;
+    $('closeScannerBtn').onclick=closeScanner;
+    $('productSearch').addEventListener('keydown',async e=>{
+      if(e.key!=='Enter')return;
+      e.preventDefault();
+      const input=e.currentTarget,v=input.value.trim();
+      if(!v)return;
+      const digits=normalizeScannerValue(v);
+      const exact=digits?(state.products||[]).find(p=>[p.barcode,...(Array.isArray(p.barcodes)?p.barcodes:[])].filter(Boolean).some(code=>normalizeScannerValue(code)===digits)):null;
+      if(exact){
+        addToCart(exact.id);
+        input.value='';renderProducts();input.focus();
+        return;
+      }
+      if(/^\d{6,}$/.test(digits)&&/^\d{6,}$/.test(v.replace(/\s+/g,''))){
+        setStatus('الباركود غير معروف. تحقق من الرقم أو أضف الباركود للسلعة.','error');
+        input.select();return;
+      }
+      const first=getPosProductMatches(v)[0];
+      if(first){
+        addToCart(first.id);
+        input.value='';renderProducts();input.focus();
+      }else{
+        setStatus('لا توجد سلعة مطابقة للبحث.','warn');
+        renderProducts();input.select();
+      }
+    });
+
+    if($('salesManagementSearch'))$('salesManagementSearch').oninput=renderSalesManagement;
+    document.querySelectorAll('[data-sales-period]').forEach(b=>b.onclick=()=>{salesManagementPeriod=b.dataset.salesPeriod;document.querySelectorAll('[data-sales-period]').forEach(x=>x.classList.toggle('active',x===b));renderSalesManagement()});
+    if($('refreshSalesManagementBtn'))$('refreshSalesManagementBtn').onclick=loadSalesManagement;
+    if($('customerDetailBackBtn'))$('customerDetailBackBtn').onclick=()=>showScreen('customersScreen');
+    if($('refreshCatalogBtn'))$('refreshCatalogBtn').onclick=loadCatalogMobile;
+    if($('addCategoryBtn'))$('addCategoryBtn').onclick=()=>{const n=$('catalogCategoryName').value.trim();if(n)void catalogAction('/catalog/categories','POST',{name:n},'تمت إضافة التصنيف');$('catalogCategoryName').value=''};
+    if($('addUnitBtn'))$('addUnitBtn').onclick=()=>{const n=$('catalogUnitName').value.trim();if(n)void catalogAction('/catalog/units','POST',{name:n,symbol:$('catalogUnitSymbol').value.trim()||null},'تمت إضافة الوحدة');$('catalogUnitName').value='';$('catalogUnitSymbol').value=''};
+    if($('refreshSettingsBtn'))$('refreshSettingsBtn').onclick=loadSettingsMobile;
+    if($('refreshConnectionBtn'))$('refreshConnectionBtn').onclick=()=>{renderConnectionModes();setStatus('تم تحديث إعدادات الاتصال.','ok',{action:true})};
+    if($('notificationsBtn'))$('notificationsBtn').onclick=()=>openInAppNotifications();
+    if($('closeNotificationsBtn'))$('closeNotificationsBtn').onclick=closeInAppNotifications;
+    if($('notificationsPanel'))$('notificationsPanel').addEventListener('click',e=>{if(e.target===$('notificationsPanel'))closeInAppNotifications()});
+    if($('markAllNotificationsReadBtn'))$('markAllNotificationsReadBtn').onclick=()=>{const rows=readInAppNotifications().map(x=>({...x,read:true}));writeInAppNotifications(rows);renderInAppNotifications()};
+    updateNotificationBell();
+    if($('enableNotificationsBtn'))$('enableNotificationsBtn').onclick=async()=>{
+      try{
+        if(window.AndroidAuth?.showNotification){
+          localStorage.setItem(SALE_NOTIFICATIONS_KEY,'1');
+          notifyNative('إشعارات البيع مفعّلة','ستصلك إشعارات المبيعات الجديدة أثناء تشغيل التطبيق.');
+          setStatus('تم تفعيل إشعارات البيع.','ok',{action:true});
+          return;
+        }
+        if('Notification' in window){
+          if(Notification.permission==='default')await Notification.requestPermission();
+          if(Notification.permission==='granted'){
+            localStorage.setItem(SALE_NOTIFICATIONS_KEY,'1');
+            new Notification('إشعارات البيع مفعّلة',{body:'ستصلك إشعارات المبيعات الجديدة أثناء تشغيل التطبيق.'});
+            setStatus('تم تفعيل إشعارات البيع.','ok',{action:true});
+          }else setStatus('لم يتم السماح بالإشعارات.','warn');
+        }else setStatus('الإشعارات غير مدعومة في هذا المتصفح.','warn');
+      }catch(e){setStatus(e.message||'تعذر تفعيل الإشعارات.','warn')}
+    };
+    if($('syncBtn'))$('syncBtn').onclick=async()=>{const b=$('syncBtn');b.classList.add('syncing');try{await syncNow()}finally{b.classList.remove('syncing')}};
+    if($('saveSettingsBtn'))$('saveSettingsBtn').onclick=saveSettingsMobile;
+    if($('saveStagnantBtn'))$('saveStagnantBtn').onclick=saveStagnantMobile;
+    if($('refreshUsersBtn'))$('refreshUsersBtn').onclick=loadUsersMobile;
+    if($('refreshPermissionsBtn'))$('refreshPermissionsBtn').onclick=loadPermissionsMobile;
+    if($('savePermissionsBtn'))$('savePermissionsBtn').onclick=savePermissionsMobile;
+    if($('refreshBarcodeLabelsBtn'))$('refreshBarcodeLabelsBtn').onclick=renderBarcodeLabelsMobile;
+    if($('barcodeLabelSearch'))$('barcodeLabelSearch').oninput=renderBarcodeLabelsMobile;
+    if($('copyBarcodeBtn'))$('copyBarcodeBtn').onclick=copySelectedBarcode;
+    if($('usersSearch'))$('usersSearch').oninput=()=>{mobileUsersPage=1;renderUsersMobile()};
+    if($('usersRoleFilter'))$('usersRoleFilter').onchange=()=>{mobileUsersPage=1;renderUsersMobile()};
+    if($('usersStatusFilter'))$('usersStatusFilter').onchange=()=>{mobileUsersPage=1;renderUsersMobile()};
+    if($('userPassword'))$('userPassword').oninput=e=>{e.target.value=String(e.target.value||'').replace(/[^0-9]/g,'').slice(0,6)};
+    if($('saveUserBtn'))$('saveUserBtn').onclick=saveUserMobile;
+    if($('cancelUserEditBtn'))$('cancelUserEditBtn').onclick=()=>{editingUserId=null;$('userName').value='';$('userUsername').value='';$('userPassword').value='';$('saveUserBtn').textContent='إضافة مستخدم';$('cancelUserEditBtn').hidden=true};
+    if($('refreshBackupBtn'))$('refreshBackupBtn').onclick=loadBackupMobile;
+    if($('createBackupBtn'))$('createBackupBtn').onclick=createBackupMobile;
+    if($('saveBackupScheduleBtn'))$('saveBackupScheduleBtn').onclick=saveBackupScheduleMobile;
+
+    if($('logoutBtn')) $('logoutBtn').onclick=()=>{localStorage.removeItem(TOKEN_KEY);if(window.AndroidAuth?.logout){window.AndroidAuth.logout();return}location.reload()};
+    // إصلاح 1: navigator.onLine هو مجرد مؤشر لحالة واجهة الشبكة على الهاتف، وليس دليلًا
+    // على أن كمبيوتر البازار متاح. أي حدث online/offline من WebView هو مجرد إشارة لإعادة
+    // فحص الخادم الحقيقي عبر /api/health — الحكم النهائي دائمًا هو نتيجة هذا الفحص.
+    window.addEventListener('online',async()=>{
+  const reachable=await recoverConnection('browser-online');
+  if(reachable){
+    renderOnline();
+    setStatus('عاد الاتصال بالخادم. جارٍ المزامنة…','ok');
+    await syncQueue(true);
+    await bootstrap(false,true);
+  }
+  renderAll()
+});
+    window.addEventListener('offline',()=>{
+  // Ignore navigator.onLine: the hotspot can have no Internet while the
+  // Bazaar PC/API remains reachable over the local network.
+});
+    // Android native login is the only official login screen.
+    // Transfer its authenticated token into the WebView session and open the app directly.
+    if(window.AndroidAuth?.getToken){
+      try{
+        const nativeToken=String(window.AndroidAuth.getToken()||'').trim();
+        if(nativeToken)localStorage.setItem(TOKEN_KEY,nativeToken);
+      }catch{}
+    }
+    if(token()){
+      $('loginView').hidden=true;$('appView').hidden=false;
+      try{
+        if(connectionMode()==='cloud'){
+          state.online=true;
+          state.connection='سحابي';
+        }
+      }catch{}
+      showScreen($(location.hash.slice(1))?location.hash.slice(1):'homeScreen',false);
+      await loadLocal();renderAll();await bootstrap(); await loadShopHeader();
+      // تحديث تدريجي سريع، مع جلب لقطة كاملة دوريًا كشبكة أمان:
+      // بعض تعديلات سطح المكتب قد لا تظهر في سجل /mobile/changes.
+      let lastFullSnapshotAt=Date.now();
+      setInterval(async()=>{
+        if(!document.hidden && token()){
+          try{
+            if(connectionMode()==='auto') await recoverConnection('periodic-route-check');
+            const pending=(await all('queue')).length;
+            const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=30000;
+            if(fullSnapshotDue && pending===0){
+              await bootstrap(true,true);
+              lastFullSnapshotAt=Date.now();
+            }else{
+              await incrementalRefresh(true);
+            }
+            if($('paymentModal')?.hidden!==false) renderAll();
+            else populateSelectors();
+          }catch{}
+        }
+      },5000);
+      document.addEventListener('visibilitychange',async()=>{
+        if(!document.hidden && token()){
+          try{
+            if(connectionMode()==='auto') await recoverConnection('visibility-route-check');
+            await bootstrap(true,true);
+            if($('paymentModal')?.hidden!==false) renderAll();
+            else populateSelectors();
+          }catch{}
+        }
+      });
+      window.addEventListener('focus',async()=>{
+        if(token()){
+          try{
+            if(connectionMode()==='auto') await recoverConnection('focus-route-check');
+            await bootstrap(true,true);
+            if($('paymentModal')?.hidden!==false) renderAll();
+            else populateSelectors();
+          }catch{}
+        }
+      });
+    }
+    else {
+      // Native Android activity handles authentication. The WebView must never show its old login screen.
+      $('loginView').hidden=true;$('appView').hidden=true;
+    }
+    if(token()) setStatus('تم تسجيل الدخول. جارٍ تحميل البيانات…','ok');
+  }catch(e){console.error(e);setStatus(`خطأ في تشغيل التطبيق: ${e.message}`,'error')}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initMobile);else initMobile();
+
+(function(){
+  const open=()=>{const d=document.getElementById('moreDrawer');if(d)d.hidden=false};
+  const close=()=>{const d=document.getElementById('moreDrawer');if(d)d.hidden=true};
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('#moreMenuBtn');
+    if(b){e.preventDefault();open();return;}
+    if(e.target.closest('#closeMoreDrawer')||e.target.closest('#moreDrawerBackdrop')){e.preventDefault();close();return;}
+
+    const item=e.target.closest('[data-more-action]');
+    if(item){
+      e.preventDefault();
+      const action=item.dataset.moreAction;
+      close();
+      if(typeof showScreen==='function'){
+        if(action==='sales') showScreen('salesManagementScreen');
+        else if(action==='expenses') showScreen('moreScreen');
+        else if(action==='reports'){showScreen('reportsScreen');renderReportPeriods();void loadReportsMobile();}
+        else if(action==='movements'){showScreen('inventoryMovementsScreen');void loadInventoryMovementsMobile();}
+        else if(action==='history'){showScreen('inventoryHistoryScreen');void loadInventoryHistoryMobile();}
+        else if(action==='excel'){showScreen('inventoryScreen');$('excelFile')?.click();}
+        else if(action==='print')showScreen('printScreen');
+        else if(action==='inventory') showScreen('inventoryScreen');
+        else if(action==='customers') showScreen('customersScreen');
+        else if(action==='catalog') showScreen('catalogScreen');
+        else if(action==='barcodes') showScreen('barcodeLabelsScreen');
+        else if(action==='settings') showScreen('settingsScreen');
+        else if(action==='users') showScreen('usersScreen');
+        else if(action==='permissions') showScreen('permissionsScreen');
+        else if(action==='backup') showScreen('backupScreen');
+      }
+      return;
+    }
+
+    if(e.target.closest('#moreSyncBtn')){
+      e.preventDefault();close();
+      if(typeof syncNow==='function') void syncNow();
+      return;
+    }
+
+    if(e.target.closest('#moreLogoutBtn')){
+      e.preventDefault();close();
+      if(typeof $==='function') localStorage.removeItem(TOKEN_KEY);
+      location.reload();
+    }
+  });
+})();
+
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('#homeInvoicesBtn');
+  if(!b)return;
+  e.preventDefault();
+  if(typeof openInvoiceList==='function') openInvoiceList();
+});
+
+document.addEventListener('click',e=>{
+  const f=e.target.closest('.invoiceFilter');
+  if(!f)return;
+  invoiceFilterMode=f.dataset.invoiceFilter||'all';
+  document.querySelectorAll('.invoiceFilter').forEach(x=>x.classList.toggle('active',x===f));
+  renderSales();
+});
+
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('#moreSalesBtn');
+  if(!b)return;
+  e.preventDefault();
+  if(typeof openInvoiceList==='function') openInvoiceList();
+});
+
+document.addEventListener('change',e=>{const t=e.target;if(t?.dataset?.permissionCode){permissionMap[permissionRole]??={};permissionMap[permissionRole][t.dataset.permissionCode]=!!t.checked;renderPermissionsMobile();}});
+document.addEventListener('input',e=>{if(e.target.id==='stocktakeSearch')renderStocktakeMobile();if(e.target.id==='supplierSearch')renderSuppliersMobile();if(e.target.id==='supplierLedgerSearch')renderSupplierLedgerMobile();});
+document.addEventListener('change',e=>{
+ if(e.target?.id==='stocktakePeriod'){renderStocktakeRange();}
+ if(e.target?.id==='stocktakeFrom'||e.target?.id==='stocktakeTo'){renderStocktakeRange();}
+ if(e.target?.matches('[data-backup-time-index]'))mobileBackupTimes[Number(e.target.dataset.backupTimeIndex)]=e.target.value;
+ if(e.target?.id==='supplierBalanceFilter')renderSuppliersMobile();
+});
+

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "275182619676",
+    "project_id": "bazaarkolchibelma3qoul",
+    "storage_bucket": "bazaarkolchibelma3qoul.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:275182619676:android:ec15a7d722c350fe7b63d9",
+        "android_client_info": {
+          "package_name": "com.belma3qoul.pos"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBOnKsyMMpGTF7U-MIAFOzIWGFeMfYx0l4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
