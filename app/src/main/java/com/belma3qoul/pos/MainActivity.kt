@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity() {
         private const val SAVE_EXPORT_REQUEST = 4104
         private const val NOTIFICATION_PERMISSION_REQUEST = 4102
         private const val NOTIFICATION_CHANNEL_ID = "bazaar_notifications"
+        // GitHub Pages remains the published rendezvous endpoint for remote.json.
         private const val REMOTE_JSON_URL =
             "https://hamadz1992.github.io/BazaarKolchiBelMa3qoul/remote.json"
     }
@@ -391,56 +392,65 @@ class MainActivity : AppCompatActivity() {
      */
     private fun discoverCloudApi(): String? {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val savedCloudApi = prefs.getString(CLOUD_API_URL_KEY, "")?.trimEnd('/') ?: ""
 
         fun saveCloudApi(base: String): String {
             val normalized = normalizeBase(base)
             val api = if (normalized.endsWith("/api")) normalized else "$normalized/api"
-            prefs.edit()
-                .putString(CLOUD_API_URL_KEY, api)
-                .apply()
-            apiUrl = normalized
-            return normalized
+            prefs.edit().putString(CLOUD_API_URL_KEY, api).apply()
+            apiUrl = normalized.removeSuffix("/api")
+            return apiUrl
         }
 
-        // Prefer the last known Cloud endpoint. This allows login to work even
-        // when the discovery document is temporarily unavailable.
-        val savedCloudApi = prefs.getString(CLOUD_API_URL_KEY, "")?.trimEnd('/') ?: ""
-        if (savedCloudApi.isNotBlank()) {
-            val savedBase = savedCloudApi.removeSuffix("/api")
-            if (isBazaarApiReachable(savedBase, 5000)) {
-                return saveCloudApi(savedBase)
-            }
-        }
-
-        // Fresh Cloud discovery is only the fallback. Do not require /api/health
-        // here: the login endpoint itself is the authoritative test.
+        // Always ask the rendezvous source first. A Quick Tunnel URL can change
+        // while the previous URL is still reachable, so health-checking the
+        // saved URL first can silently pin the app to an obsolete tunnel.
         var conn: HttpURLConnection? = null
-        return try {
-            conn = (URL(REMOTE_JSON_URL).openConnection() as HttpURLConnection).apply {
+        val latestCloud = try {
+            val cacheBuster = System.currentTimeMillis()
+            conn = (URL("$REMOTE_JSON_URL?nocache=$cacheBuster").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 6000
                 readTimeout = 8000
                 useCaches = false
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+                setRequestProperty("Pragma", "no-cache")
             }
-            if (conn.responseCode !in 200..299) return null
+            if (conn.responseCode !in 200..299) throw Exception("Rendezvous HTTP ${conn.responseCode}")
 
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(if (body.isBlank()) "{}" else body)
-            // Desktop Bazaar publishes the active Quick Tunnel as `publicUrl`.
-            // Keep `url` as a backward-compatible fallback for older discovery files.
             val rawUrl = json.optString("publicUrl", "").ifBlank {
                 json.optString("url", "")
             }.trim().trimEnd('/')
-            if (rawUrl.isBlank()) return null
+            if (rawUrl.isBlank()) throw Exception("Rendezvous URL is empty")
 
-            saveCloudApi(rawUrl)
+            val parsed = URL(rawUrl)
+            if (parsed.protocol != "https" || parsed.host.isBlank() ||
+                parsed.userInfo != null || parsed.query != null || parsed.ref != null
+            ) {
+                throw Exception("Rendezvous URL is invalid")
+            }
+            rawUrl
         } catch (_: Exception) {
-            null
+            ""
         } finally {
             conn?.disconnect()
         }
+
+        if (latestCloud.isNotBlank()) {
+            // The login endpoint remains the authoritative test. Do not require
+            // /api/health here because some proxy configurations may not expose it.
+            return saveCloudApi(latestCloud)
+        }
+
+        // GitHub may be temporarily unavailable. Retain the last known Cloud URL
+        // as a fallback without clearing it or disturbing the local endpoint.
+        if (savedCloudApi.isNotBlank()) {
+            return saveCloudApi(savedCloudApi.removeSuffix("/api"))
+        }
+        return null
     }
 
     private fun discoverComputer(): String? {
