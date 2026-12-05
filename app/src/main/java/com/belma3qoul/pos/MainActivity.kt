@@ -80,7 +80,7 @@ class MainActivity : AppCompatActivity() {
         private const val NOTIFICATION_PERMISSION_REQUEST = 4102
         private const val NOTIFICATION_CHANNEL_ID = "bazaar_notifications"
         private const val REMOTE_JSON_URL =
-            "https://hamadz1992.github.io/BazaarKolchiBelMa3qoul/remote.json"
+            "https://raw.githubusercontent.com/hamadz1992/BazaarKolchiBelMa3qoul/main/remote.json"
     }
 
     @Deprecated("Deprecated by Android; retained for WebView file chooser compatibility")
@@ -377,17 +377,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Resolve the Cloud API without making the login depend on the discovery
-     * document or on /api/health being reachable.
+     * Resolve the current Cloud API from the desktop rendezvous document.
      *
      * Priority:
-     * 1) previously saved Cloud URL (if its health endpoint is reachable)
-     * 2) remote.json
+     * 1) Always try the latest remote.json first (Quick Tunnel URLs change
+     *    whenever the desktop tunnel process is recreated).
+     * 2) Fall back to the previously saved Cloud URL only if discovery fails.
      *
-     * The URL obtained from remote.json is accepted even when /api/health
-     * cannot be checked. The real /api/auth/login request is the final
-     * reachability test. This prevents a healthy Cloud server from being
-     * rejected just because a proxy/tunnel does not expose /api/health.
+     * The actual /api/auth/login request remains the final reachability test;
+     * do not reject a freshly published URL solely because /api/health is
+     * temporarily unavailable through a proxy.
      */
     private fun discoverCloudApi(): String? {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -402,8 +401,45 @@ class MainActivity : AppCompatActivity() {
             return normalized
         }
 
-        // Prefer the last known Cloud endpoint. This allows login to work even
-        // when the discovery document is temporarily unavailable.
+        // Fetch the desktop's current tunnel URL before considering any URL
+        // cached on this phone. A cache-busting query prevents an intermediary
+        // CDN from serving yesterday's remote.json after a desktop restart.
+        var conn: HttpURLConnection? = null
+        val freshCloud = try {
+            val discoveryUrl = URL("$REMOTE_JSON_URL?nocache=${System.currentTimeMillis()}")
+            conn = (discoveryUrl.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 10000
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+                setRequestProperty("Pragma", "no-cache")
+            }
+            if (conn.responseCode !in 200..299) null
+            else {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(if (body.isBlank()) "{}" else body)
+                // Current desktop format is publicUrl; url supports older files.
+                val rawUrl = json.optString("publicUrl", "").ifBlank {
+                    json.optString("url", "")
+                }.trim().trimEnd('/')
+                val parsed = if (rawUrl.isNotBlank()) URL(rawUrl) else null
+                if (parsed != null && parsed.protocol.equals("https", ignoreCase = true) &&
+                    parsed.host.isNotBlank() && parsed.userInfo == null) rawUrl else null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+
+        if (!freshCloud.isNullOrBlank()) {
+            return saveCloudApi(freshCloud)
+        }
+
+        // Discovery may be temporarily unavailable (for example, no Internet).
+        // Reuse the saved endpoint only after confirming it still answers Bazaar.
         val savedCloudApi = prefs.getString(CLOUD_API_URL_KEY, "")?.trimEnd('/') ?: ""
         if (savedCloudApi.isNotBlank()) {
             val savedBase = savedCloudApi.removeSuffix("/api")
@@ -411,36 +447,7 @@ class MainActivity : AppCompatActivity() {
                 return saveCloudApi(savedBase)
             }
         }
-
-        // Fresh Cloud discovery is only the fallback. Do not require /api/health
-        // here: the login endpoint itself is the authoritative test.
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = (URL(REMOTE_JSON_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 6000
-                readTimeout = 8000
-                useCaches = false
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Cache-Control", "no-cache")
-            }
-            if (conn.responseCode !in 200..299) return null
-
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(if (body.isBlank()) "{}" else body)
-            // Desktop Bazaar publishes the active Quick Tunnel as `publicUrl`.
-            // Keep `url` as a backward-compatible fallback for older discovery files.
-            val rawUrl = json.optString("publicUrl", "").ifBlank {
-                json.optString("url", "")
-            }.trim().trimEnd('/')
-            if (rawUrl.isBlank()) return null
-
-            saveCloudApi(rawUrl)
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn?.disconnect()
-        }
+        return null
     }
 
     private fun discoverComputer(): String? {
