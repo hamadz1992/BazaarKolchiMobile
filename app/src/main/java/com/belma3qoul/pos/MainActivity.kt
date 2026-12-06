@@ -468,8 +468,9 @@ class MainActivity : AppCompatActivity() {
                                 // AUTO login always tries the local computer first.
                                 discoverComputer()?.trimEnd('/') ?: ""
                             } else {
-                                // Cloud is the second/final fallback.
-                                discoverCloudApi()?.removeSuffix("/api") ?: ""
+                                // Retry local discovery (saved Tailscale endpoint first,
+                                // then LAN). Cloudflare discovery is intentionally disabled.
+                                discoverComputer()?.trimEnd('/') ?: ""
                             }
                         }
 
