@@ -3405,7 +3405,7 @@ async function initMobile(){
           try{
             if(connectionMode()==='auto') await recoverConnection('periodic-route-check');
             const pending=(await all('queue')).length;
-            const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=30000;
+            const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=10000;
             if(fullSnapshotDue && pending===0){
               await bootstrap(true,true);
               lastFullSnapshotAt=Date.now();
