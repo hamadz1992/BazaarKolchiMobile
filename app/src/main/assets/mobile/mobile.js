@@ -3437,7 +3437,7 @@ async function initMobile(){
             else populateSelectors();
           }catch{}
         }
-      },5000);
+      },2000);
       document.addEventListener('visibilitychange',async()=>{
         if(!document.hidden && token()){
           try{
