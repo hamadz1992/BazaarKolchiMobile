@@ -3408,6 +3408,7 @@ async function initMobile(){
             const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=10000;
             if(fullSnapshotDue && pending===0){
               await bootstrap(true,true);
+              if($('customersScreen') && !$('customersScreen').hidden) await loadCustomerDirectoryMobile();
               lastFullSnapshotAt=Date.now();
             }else{
               await incrementalRefresh(true);
@@ -3422,6 +3423,7 @@ async function initMobile(){
           try{
             if(connectionMode()==='auto') await recoverConnection('visibility-route-check');
             await bootstrap(true,true);
+            if($('customersScreen') && !$('customersScreen').hidden) await loadCustomerDirectoryMobile();
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
           }catch{}
@@ -3432,6 +3434,7 @@ async function initMobile(){
           try{
             if(connectionMode()==='auto') await recoverConnection('focus-route-check');
             await bootstrap(true,true);
+            if($('customersScreen') && !$('customersScreen').hidden) await loadCustomerDirectoryMobile();
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
           }catch{}
