@@ -79,8 +79,6 @@ class MainActivity : AppCompatActivity() {
         private const val SAVE_EXPORT_REQUEST = 4104
         private const val NOTIFICATION_PERMISSION_REQUEST = 4102
         private const val NOTIFICATION_CHANNEL_ID = "bazaar_notifications"
-        private const val REMOTE_JSON_URL =
-            "https://hamadz1992.github.io/BazaarKolchiBelMa3qoul/remote.json"
     }
 
     @Deprecated("Deprecated by Android; retained for WebView file chooser compatibility")
@@ -376,89 +374,27 @@ class MainActivity : AppCompatActivity() {
         return null
     }
 
-    /**
-     * Resolve the Cloud API without making the login depend on the discovery
-     * document or on /api/health being reachable.
-     *
-     * Priority:
-     * 1) previously saved Cloud URL (if its health endpoint is reachable)
-     * 2) remote.json
-     *
-     * The URL obtained from remote.json is accepted even when /api/health
-     * cannot be checked. The real /api/auth/login request is the final
-     * reachability test. This prevents a healthy Cloud server from being
-     * rejected just because a proxy/tunnel does not expose /api/health.
-     */
-    private fun discoverCloudApi(): String? {
-        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-
-        fun saveCloudApi(base: String): String {
-            val normalized = normalizeBase(base)
-            val api = if (normalized.endsWith("/api")) normalized else "$normalized/api"
-            prefs.edit()
-                .putString(CLOUD_API_URL_KEY, api)
-                .apply()
-            apiUrl = normalized
-            return normalized
-        }
-
-        // Prefer the last known Cloud endpoint. This allows login to work even
-        // when the discovery document is temporarily unavailable.
-        val savedCloudApi = prefs.getString(CLOUD_API_URL_KEY, "")?.trimEnd('/') ?: ""
-        if (savedCloudApi.isNotBlank()) {
-            val savedBase = savedCloudApi.removeSuffix("/api")
-            if (isBazaarApiReachable(savedBase, 5000)) {
-                return saveCloudApi(savedBase)
-            }
-        }
-
-        // Fresh Cloud discovery is only the fallback. Do not require /api/health
-        // here: the login endpoint itself is the authoritative test.
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = (URL(REMOTE_JSON_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 6000
-                readTimeout = 8000
-                useCaches = false
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Cache-Control", "no-cache")
-            }
-            if (conn.responseCode !in 200..299) return null
-
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(if (body.isBlank()) "{}" else body)
-            // Desktop Bazaar publishes the active Quick Tunnel as `publicUrl`.
-            // Keep `url` as a backward-compatible fallback for older discovery files.
-            val rawUrl = json.optString("publicUrl", "").ifBlank {
-                json.optString("url", "")
-            }.trim().trimEnd('/')
-            if (rawUrl.isBlank()) return null
-
-            saveCloudApi(rawUrl)
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn?.disconnect()
-        }
-    }
+    // Cloudflare/remote.json discovery is disabled. Remote access uses
+    // the user's explicitly configured Tailscale endpoint instead.
+    private fun discoverCloudApi(): String? = null
 
     private fun discoverComputer(): String? {
         synchronized(discoveryLock) {
             // This function is LOCAL-ONLY. Cloud discovery is kept separate and is
             // handled by the JS AUTO fallback. A saved Cloud mode can never block LAN.
 
-            // Discover the current computer first. A saved LAN address is only a
-            // short-lived optimization and is never trusted as the source of truth.
+            // Prefer the explicitly configured endpoint first. This supports
+            // Tailscale addresses (100.64.0.0/10) as well as a saved LAN address.
+            val savedLocal = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(API_URL_KEY, "")?.trimEnd('/') ?: ""
+            if (savedLocal.isNotBlank() && isBazaarApiReachable(savedLocal, 1800)) {
+                return rememberApi(savedLocal)
+            }
+
+            // If no saved endpoint is reachable, discover a computer on the local LAN.
             val udp = udpDiscoverComputer()?.trimEnd('/')
             if (!udp.isNullOrBlank() && isBazaarApiReachable(udp, 1200)) {
                 return rememberApi(udp)
-            }
-
-            val savedLocal = getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getString(API_URL_KEY, "")?.trimEnd('/') ?: ""
-            if (savedLocal.isNotBlank() && isBazaarApiReachable(savedLocal, 700)) {
-                return rememberApi(savedLocal)
             }
 
             // Final local fallback: scan the phone's current LAN.
@@ -478,6 +414,9 @@ class MainActivity : AppCompatActivity() {
 
         val user = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.username_input)
         val pass = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
+        val tailscaleServer = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.tailscale_server_input)
+        val savedServer = getSharedPreferences(PREFS, MODE_PRIVATE).getString(API_URL_KEY, "") ?: ""
+        tailscaleServer.setText(savedServer)
         val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.login_button)
         val status = findViewById<TextView>(R.id.login_status)
 
@@ -493,6 +432,18 @@ class MainActivity : AppCompatActivity() {
             if (username.isEmpty() || password.isEmpty()) {
                 showStatus("أدخل اسم المستخدم وكلمة المرور")
                 return@setOnClickListener
+            }
+            val configuredServer = tailscaleServer.text?.toString()?.trim().orEmpty()
+            if (configuredServer.isNotBlank()) {
+                val normalizedServer = normalizeBase(configuredServer)
+                if (!normalizedServer.startsWith("http://") && !normalizedServer.startsWith("https://")) {
+                    showStatus("أدخل العنوان كاملاً، مثل http://100.x.x.x:8787")
+                    return@setOnClickListener
+                }
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(API_URL_KEY, normalizedServer.trimEnd('/'))
+                    .apply()
+                apiUrl = normalizedServer.trimEnd('/')
             }
             btn.isEnabled = false
             btn.text = "جارٍ الدخول..."
