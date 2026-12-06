@@ -87,6 +87,36 @@
                     android:textSize="13sp" />
 
                 <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/tailscale_server_layout"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:hint="عنوان كمبيوتر المحل عبر Tailscale (اختياري)"
+                    app:boxCornerRadiusBottomEnd="15dp"
+                    app:boxCornerRadiusBottomStart="15dp"
+                    app:boxCornerRadiusTopEnd="15dp"
+                    app:boxCornerRadiusTopStart="15dp"
+                    app:boxStrokeColor="@color/login_input_stroke"
+                    app:hintTextColor="#718A9B"
+                    app:startIconDrawable="@android:drawable/ic_menu_share"
+                    app:startIconTint="#78909F">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/tailscale_server_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="textUri"
+                        android:textDirection="ltr"
+                        android:maxLines="1"
+                        android:singleLine="true"
+                        android:paddingTop="17dp"
+                        android:paddingBottom="17dp"
+                        android:textColor="#203746"
+                        android:textSize="13sp" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/username_layout"
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                     android:layout_width="match_parent"
