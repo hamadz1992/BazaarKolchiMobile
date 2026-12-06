@@ -79,45 +79,9 @@ async function probeApiHealth(base,timeoutMs=6500){
   }catch{return false}
   finally{clearTimeout(timer)}
 }
-// Resolve the current desktop Quick Tunnel from the desktop repository.
-// Saved Cloud URLs are session-scoped and can become invalid after the PC restarts.
-const REMOTE_DISCOVERY_URLS=[
-  'https://hamadz1992.github.io/BazaarKolchiBelMa3qoul/remote.json',
-  'https://raw.githubusercontent.com/hamadz1992/BazaarKolchiBelMa3qoul/main/remote.json'
-];
-let rendezvousLookupAt=0;
-let rendezvousLookupPromise=null;
-async function discoverCloudRendezvous(force=false){
-  if(!force && Date.now()-rendezvousLookupAt<15000) return '';
-  if(rendezvousLookupPromise) return rendezvousLookupPromise;
-  rendezvousLookupPromise=(async()=>{
-    for(const url of REMOTE_DISCOVERY_URLS){
-      const controller=new AbortController();
-      const timer=setTimeout(()=>controller.abort(),7000);
-      try{
-        const response=await fetch(url,{method:'GET',cache:'no-store',headers:{Accept:'application/json','Cache-Control':'no-cache'},signal:controller.signal});
-        if(!response.ok)continue;
-        const data=await response.json().catch(()=>null);
-        const raw=String(data?.publicUrl||data?.url||'').trim();
-        if(!raw)continue;
-        const parsed=new URL(raw);
-        if(parsed.protocol!=='https:' || !parsed.hostname.endsWith('.trycloudflare.com'))continue;
-        const candidate=apiBase(parsed.origin);
-        if(!candidate || !await probeApiHealth(candidate,6500))continue;
-        localStorage.setItem(CLOUD_API_KEY,candidate);
-        try{window.AndroidAuth?.saveCloudApi?.(candidate)}catch{}
-        rendezvousLookupAt=Date.now();
-        console.log('[BAZAAR-CONNECTION] Updated Cloud URL from rendezvous:',parsed.origin);
-        return candidate;
-      }catch(error){
-        console.warn('[BAZAAR-CONNECTION] Rendezvous lookup failed:',error?.message||error);
-      }finally{clearTimeout(timer)}
-    }
-    rendezvousLookupAt=Date.now();
-    return '';
-  })().finally(()=>{rendezvousLookupPromise=null});
-  return rendezvousLookupPromise;
-}
+// Remote discovery via Cloudflare/remote.json is intentionally disabled.
+// Remote computers are configured with their stable Tailscale address by the user.
+async function discoverCloudRendezvous(){ return ''; }
 
 async function discoverComputer(){
   if(discoveryBusy) return null;
@@ -169,10 +133,10 @@ const apiCandidates=()=>{
   const local=configuredLocalApi();
   const wifi=configuredWifiApi();
   const cloud=configuredCloudApi();
-  if(mode==='cloud') return uniqueCandidates([cloud]);
+  if(mode==='cloud') return uniqueCandidates([]);
   if(mode==='local') return uniqueCandidates([local]);
   if(mode==='wifi') return uniqueCandidates([wifi,local]);
-  return uniqueCandidates([currentHostApi(),currentOriginApi(),local,wifi,cloud]);
+  return uniqueCandidates([currentHostApi(),currentOriginApi(),local,wifi]);
 };
 
 const money=v=>{
@@ -868,7 +832,7 @@ async function recoverConnection(reason='connection-recovery'){
         return rendezvous;
       }
     }
-    const candidates=mode==='cloud'?[configuredCloudApi()]:mode==='local'?[configuredLocalApi()]:mode==='wifi'?[configuredWifiApi(),configuredLocalApi()]:[configuredCloudApi()];
+    const candidates=mode==='cloud'?[]:mode==='local'?[configuredLocalApi()]:mode==='wifi'?[configuredWifiApi(),configuredLocalApi()]:[configuredLocalApi(),configuredWifiApi()];
     for(const base of uniqueCandidates(candidates)){
       try{
         const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
@@ -3122,7 +3086,7 @@ async function autoDiscoverComputer(){
     }catch{}
   }
   if(status)status.textContent=connectionMode()==='cloud'
-    ? 'تعذر الاتصال بالخادم السحابي. تأكد من تشغيل برنامج سطح المكتب وبقاء Cloudflare Tunnel متصلًا.'
+    ? 'تعذر الاتصال بالخادم المحدد. تحقق من عنوان Tailscale وتشغيل الكمبيوتر.'
     : 'لم يتم العثور على الكمبيوتر. تأكد أن الهاتف والكمبيوتر على نفس الشبكة وأن API يعمل.';
   return false;
 }
