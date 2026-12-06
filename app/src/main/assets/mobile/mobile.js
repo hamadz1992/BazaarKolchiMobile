@@ -1515,6 +1515,26 @@ async function shareInvoiceMobile(id){
   const text=`فاتورة #${s.invoice_number||s.id}\n${s.customer_name||'زبون'}\nالإجمالي: ${money(s.total)} دج\nالمدفوع: ${money(s.paid)} دج`;
   try{if(navigator.share){await navigator.share({title:`فاتورة #${s.invoice_number||s.id}`,text});setStatus('تم فتح المشاركة.','ok',{action:true});}else if(navigator.clipboard){await navigator.clipboard.writeText(text);setStatus('تم نسخ ملخص الفاتورة.','ok',{action:true});}else setStatus(text,'ok',{autoHide:false});}catch(e){if(e?.name!=='AbortError')setStatus(e.message||'تعذر مشاركة الفاتورة.','warn')}}
 
+// Refresh the data source owned by the currently visible screen.
+// Shared entities are refreshed by bootstrap; this covers screens backed by
+// dedicated endpoints so every data page follows the same automatic cycle.
+async function refreshActiveScreenMobile(){
+  const screen=document.querySelector('.screen:not([hidden])')?.id||'';
+  switch(screen){
+    case 'reportsScreen': await loadReportsMobile(); break;
+    case 'inventoryScreen': await loadInventoryProductsMobile(true); break;
+    case 'inventoryMovementsScreen': await loadInventoryMovementsMobile(); break;
+    case 'inventoryHistoryScreen': await loadInventoryHistoryMobile(); break;
+    case 'salesManagementScreen': await loadSalesManagement(); break;
+    case 'customersScreen': await loadCustomerDirectoryMobile(); break;
+    case 'catalogScreen': await loadCatalogMobile(); break;
+    case 'zakatScreen': await loadZakatMobile(); break;
+    case 'stocktakeScreen': await loadStocktakeMobile(); break;
+    case 'suppliersScreen': await loadSuppliersMobile(); break;
+    case 'barcodeLabelsScreen': renderBarcodeLabelsMobile(); break;
+  }
+}
+
 function showScreen(id,push=true){
   document.querySelectorAll('.screen').forEach(x=>x.hidden=true);
   const target=$(id);if(target)target.hidden=false;
@@ -3408,7 +3428,7 @@ async function initMobile(){
             const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=10000;
             if(fullSnapshotDue && pending===0){
               await bootstrap(true,true);
-              if($('customersScreen') && !$('customersScreen').hidden) await loadCustomerDirectoryMobile();
+              await refreshActiveScreenMobile();
               lastFullSnapshotAt=Date.now();
             }else{
               await incrementalRefresh(true);
@@ -3423,7 +3443,7 @@ async function initMobile(){
           try{
             if(connectionMode()==='auto') await recoverConnection('visibility-route-check');
             await bootstrap(true,true);
-            if($('customersScreen') && !$('customersScreen').hidden) await loadCustomerDirectoryMobile();
+            await refreshActiveScreenMobile();
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
           }catch{}
@@ -3434,7 +3454,7 @@ async function initMobile(){
           try{
             if(connectionMode()==='auto') await recoverConnection('focus-route-check');
             await bootstrap(true,true);
-            if($('customersScreen') && !$('customersScreen').hidden) await loadCustomerDirectoryMobile();
+            await refreshActiveScreenMobile();
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
           }catch{}
