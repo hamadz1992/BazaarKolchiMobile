@@ -1240,7 +1240,9 @@ async function applyOneRelayInboxEvent(event){
           const catalog=catalogReq.result||{id:'catalog',categories:[],units:[]};
           const rows=Array.isArray(catalog[patch.catalogType])?[...catalog[patch.catalogType]]:[];
           const index=rows.findIndex(row=>String(row.id)===String(patch.row.id));
-          if(index>=0)rows[index]={...rows[index],...patch.row};
+          if(patch.row.active===false){
+            if(index>=0)rows.splice(index,1);
+          }else if(index>=0)rows[index]={...rows[index],...patch.row};
           else rows.push(patch.row);
           catalogStore.put({...catalog,[patch.catalogType]:rows});
           inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
