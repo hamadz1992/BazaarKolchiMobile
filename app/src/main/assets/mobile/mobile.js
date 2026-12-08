@@ -920,6 +920,7 @@ async function login(){
     setConnection(connectionLabel(activeApiBase),true,'login-success');
     setStatus('تم تسجيل الدخول. جارٍ تحميل البيانات…','ok');
     await bootstrap(true);
+    await pullRelayInbox();
     renderAll();
     await loadShopHeader();
   }catch(e){setStatus(e.message,'error')}
@@ -1096,7 +1097,13 @@ async function syncNow(){
       setConnection(localLabel(local),true,'manual-sync-configured-local');
     }
   }
-  if(!reachable)return setStatus('لا يمكن الوصول إلى خادم نقطة البيع حاليًا.','warn');
+  if(!reachable){
+    // A still-valid relay token lets this phone receive events even while the
+    // shop computer is offline. No new token can be minted until Bazaar API returns.
+    const received=await pullRelayInbox();
+    if(received){renderAll();return setStatus('تم استلام تحديثات جديدة وحفظها محليًا.','ok',{action:true});}
+    return setStatus('لا يمكن الوصول إلى خادم نقطة البيع حاليًا.','warn');
+  }
   await syncQueue(false);
   await bootstrap(false,true);
   // Pull relay events into a durable inbox. Business application is intentionally
@@ -3472,6 +3479,9 @@ async function initMobile(){
     await syncQueue(true);
     await bootstrap(false,true);
   }
+  // If the Windows API is still unavailable, an unexpired relay token can
+  // receive remote events independently of the shop computer.
+  await pullRelayInbox();
   renderAll()
 });
     window.addEventListener('offline',()=>{
