@@ -1745,23 +1745,43 @@ async function applyOneRelayInboxEvent(event){
               if(!Number.isFinite(stock)||stock+delta<0){applyFailure('Sale revision would make stock negative for product '+productId+'.');return;}
               stockDeltas.set(productId,delta);
             }
-            const afterItems=after.items.map(normalizeItem);
-            if(afterItems.some(item=>!item.id||String(item.sale_id)!==saleId||
-              !Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0)){
+            const cents=value=>Math.round(Number(value||0)*100);
+            if(after.sale.status!=='completed'||!Number.isFinite(Number(after.sale.subtotal))||
+              cents(after.sale.subtotal)<0||!Number.isFinite(Number(after.sale.discount))||
+              cents(after.sale.discount)<0||cents(after.sale.discount)>cents(after.sale.subtotal)||
+              cents(after.sale.total)!==cents(after.sale.subtotal)-cents(after.sale.discount)||
+              !Number.isFinite(Number(after.sale.paid))||cents(after.sale.paid)<0){
+              applyFailure('Sale revision after-header totals or status are invalid.');return;
+            }
+            const afterItems=after.items.map(normalizeItem),afterItemIds=new Set();
+            if(afterItems.some(item=>!item.id||afterItemIds.has(String(item.id))||
+              String(item.sale_id)!==saleId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||
+              !Number.isFinite(Number(item.line_total))||cents(item.line_total)<0||
+              !['product','direct_amount'].includes(item.item_type)||
+              (item.item_type==='product'&&!item.product_id))){
               applyFailure('Sale revision after-items are invalid or missing stable IDs.');return;
             }
+            for(const item of afterItems)afterItemIds.add(String(item.id));
+            if(afterItems.reduce((sum,item)=>sum+cents(item.line_total),0)!==cents(after.sale.subtotal)){
+              applyFailure('Sale revision line totals do not reconcile to the invoice subtotal.');return;
+            }
+            const afterPaymentIds=new Set();
             for(const payment of after.payments){
-              if(!payment?.id||String(payment.sale_id)!==saleId||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<0){
+              if(!payment?.id||afterPaymentIds.has(String(payment.id))||String(payment.sale_id)!==saleId||
+                !Number.isFinite(Number(payment.amount))||Number(payment.amount)<0||!String(payment.method||'').trim()){
                 applyFailure('Sale revision after-payment rows are invalid.');return;
               }
+              afterPaymentIds.add(String(payment.id));
             }
+            const afterGeneratedIdsCheck=new Set();
             for(const payment of after.generatedCustomerPayments){
-              if(!payment?.id||!newCustomerId||String(payment.source_sale_id)!==saleId||
-                String(payment.customer_id)!==newCustomerId||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0){
+              if(!payment?.id||afterGeneratedIdsCheck.has(String(payment.id))||!newCustomerId||
+                String(payment.source_sale_id)!==saleId||String(payment.customer_id)!==newCustomerId||
+                !Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0){
                 applyFailure('Sale revision generated debt-settlement rows are invalid.');return;
               }
+              afterGeneratedIdsCheck.add(String(payment.id));
             }
-            const cents=value=>Math.round(Number(value||0)*100);
             if(after.payments.reduce((sum,row)=>sum+cents(row.amount),0)!==cents(after.sale.paid)){
               applyFailure('Sale payment rows do not reconcile with the paid amount.');return;
             }
