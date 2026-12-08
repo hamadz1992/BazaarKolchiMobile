@@ -1690,111 +1690,155 @@ async function applyOneRelayInboxEvent(event){
             applyFailure('Customer debt allocations differ from the revision before-snapshot.');return;
           }
           const newCustomerId=after.sale.customer_id?String(after.sale.customer_id):null;
-          const customersReq=tx.objectStore('customers').getAll(),productsReq=tx.objectStore('products').getAll();
-          customersReq.onsuccess=()=>{
-            const customers=new Map((customersReq.result||[]).map(row=>[String(row.id),row]));
+          const customersReq=tx.objectStore('customers').getAll(),productsReq=tx.objectStore('products').getAll(),
+            salesReq=tx.objectStore('sales').getAll();
+          let customersRows=null,productsRows=null,salesRows=null,lookups=0;
+          const finishLookups=()=>{
+            if(++lookups!==3)return;
+            const customers=new Map((customersRows||[]).map(row=>[String(row.id),row]));
+            const products=new Map((productsRows||[]).map(row=>[String(row.id),row]));
             const newCustomer=newCustomerId?customers.get(newCustomerId):null;
+            const oldCustomerId=saleRow.customer_id?String(saleRow.customer_id):null;
+            const oldCustomer=oldCustomerId?customers.get(oldCustomerId):null;
             if(newCustomerId&&!newCustomer){applyFailure('Sale revision references a customer not present locally.');return;}
-            productsReq.onsuccess=()=>{
-              const products=new Map((productsReq.result||[]).map(row=>[String(row.id),row]));
-              const quantityMap=items=>{
-                const map=new Map();
-                for(const item of items){
-                  const row=normalizeItem(item),productId=row.product_id;
-                  if(row.item_type!=='product'||!productId)continue;
-                  const quantity=Number(row.quantity);
-                  if(!Number.isFinite(quantity)||quantity<=0)return null;
-                  map.set(String(productId),(map.get(String(productId))||0)+quantity);
-                }
-                return map;
-              };
-              const oldQuantities=quantityMap(before.items),newQuantities=quantityMap(after.items);
-              if(!oldQuantities||!newQuantities){applyFailure('Sale revision contains an invalid product quantity.');return;}
-              const productIds=[...new Set([...oldQuantities.keys(),...newQuantities.keys()])];
-              const stockDeltas=new Map();
-              for(const productId of productIds){
-                const product=products.get(productId);
-                if(!product){applyFailure('Sale revision references product '+productId+' not present locally.');return;}
-                const delta=(oldQuantities.get(productId)||0)-(newQuantities.get(productId)||0);
-                const stock=Number(product.current_stock??product.currentStock??0);
-                if(!Number.isFinite(stock)||stock+delta<0){applyFailure('Sale revision would make stock negative for product '+productId+'.');return;}
-                stockDeltas.set(productId,delta);
+            if(oldCustomerId&&!oldCustomer){applyFailure('Existing sale customer is missing from the local ledger.');return;}
+            const quantityMap=items=>{
+              const map=new Map();
+              for(const item of items){
+                const row=normalizeItem(item),productId=row.product_id;
+                if(row.item_type!=='product'||!productId)continue;
+                const quantity=Number(row.quantity);
+                if(!Number.isFinite(quantity)||quantity<=0)return null;
+                map.set(String(productId),(map.get(String(productId))||0)+quantity);
               }
-              const afterItems=after.items.map(normalizeItem);
-              if(afterItems.some(item=>!item.id||String(item.sale_id)!==saleId||
-                !Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0)){
-                applyFailure('Sale revision after-items are invalid or missing stable IDs.');return;
-              }
-              for(const payment of after.payments){
-                if(!payment?.id||String(payment.sale_id)!==saleId||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<0){
-                  applyFailure('Sale revision after-payment rows are invalid.');return;
-                }
-              }
-              for(const payment of after.generatedCustomerPayments){
-                if(!payment?.id||!newCustomerId||String(payment.source_sale_id)!==saleId||
-                  String(payment.customer_id)!==newCustomerId||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0){
-                  applyFailure('Sale revision generated debt-settlement rows are invalid.');return;
-                }
-              }
-              const cents=value=>Math.round(Number(value||0)*100);
-              if(after.payments.reduce((sum,row)=>sum+cents(row.amount),0)!==cents(after.sale.paid)){
-                applyFailure('Sale payment rows do not reconcile with the paid amount.');return;
-              }
-              const generatedTotal=after.generatedCustomerPayments.reduce((sum,row)=>sum+cents(row.amount),0);
-              if(generatedTotal>Math.max(0,cents(after.sale.paid)-cents(after.sale.total))){
-                applyFailure('Generated debt settlement exceeds invoice overpayment.');return;
-              }
-              const generatedIds=new Set(after.generatedCustomerPayments.map(row=>String(row.id))),allocated=new Map();
-              for(const allocation of after.paymentAllocations){
-                if(!generatedIds.has(String(allocation.customer_payment_id))||
-                  !Number.isFinite(Number(allocation.amount))||Number(allocation.amount)<=0){
-                  applyFailure('Sale revision contains an invalid debt allocation.');return;
-                }
-                const key=String(allocation.customer_payment_id);
-                allocated.set(key,(allocated.get(key)||0)+cents(allocation.amount));
-              }
-              for(const payment of after.generatedCustomerPayments){
-                if((allocated.get(String(payment.id))||0)>cents(payment.amount)){
-                  applyFailure('Sale revision allocates more than the generated payment amount.');return;
-                }
-              }
-              const oldCustomerId=saleRow.customer_id?String(saleRow.customer_id):null;
-              const oldCustomer=oldCustomerId?customers.get(oldCustomerId):null;
-              for(const payment of after.generatedCustomerPayments){
-                const prior=(allPaymentRows||[]).find(row=>String(row.id)===String(payment.id));
-                if(prior&&!currentGenerated.some(row=>String(row.id)===String(payment.id))){
-                  applyFailure('Generated customer payment ID is already used by another payment.');return;
-                }
-              }
-              for(const row of currentGenerated)customerPaymentsStore.delete(row.id);
-              const nextGenerated=after.generatedCustomerPayments.map(payment=>({...payment,
-                allocations:after.paymentAllocations.filter(row=>String(row.customer_payment_id)===String(payment.id))
-                  .map(row=>({saleId:row.sale_id,sale_id:row.sale_id,amount:Number(row.amount)}))
-              }));
-              for(const payment of nextGenerated)customerPaymentsStore.put(payment);
-              for(const [productId,delta] of stockDeltas){
-                if(delta===0)continue;
-                const product=products.get(productId);
-                tx.objectStore('products').put({...product,current_stock:Number(product.current_stock??product.currentStock??0)+delta});
-                const movementId='sale-update:'+String(event.operation_id)+':'+productId;
-                tx.objectStore('inventoryMovements').put({id:movementId,product_id:productId,type:'EDIT_SYNC',
-                  quantity:delta,reference_type:'sale',reference_id:saleId,created_at:event.created_at||new Date().toISOString()});
-              }
-              salesStore.put({...after.sale,id:saleId,items:afterItems,payments:after.payments,
-                sync_revision_no:Number(revision.revisionNo)});
-              const oldContribution=relaySaleDebtContribution(saleRow,currentGenerated,oldCustomer);
-              const newContribution=relaySaleDebtContribution(after.sale,nextGenerated,newCustomer);
-              if(oldCustomerId===newCustomerId){
-                if(oldCustomerId)adjustRelayDebtorTx(tx,oldCustomerId,newContribution-oldContribution);
-              }else{
-                if(oldCustomerId)adjustRelayDebtorTx(tx,oldCustomerId,-oldContribution);
-                if(newCustomerId)adjustRelayDebtorTx(tx,newCustomerId,newContribution);
-              }
-              inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
-              outcome='applied';
+              return map;
             };
+            const oldQuantities=quantityMap(before.items),newQuantities=quantityMap(after.items);
+            if(!oldQuantities||!newQuantities){applyFailure('Sale revision contains an invalid product quantity.');return;}
+            const productIds=[...new Set([...oldQuantities.keys(),...newQuantities.keys()])];
+            const stockDeltas=new Map();
+            for(const productId of productIds){
+              const product=products.get(productId);
+              if(!product){applyFailure('Sale revision references product '+productId+' not present locally.');return;}
+              const delta=(oldQuantities.get(productId)||0)-(newQuantities.get(productId)||0);
+              const stock=Number(product.current_stock??product.currentStock??0);
+              if(!Number.isFinite(stock)||stock+delta<0){applyFailure('Sale revision would make stock negative for product '+productId+'.');return;}
+              stockDeltas.set(productId,delta);
+            }
+            const afterItems=after.items.map(normalizeItem);
+            if(afterItems.some(item=>!item.id||String(item.sale_id)!==saleId||
+              !Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0)){
+              applyFailure('Sale revision after-items are invalid or missing stable IDs.');return;
+            }
+            for(const payment of after.payments){
+              if(!payment?.id||String(payment.sale_id)!==saleId||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<0){
+                applyFailure('Sale revision after-payment rows are invalid.');return;
+              }
+            }
+            for(const payment of after.generatedCustomerPayments){
+              if(!payment?.id||!newCustomerId||String(payment.source_sale_id)!==saleId||
+                String(payment.customer_id)!==newCustomerId||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0){
+                applyFailure('Sale revision generated debt-settlement rows are invalid.');return;
+              }
+            }
+            const cents=value=>Math.round(Number(value||0)*100);
+            if(after.payments.reduce((sum,row)=>sum+cents(row.amount),0)!==cents(after.sale.paid)){
+              applyFailure('Sale payment rows do not reconcile with the paid amount.');return;
+            }
+            const generatedTotal=after.generatedCustomerPayments.reduce((sum,row)=>sum+cents(row.amount),0);
+            if(generatedTotal>Math.max(0,cents(after.sale.paid)-cents(after.sale.total))){
+              applyFailure('Generated debt settlement exceeds invoice overpayment.');return;
+            }
+            const generatedIds=new Set(after.generatedCustomerPayments.map(row=>String(row.id))),allocated=new Map();
+            for(const allocation of after.paymentAllocations){
+              if(!generatedIds.has(String(allocation.customer_payment_id))||
+                !Number.isFinite(Number(allocation.amount))||Number(allocation.amount)<=0){
+                applyFailure('Sale revision contains an invalid debt allocation.');return;
+              }
+              const key=String(allocation.customer_payment_id);
+              allocated.set(key,(allocated.get(key)||0)+cents(allocation.amount));
+            }
+            for(const payment of after.generatedCustomerPayments){
+              if((allocated.get(String(payment.id))||0)>cents(payment.amount)){
+                applyFailure('Sale revision allocates more than the generated payment amount.');return;
+              }
+            }
+            for(const payment of after.generatedCustomerPayments){
+              const prior=(allPaymentRows||[]).find(row=>String(row.id)===String(payment.id));
+              if(prior&&!currentGenerated.some(row=>String(row.id)===String(payment.id))){
+                applyFailure('Generated customer payment ID is already used by another payment.');return;
+              }
+            }
+            const afterSale={...after.sale,id:saleId,items:afterItems,payments:after.payments,
+              sync_revision_no:Number(revision.revisionNo)};
+            const currentGeneratedIds=new Set(currentGenerated.map(row=>String(row.id)));
+            const nextGenerated=after.generatedCustomerPayments.map(payment=>({...payment,allocations:[]}));
+            const paymentsAfter=(allPaymentRows||[]).filter(row=>!currentGeneratedIds.has(String(row.id))).concat(nextGenerated);
+            const salesAfter=(salesRows||[]).map(row=>String(row.id)===saleId?afterSale:row);
+            const affectedCustomerIds=[...new Set([oldCustomerId,newCustomerId].filter(Boolean))];
+            const computedAllocations=new Map();
+            const returnedBySale=new Map();
+            for(const ret of (returnRows||[])){
+              const key=String(ret.sale_id);
+              returnedBySale.set(key,(returnedBySale.get(key)||0)+Number(ret.total||0));
+            }
+            for(const customerId of affectedCustomerIds){
+              const customerSales=salesAfter.filter(row=>String(row.customer_id||'')===customerId&&row.status!=='cancelled')
+                .sort((a,b)=>(Date.parse(a.created_at||'')||0)-(Date.parse(b.created_at||'')||0)||String(a.id).localeCompare(String(b.id)));
+              const remaining=new Map(customerSales.map(row=>[String(row.id),
+                Math.max(0,Math.round((Number(row.total||0)-Number(row.paid||0)-(returnedBySale.get(String(row.id))||0))*100)/100)]));
+              const customerPayments=paymentsAfter.filter(row=>String(row.customer_id||'')===customerId)
+                .sort((a,b)=>(Date.parse(a.created_at||'')||0)-(Date.parse(b.created_at||'')||0)||String(a.id).localeCompare(String(b.id)));
+              for(const payment of customerPayments){
+                let left=Math.max(0,Math.round(Number(payment.amount||0)*100)/100);
+                const allocations=[];
+                for(const customerSale of customerSales){
+                  if(left<=0)break;
+                  const saleKey=String(customerSale.id),available=remaining.get(saleKey)||0;
+                  if(available<=0)continue;
+                  const amount=Math.round(Math.min(left,available)*100)/100;
+                  if(amount<=0)continue;
+                  allocations.push({saleId:saleKey,sale_id:saleKey,amount});
+                  remaining.set(saleKey,Math.round((available-amount)*100)/100);
+                  left=Math.round((left-amount)*100)/100;
+                }
+                computedAllocations.set(String(payment.id),allocations);
+              }
+            }
+            const expectedAfterAllocations=nextGenerated.flatMap(payment=>(computedAllocations.get(String(payment.id))||[])
+              .map(allocation=>({customer_payment_id:payment.id,sale_id:allocation.sale_id,amount:allocation.amount})));
+            if(!relaySnapshotRowsEqual(expectedAfterAllocations,after.paymentAllocations,allocationFields)){
+              applyFailure('Recomputed customer debt allocations do not match the sale revision after-snapshot.');return;
+            }
+            for(const payment of paymentsAfter){
+              const customerId=String(payment.customer_id||'');
+              if(affectedCustomerIds.includes(customerId)){
+                customerPaymentsStore.put({...payment,allocations:computedAllocations.get(String(payment.id))||[]});
+              }
+            }
+            for(const [productId,delta] of stockDeltas){
+              if(delta===0)continue;
+              const product=products.get(productId);
+              tx.objectStore('products').put({...product,current_stock:Number(product.current_stock??product.currentStock??0)+delta});
+              const movementId='sale-update:'+String(event.operation_id)+':'+productId;
+              tx.objectStore('inventoryMovements').put({id:movementId,product_id:productId,type:'EDIT_SYNC',
+                quantity:delta,reference_type:'sale',reference_id:saleId,created_at:event.created_at||new Date().toISOString()});
+            }
+            salesStore.put(afterSale);
+            const oldContribution=relaySaleDebtContribution(saleRow,currentGenerated,oldCustomer);
+            const newContribution=relaySaleDebtContribution(afterSale,nextGenerated,newCustomer);
+            if(oldCustomerId===newCustomerId){
+              if(oldCustomerId)adjustRelayDebtorTx(tx,oldCustomerId,newContribution-oldContribution);
+            }else{
+              if(oldCustomerId)adjustRelayDebtorTx(tx,oldCustomerId,-oldContribution);
+              if(newCustomerId)adjustRelayDebtorTx(tx,newCustomerId,newContribution);
+            }
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+            outcome='applied';
           };
-        };
+          customersReq.onsuccess=()=>{customersRows=customersReq.result||[];finishLookups();};
+          productsReq.onsuccess=()=>{productsRows=productsReq.result||[];finishLookups();};
+          salesReq.onsuccess=()=>{salesRows=salesReq.result||[];finishLookups();};
         saleReq.onsuccess=()=>{saleRow=saleReq.result||null;startApply();};
         allPaymentsReq.onsuccess=()=>{allPaymentRows=allPaymentsReq.result||[];startApply();};
         returnsReq.onsuccess=()=>{returnRows=returnsReq.result||[];startApply();};
