@@ -1233,6 +1233,26 @@ function relayEventPatch(event){
   return {blocked:true,error:'This event requires a dedicated transactional handler.'};
 }
 
+
+function relaySnapshotValue(value,kind){
+  if(value===undefined||value===null)return null;
+  if(kind==='number'){const number=Number(value);return Number.isFinite(number)?number:'invalid:'+String(value);}
+  if(kind==='date'){const time=new Date(value).getTime();return Number.isFinite(time)?time:'invalid:'+String(value);}
+  return String(value);
+}
+function relaySnapshotRowsEqual(actual,expected,fields){
+  if(!Array.isArray(actual)||!Array.isArray(expected))return false;
+  const normalize=row=>fields.map(([field,kind])=>relaySnapshotValue(row?.[field],kind));
+  const sort=rows=>rows.map(normalize).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  return JSON.stringify(sort(actual))===JSON.stringify(sort(expected));
+}
+function relaySaleDebtContribution(sale,generatedPayments,customer){
+  if(!sale?.customer_id||customer?.is_default)return 0;
+  const invoiceDebt=Math.max(0,Number(sale.total||0)-Number(sale.paid||0));
+  const generated=(generatedPayments||[]).reduce((sum,row)=>sum+Number(row.amount||0),0);
+  return Math.round((invoiceDebt-generated)*100)/100;
+}
+
 function adjustRelayDebtorTx(tx,customerId,delta){
   if(!customerId||!Number.isFinite(Number(delta))||Number(delta)===0)return;
   const store=tx.objectStore('debtors');
@@ -1582,7 +1602,7 @@ async function applyOneRelayInboxEvent(event){
                   tx.objectStore('inventoryMovements').put({id:movementId,product_id:id,type:'SALE',quantity:-item.quantity,reference_type:'sale',reference_id:sale.id,created_at:sale.created_at||null});
                 }
               }
-              salesStore.put({...sale,items:patch.items});
+              salesStore.put({...sale,items:patch.items,payments:patch.paymentRows||[]});
               let generatedAmount=0;
               for(const payment of patch.payments){
                 const prior=paymentRows.get(String(payment.id));
@@ -1611,7 +1631,177 @@ async function applyOneRelayInboxEvent(event){
         };
         return;
       }
-      const row=patch.row;
+
+      if(patch.kind==='sale-update'){
+        const revision=patch.revision,before=revision.before,after=revision.after;
+        const saleId=String(after.sale.id),salesStore=tx.objectStore('sales');
+        const saleReq=salesStore.get(saleId),customerPaymentsStore=tx.objectStore('customerPayments');
+        const allPaymentsReq=customerPaymentsStore.getAll(),returnsReq=tx.objectStore('returns').getAll();
+        let saleRow=null,allPaymentRows=null,returnRows=null;
+        const applyFailure=message=>{
+          inbox.put({...current,applyStatus:'conflict',applyError:message,appliedAt:new Date().toISOString()});
+          outcome='conflict';
+        };
+        const startApply=()=>{
+          if(saleReq.readyState!=='done'||allPaymentsReq.readyState!=='done'||returnsReq.readyState!=='done')return;
+          if(!saleRow){applyFailure('Sale revision references a sale that is not present locally.');return;}
+          if(saleRow.status==='cancelled'){applyFailure('Cannot revise a cancelled sale.');return;}
+          if(Number(saleRow.sync_revision_no||0)+1!==Number(revision.revisionNo)){
+            applyFailure('Sale revision is out of order; local revision is '+Number(saleRow.sync_revision_no||0)+'.');return;
+          }
+          if(String(saleRow.invoice_number)!==String(after.sale.invoice_number)){
+            applyFailure('Sale revision cannot change the invoice number.');return;
+          }
+          if((returnRows||[]).some(row=>String(row.sale_id)===saleId)){
+            applyFailure('Sale update is blocked because return history exists for this invoice.');return;
+          }
+          const saleFields=[['id','id'],['invoice_number','text'],['customer_id','text'],['payment_method','text'],
+            ['subtotal','number'],['discount','number'],['total','number'],['paid','number'],['change_amount','number'],
+            ['status','text'],['created_at','date']];
+          if(!relaySnapshotRowsEqual([saleRow],[before.sale],saleFields)){
+            applyFailure('Sale header differs from the revision before-snapshot.');return;
+          }
+          const normalizeItem=row=>({...row,id:String(row.id||row.saleItemId||row.sale_item_id||''),
+            sale_id:String(row.sale_id||saleId),product_id:row.product_id||row.productId||null,
+            product_name:row.product_name||row.name||'',unit_price:row.unit_price??row.unitPrice??row.price??0,
+            purchase_price:row.purchase_price??row.purchasePrice??0,line_total:row.line_total??row.lineTotal??0,
+            item_type:row.item_type||row.itemType||((row.product_id||row.productId)?'product':'direct_amount')});
+          const currentItems=(Array.isArray(saleRow.items)?saleRow.items:[]).map(normalizeItem);
+          const beforeItems=before.items.map(normalizeItem);
+          const itemFields=[['id','id'],['sale_id','id'],['product_id','text'],['product_name','text'],['barcode','text'],
+            ['unit_price','number'],['purchase_price','number'],['quantity','number'],['line_total','number'],['item_type','text']];
+          if(!relaySnapshotRowsEqual(currentItems,beforeItems,itemFields)){
+            applyFailure('Sale items differ from the revision before-snapshot.');return;
+          }
+          const paymentFields=[['id','id'],['sale_id','id'],['method','text'],['amount','number'],['created_at','date']];
+          if(!relaySnapshotRowsEqual(saleRow.payments||[],before.payments,paymentFields)){
+            applyFailure('Sale payment rows differ from the revision before-snapshot.');return;
+          }
+          const currentGenerated=(allPaymentRows||[]).filter(row=>String(row.source_sale_id||'')===saleId);
+          const generatedFields=[['id','id'],['customer_id','text'],['amount','number'],['note','text'],['source_sale_id','id'],['created_at','date']];
+          if(!relaySnapshotRowsEqual(currentGenerated,before.generatedCustomerPayments,generatedFields)){
+            applyFailure('Generated customer payments differ from the revision before-snapshot.');return;
+          }
+          const currentAllocations=currentGenerated.flatMap(payment=>(payment.allocations||[]).map(allocation=>({
+            customer_payment_id:payment.id,sale_id:allocation.sale_id||allocation.saleId,amount:allocation.amount
+          })));
+          const allocationFields=[['customer_payment_id','id'],['sale_id','id'],['amount','number']];
+          if(!relaySnapshotRowsEqual(currentAllocations,before.paymentAllocations,allocationFields)){
+            applyFailure('Customer debt allocations differ from the revision before-snapshot.');return;
+          }
+          const newCustomerId=after.sale.customer_id?String(after.sale.customer_id):null;
+          const customersReq=tx.objectStore('customers').getAll(),productsReq=tx.objectStore('products').getAll();
+          customersReq.onsuccess=()=>{
+            const customers=new Map((customersReq.result||[]).map(row=>[String(row.id),row]));
+            const newCustomer=newCustomerId?customers.get(newCustomerId):null;
+            if(newCustomerId&&!newCustomer){applyFailure('Sale revision references a customer not present locally.');return;}
+            productsReq.onsuccess=()=>{
+              const products=new Map((productsReq.result||[]).map(row=>[String(row.id),row]));
+              const quantityMap=items=>{
+                const map=new Map();
+                for(const item of items){
+                  const row=normalizeItem(item),productId=row.product_id;
+                  if(row.item_type!=='product'||!productId)continue;
+                  const quantity=Number(row.quantity);
+                  if(!Number.isFinite(quantity)||quantity<=0)return null;
+                  map.set(String(productId),(map.get(String(productId))||0)+quantity);
+                }
+                return map;
+              };
+              const oldQuantities=quantityMap(before.items),newQuantities=quantityMap(after.items);
+              if(!oldQuantities||!newQuantities){applyFailure('Sale revision contains an invalid product quantity.');return;}
+              const productIds=[...new Set([...oldQuantities.keys(),...newQuantities.keys()])];
+              const stockDeltas=new Map();
+              for(const productId of productIds){
+                const product=products.get(productId);
+                if(!product){applyFailure('Sale revision references product '+productId+' not present locally.');return;}
+                const delta=(oldQuantities.get(productId)||0)-(newQuantities.get(productId)||0);
+                const stock=Number(product.current_stock??product.currentStock??0);
+                if(!Number.isFinite(stock)||stock+delta<0){applyFailure('Sale revision would make stock negative for product '+productId+'.');return;}
+                stockDeltas.set(productId,delta);
+              }
+              const afterItems=after.items.map(normalizeItem);
+              if(afterItems.some(item=>!item.id||String(item.sale_id)!==saleId||
+                !Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0)){
+                applyFailure('Sale revision after-items are invalid or missing stable IDs.');return;
+              }
+              for(const payment of after.payments){
+                if(!payment?.id||String(payment.sale_id)!==saleId||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<0){
+                  applyFailure('Sale revision after-payment rows are invalid.');return;
+                }
+              }
+              for(const payment of after.generatedCustomerPayments){
+                if(!payment?.id||!newCustomerId||String(payment.source_sale_id)!==saleId||
+                  String(payment.customer_id)!==newCustomerId||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0){
+                  applyFailure('Sale revision generated debt-settlement rows are invalid.');return;
+                }
+              }
+              const cents=value=>Math.round(Number(value||0)*100);
+              if(after.payments.reduce((sum,row)=>sum+cents(row.amount),0)!==cents(after.sale.paid)){
+                applyFailure('Sale payment rows do not reconcile with the paid amount.');return;
+              }
+              const generatedTotal=after.generatedCustomerPayments.reduce((sum,row)=>sum+cents(row.amount),0);
+              if(generatedTotal>Math.max(0,cents(after.sale.paid)-cents(after.sale.total))){
+                applyFailure('Generated debt settlement exceeds invoice overpayment.');return;
+              }
+              const generatedIds=new Set(after.generatedCustomerPayments.map(row=>String(row.id))),allocated=new Map();
+              for(const allocation of after.paymentAllocations){
+                if(!generatedIds.has(String(allocation.customer_payment_id))||
+                  !Number.isFinite(Number(allocation.amount))||Number(allocation.amount)<=0){
+                  applyFailure('Sale revision contains an invalid debt allocation.');return;
+                }
+                const key=String(allocation.customer_payment_id);
+                allocated.set(key,(allocated.get(key)||0)+cents(allocation.amount));
+              }
+              for(const payment of after.generatedCustomerPayments){
+                if((allocated.get(String(payment.id))||0)>cents(payment.amount)){
+                  applyFailure('Sale revision allocates more than the generated payment amount.');return;
+                }
+              }
+              const oldCustomerId=saleRow.customer_id?String(saleRow.customer_id):null;
+              const oldCustomer=oldCustomerId?customers.get(oldCustomerId):null;
+              for(const payment of after.generatedCustomerPayments){
+                const prior=(allPaymentRows||[]).find(row=>String(row.id)===String(payment.id));
+                if(prior&&!currentGenerated.some(row=>String(row.id)===String(payment.id))){
+                  applyFailure('Generated customer payment ID is already used by another payment.');return;
+                }
+              }
+              for(const row of currentGenerated)customerPaymentsStore.delete(row.id);
+              const nextGenerated=after.generatedCustomerPayments.map(payment=>({...payment,
+                allocations:after.paymentAllocations.filter(row=>String(row.customer_payment_id)===String(payment.id))
+                  .map(row=>({saleId:row.sale_id,sale_id:row.sale_id,amount:Number(row.amount)}))
+              }));
+              for(const payment of nextGenerated)customerPaymentsStore.put(payment);
+              for(const [productId,delta] of stockDeltas){
+                if(delta===0)continue;
+                const product=products.get(productId);
+                tx.objectStore('products').put({...product,current_stock:Number(product.current_stock??product.currentStock??0)+delta});
+                const movementId='sale-update:'+String(event.operation_id)+':'+productId;
+                tx.objectStore('inventoryMovements').put({id:movementId,product_id:productId,type:'EDIT_SYNC',
+                  quantity:delta,reference_type:'sale',reference_id:saleId,created_at:event.created_at||new Date().toISOString()});
+              }
+              salesStore.put({...after.sale,id:saleId,items:afterItems,payments:after.payments,
+                sync_revision_no:Number(revision.revisionNo)});
+              const oldContribution=relaySaleDebtContribution(saleRow,currentGenerated,oldCustomer);
+              const newContribution=relaySaleDebtContribution(after.sale,nextGenerated,newCustomer);
+              if(oldCustomerId===newCustomerId){
+                if(oldCustomerId)adjustRelayDebtorTx(tx,oldCustomerId,newContribution-oldContribution);
+              }else{
+                if(oldCustomerId)adjustRelayDebtorTx(tx,oldCustomerId,-oldContribution);
+                if(newCustomerId)adjustRelayDebtorTx(tx,newCustomerId,newContribution);
+              }
+              inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+              outcome='applied';
+            };
+          };
+        };
+        saleReq.onsuccess=()=>{saleRow=saleReq.result||null;startApply();};
+        allPaymentsReq.onsuccess=()=>{allPaymentRows=allPaymentsReq.result||[];startApply();};
+        returnsReq.onsuccess=()=>{returnRows=returnsReq.result||[];startApply();};
+        return;
+      }
+
+            const row=patch.row;
       const existingReq=target.get(row.id);
       existingReq.onsuccess=()=>{
         const existing=existingReq.result||null;
