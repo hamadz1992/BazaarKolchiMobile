@@ -3,7 +3,7 @@
  * AUTO always prefers a freshly discovered LAN endpoint; Cloud is fallback only.
  */
 const DB_NAME='bazaar-mobile-clean-v1';
-const DB_VERSION=1;
+const DB_VERSION=2;
 const $=id=>document.getElementById(id);
 
 const API_KEY='bazaar_api_url';
@@ -574,7 +574,7 @@ function fixScannerInput(id){
  * This avoids the old object-store keyPath mismatch and the
  * "key path did not yield a value" error.
  */
-const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory'];
+const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox'];
 let dbPromise=null;
 function openDB(){
   if(dbPromise)return dbPromise;
@@ -980,6 +980,84 @@ async function enqueue(entityType,payload){
   await put('queue',row);return row;
 }
 
+// Direct relay pull is deliberately inbox-only at this stage. Raw events are
+// durably recorded before advancing the monotonic cursor; applying business
+// mutations remains disabled until typed, transactional entity handlers exist.
+const RELAY_TOKEN_META_ID='mobile-relay-token';
+const RELAY_CURSOR_META_ID='mobile-relay-cursor';
+let relayPullBusy=false;
+
+async function getRelayToken(forceRefresh=false){
+  const cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
+  const expiresAt=Date.parse(cached?.expiresAt||'')||0;
+  if(!forceRefresh&&cached?.token&&expiresAt>Date.now()+120000&&cached?.relayUrl){
+    return cached;
+  }
+  if(!state.online||!activeApiBase||!token())return cached?.token&&expiresAt>Date.now()?cached:null;
+  const issued=await api('/mobile/relay-token',{
+    method:'POST',
+    body:JSON.stringify({deviceId:deviceId()}),
+    preserveConnection:true
+  });
+  if(!issued?.token||!issued?.relayUrl||!issued?.expiresAt)throw new Error('Relay token response is incomplete.');
+  const value={id:RELAY_TOKEN_META_ID,token:issued.token,expiresAt:issued.expiresAt,
+    relayUrl:issued.relayUrl,storeId:String(issued.storeId||''),deviceId:String(issued.deviceId||'')};
+  await put('meta',value);
+  return value;
+}
+
+async function pullRelayInbox(){
+  if(relayPullBusy||!token())return 0;
+  relayPullBusy=true;
+  let saved=0;
+  try{
+    const auth=await getRelayToken();
+    if(!auth?.token||!auth?.relayUrl)return 0;
+    let cursorRow=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
+    let cursor=Math.max(0,Number(cursorRow?.sequence)||0);
+    for(let page=0;page<5;page++){
+      const response=await fetch(auth.relayUrl,{
+        method:'POST',cache:'no-store',
+        headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},
+        body:JSON.stringify({action:'pull',after:cursor,limit:100})
+      });
+      const result=await response.json().catch(()=>null);
+      if(!response.ok)throw new Error(result?.error||`Relay pull failed (${response.status}).`);
+      if(!Array.isArray(result?.events)||!Number.isSafeInteger(Number(result?.nextCursor))||
+          Number(result.nextCursor)<cursor)throw new Error('Relay returned an invalid event batch.');
+      const events=result.events;
+      let maxSequence=cursor;
+      for(const event of events){
+        const sequence=Number(event?.sequence);
+        if(!Number.isSafeInteger(sequence)||sequence<=cursor||sequence>Number(result.nextCursor)||
+            String(event?.store_id||'')!==String(auth.storeId)||
+            !String(event?.operation_id||'')||!String(event?.event_type||'')||
+            !event?.payload||typeof event.payload!=='object'||Array.isArray(event.payload)){
+          throw new Error('Relay event envelope validation failed.');
+        }
+        const id=`${auth.storeId}:${event.operation_id}`;
+        await put('relayInbox',{...event,id,receivedAt:new Date().toISOString(),applyStatus:'pending'});
+        maxSequence=Math.max(maxSequence,sequence);
+        saved++;
+      }
+      // Cursor advances only after every event in this batch has been durably
+      // written. Empty/filtered pages may advance to the relay high-water mark.
+      const nextCursor=Number(result.nextCursor);
+      if(events.length&&maxSequence<nextCursor){
+        // Do not skip an event whose sequence was omitted or malformed.
+        throw new Error('Relay batch sequence is incomplete; cursor was not advanced.');
+      }
+      await put('meta',{id:RELAY_CURSOR_META_ID,sequence:nextCursor,updatedAt:new Date().toISOString()});
+      cursor=nextCursor;
+      if(events.length<100||nextCursor===Number(result.nextCursor))break;
+    }
+    return saved;
+  }catch(error){
+    console.warn('[BAZAAR-RELAY] Inbox pull deferred:',error?.message||error);
+    return saved;
+  }finally{relayPullBusy=false}
+}
+
 async function syncQueue(silent=false){
   if(!state.online||!activeApiBase)return 0;
   let totalOk=0;
@@ -1023,8 +1101,11 @@ async function syncNow(){
   if(!reachable)return setStatus('لا يمكن الوصول إلى خادم نقطة البيع حاليًا.','warn');
   await syncQueue(false);
   await bootstrap(false,true);
+  // Pull relay events into a durable inbox. Business application is intentionally
+  // not performed until entity-specific transactional handlers are implemented.
+  const received=await pullRelayInbox();
   renderAll();
-  setStatus('تمت المزامنة','ok',{action:true});
+  setStatus(received?'تم استلام تحديثات جديدة وحفظها للمراجعة.':'تمت المزامنة',{action:true});
 }
 function renderAll(){
   // Preserve the debt-payment form while background sync refreshes the data.
