@@ -1091,12 +1091,22 @@ async function pullRelayInbox(){
 // are currently understood. Each cache mutation and inbox status transition
 // commits in one IndexedDB transaction. Financial and stock events remain
 // explicitly conflicted until dedicated transactional handlers are available.
-const RELAY_APPLIER_STORES=['relayInbox','products','customers','expenses','sales','inventoryMovements','customerPayments','returns','debtors'];
+const RELAY_APPLIER_STORES=['relayInbox','products','customers','expenses','sales','inventoryMovements','customerPayments','returns','debtors','catalog'];
 let relayApplyBusy=false;
 
 function relayEventPatch(event){
   const type=String(event?.event_type||'');
   const payload=event?.payload||{};
+  if(type.startsWith('category.')||type.startsWith('unit.')){
+    const isCategory=type.startsWith('category.');
+    const kind=isCategory?'category':'unit';
+    const row=payload[kind];
+    if(!row?.id||!row?.name)return {error:kind+' snapshot is incomplete.'};
+    const allowed=[kind+'.created',kind+'.updated',kind+'.deactivated'];
+    if(!allowed.includes(type))return {blocked:true,error:'Unsupported '+kind+' event.'};
+    return {kind:'catalog',catalogType:isCategory?'categories':'units',
+      row:{...row,active:type===kind+'.deactivated'?false:row.active!==false}};
+  }
   if(type.startsWith('product.')){
     const row=payload.product;
     if(!row?.id||!row?.name)return {error:'Product snapshot is incomplete.'};
@@ -1222,6 +1232,21 @@ async function applyOneRelayInboxEvent(event){
         inbox.put({...current,applyStatus:patch.blocked?'blocked':'conflict',applyError:patch.error,
           appliedAt:new Date().toISOString()});
         outcome=patch.blocked?'blocked':'conflict';return;
+      }
+      if(patch.kind==='catalog'){
+        const catalogStore=tx.objectStore('catalog');
+        const catalogReq=catalogStore.get('catalog');
+        catalogReq.onsuccess=()=>{
+          const catalog=catalogReq.result||{id:'catalog',categories:[],units:[]};
+          const rows=Array.isArray(catalog[patch.catalogType])?[...catalog[patch.catalogType]]:[];
+          const index=rows.findIndex(row=>String(row.id)===String(patch.row.id));
+          if(index>=0)rows[index]={...rows[index],...patch.row};
+          else rows.push(patch.row);
+          catalogStore.put({...catalog,[patch.catalogType]:rows});
+          inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+          outcome='applied';
+        };
+        return;
       }
       if(patch.kind==='stock'){
         const movementStore=tx.objectStore('inventoryMovements');
@@ -1600,6 +1625,8 @@ async function applyPendingRelayInbox(limit=100){
       else if(outcome==='conflict')conflicts++;
     }
     if(applied){
+      const cachedCatalog=await get('catalog');
+      if(cachedCatalog)catalogCache={categories:cachedCatalog.categories||[],units:cachedCatalog.units||[]};
       state.products=await all('products');
       state.customers=await all('customers');
       state.expenses=await all('expenses');
