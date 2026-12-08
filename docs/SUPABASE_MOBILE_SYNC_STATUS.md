@@ -35,8 +35,8 @@ Backend implementation references:
 ## Remaining work
 
 1. Convert the existing generic IndexedDB queue into complete typed outbound event envelopes with stable `device_id` and `operation_id`; do not forward generic `POST /sync` payloads directly.
-2. Implement transactional inbound handlers for sale cancellation, returns, and customer payments. Preserve no-negative-stock, enforce return limits, and rebalance customer payment allocations.
-3. Add a versioned full bootstrap/snapshot protocol for new phones; relay pull currently supports incremental events only.
+2. Implement a revisioned before/after event contract for `sale.updated`; the current server deliberately emits an unsafe incomplete snapshot for this event, so Android keeps it blocked. Add invoice-level customer-payment allocation history if offline invoice-by-invoice debt views are required.
+3. Add a versioned full bootstrap/snapshot protocol for new phones, including a relay high-water cursor plus historical return, stock-movement, and customer-payment baselines; relay pull currently supports incremental events only.
 4. Add durable Android scheduling with WorkManager for retry after connectivity returns, app restarts, and device reboots. FCM may wake/notify only; it must not be the source of truth.
 5. Add tests for offline queueing, server/relay outage, process death/restart, duplicate operation IDs, multi-device delivery, cursor recovery, stock conflicts, deletes/tombstones, and interrupted batches.
 
@@ -46,7 +46,7 @@ On `feature/supabase-mobile-sync`, the WebView now has an opt-in relay pull path
 
 - Requests a scoped token from the authenticated Windows API at `POST /mobile/relay-token`; token and relay endpoint are stored in IndexedDB metadata, not hard-coded in the APK.
 - Uses the returned short-lived Bazaar token to call the Edge Function directly.
-- Stores incoming relay event envelopes in a new IndexedDB `relayInbox` object store (database schema version 2).
+- Stores incoming relay event envelopes in a new IndexedDB `relayInbox` object store (database schema version 3, with `customerPayments` and `returns` stores).
 - Persists the monotonic relay sequence cursor only after every event in the fetched batch has been written to IndexedDB.
 - Uses the stable `store_id:operation_id` key to make inbox writes idempotent.
 - Pulls on manual sync, login, network recovery, app resume, and every 10 seconds while the foreground WebView is active. A still-valid cached token allows relay pulls when the Windows computer is offline.
@@ -59,19 +59,22 @@ The WebView now applies the following event families to the local IndexedDB cach
 - `customer.created`, `customer.updated`, `customer.activated`, `customer.deactivated`
 - `expense.created`, `expense.cancelled`
 - `stock.adjusted` (validated signed quantity and stable movement ID)
-- `sale.created` when the generated customer-payment list is empty and the sale passes complete stock/customer/identity validation
+- `sale.created`, including validated sale-generated customer-payment snapshots
+- `sale.cancelled` (restores stock once, removes sale-generated payments, rejects sales with returns)
+- `return.created` and `product.returned` (validates sale-item identity and remaining returnable quantity before restoring stock)
+- `customer_payment.created`, `customer_payment.updated`, `customer_payment.deleted` (updates the local customer balance and keeps a local payment record)
 
 Each individual cache update and its inbox status are committed in one IndexedDB transaction. Product edits do not overwrite an existing local stock quantity; product deletion is retained as an inactive tombstone. Pending inbox events are resumed at app startup.
 
-Stock adjustments (`stock.adjusted`) and cash sales (`sale.created`) are now applied in IndexedDB transactions spanning the affected products, sale/inventory-movement records, and inbox status. A stock adjustment requires a stable movement ID and is rejected if it would make stock negative. A sale requires stable sale-item IDs, all referenced products/customer to exist, a unique invoice number, and sufficient stock for every product line; all quantities are validated before any stock decrement or sale write. Duplicate movement IDs are checked against their original product/type/quantity. Sales with generated customer-payment ledger entries remain `blocked` until payment allocation handling is implemented. Sale cancellation, returns, customer payments, and sale updates also remain `blocked` because their cross-entity accounting semantics are not yet implemented. Malformed or conflicting snapshots are retained with a `conflict` status; no pending event is deleted.
+Stock adjustments (`stock.adjusted`) and cash sales (`sale.created`) are now applied in IndexedDB transactions spanning the affected products, sale/inventory-movement records, and inbox status. A stock adjustment requires a stable movement ID and is rejected if it would make stock negative. A sale requires stable sale-item IDs, all referenced products/customer to exist, a unique invoice number, and sufficient stock for every product line; all quantities are validated before any stock decrement or sale write. Duplicate movement IDs are checked against their original product/type/quantity. Sale-generated customer payments are stored and reflected in the local aggregate debtor balance. Manual customer payment create/update/delete events are also handled. Invoice-by-invoice payment allocations are not stored in the Android cache, so detailed offline allocation views are not yet equivalent to Windows. Malformed or conflicting snapshots are retained with a `conflict` status; no pending event is deleted.
 
-Inbound relay processing is now partially active: product, customer, and expense snapshots are applied locally in IndexedDB transactions. The existing generic outbound operation queue is still not sent to Supabase. The foreground WebView polling also stops with the process; durable native WorkManager integration remains pending.
+Inbound relay processing now applies product, customer, expense, stock, supported sale, sale cancellation, return, and customer-payment events in IndexedDB transactions. Unsupported or incomplete events remain visible as `blocked` or `conflict` and are not deleted. The existing generic outbound operation queue is still not sent to Supabase. The foreground WebView polling also stops with the process; durable native WorkManager integration remains pending.
 
 ## Current implementation boundary
 
-Keep existing outbound Android writes on the authenticated Bazaar API until typed event conversion is implemented and tested. Relay inbound application is enabled only for the explicitly listed safe event families. Do not send the existing generic queue payload directly to the relay. Do not add any Supabase service-role key to the APK.
+Keep existing outbound Android writes on the authenticated Bazaar API until typed event conversion is implemented and tested. Relay inbound application is enabled only for the explicitly listed safe event families. `sale.updated` remains blocked because the server event lacks a revisioned before/after financial and inventory snapshot. Do not send the existing generic queue payload directly to the relay. Do not add any Supabase service-role key to the APK.
 
-A new phone's first full snapshot is not yet available from the relay; initial bootstrap still requires the Windows API. The relay pull endpoint is incremental only.
+A new phone's first full snapshot is not yet available from the relay; initial bootstrap still requires the Windows API. The relay pull endpoint is incremental only. Until a coordinated bootstrap/high-water cursor and historical ledger baseline exist, a brand-new device must not be treated as having a complete historical relay baseline.
 
 ## Relevant implementation locations
 
