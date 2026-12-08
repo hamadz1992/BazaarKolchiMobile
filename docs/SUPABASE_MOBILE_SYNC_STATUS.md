@@ -55,6 +55,18 @@ On `feature/supabase-mobile-sync`, the WebView now has an opt-in relay pull path
 - Uses the stable `store_id:operation_id` key to make inbox writes idempotent.
 - Pulls on manual sync, login, network recovery, app resume, and every 10 seconds while the foreground WebView is active. A still-valid cached token allows relay pulls when the Windows computer is offline.
 
+### Safe inbound event application
+
+The WebView now applies the following complete snapshot events to the local IndexedDB cache:
+
+- `product.created`, `product.updated`, `product.price_updated`, `product.deleted`
+- `customer.created`, `customer.updated`, `customer.activated`, `customer.deactivated`
+- `expense.created`, `expense.cancelled`
+
+Each individual cache update and its inbox status are committed in one IndexedDB transaction. Product edits do not overwrite an existing local stock quantity; product deletion is retained as an inactive tombstone. Pending inbox events are resumed at app startup.
+
+Stock adjustments, sales, returns, and customer payments are deliberately stored as `blocked` inbox records and are not applied yet. They require business-specific transactional handlers (including stock sufficiency, sale-item IDs, returns limits, and customer-ledger rebalance). They are not discarded and can be reprocessed after those handlers are implemented. Malformed snapshots are marked `conflict` for inspection.
+
 This is deliberately an inbox-only transport step. It does **not** apply received events to products, customers, sales, inventory, or expenses, and it does not send the existing generic operation queue to Supabase. It also does not run after the WebView process is stopped; durable native WorkManager integration is still pending. Those steps require typed event adapters and transactional entity handlers; claiming otherwise would risk corrupting inventory or losing pending sales.
 
 ## Current implementation boundary
