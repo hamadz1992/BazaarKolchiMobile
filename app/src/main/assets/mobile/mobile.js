@@ -1161,6 +1161,18 @@ function relayEventPatch(event){
   return {blocked:true,error:'This event requires a dedicated transactional handler.'};
 }
 
+function adjustRelayDebtorTx(tx,customerId,delta){
+  if(!customerId||!Number.isFinite(Number(delta))||Number(delta)===0)return;
+  const store=tx.objectStore('debtors');
+  const req=store.get(customerId);
+  req.onsuccess=()=>{
+    const current=req.result||null;
+    const customer=(state.customers||[]).find(row=>String(row.id)===String(customerId));
+    const balance=Math.max(0,Number(current?.balance||0)+Number(delta));
+    store.put({...(current||{}),id:customerId,name:current?.name||customer?.name||'عميل',balance});
+  };
+}
+
 async function applyOneRelayInboxEvent(event){
   const patch=relayEventPatch(event);
   const db=await openDB();
@@ -1215,6 +1227,193 @@ async function applyOneRelayInboxEvent(event){
             outcome='applied';
           };
         };
+        return;
+      }
+      if(patch.kind==='customer-payment'){
+        const customerReq=tx.objectStore('customers').get(patch.customerId);
+        const paymentStore=tx.objectStore('customerPayments');
+        const paymentReq=paymentStore.get(patch.payment.id);
+        let customerRow=null,oldPayment=null;
+        customerReq.onsuccess=()=>{customerRow=customerReq.result||null;};
+        paymentReq.onsuccess=()=>{oldPayment=paymentReq.result||null;};
+        const settle=()=>{
+          if(customerReq.readyState!=='done'||paymentReq.readyState!=='done')return;
+          if(!customerRow){
+            inbox.put({...current,applyStatus:'conflict',applyError:'Payment references a customer not present locally.',appliedAt:new Date().toISOString()});
+            outcome='conflict';return;
+          }
+          if(patch.eventType==='customer_payment.created'){
+            if(oldPayment){
+              if(String(oldPayment.customer_id)!==String(patch.customerId)||Number(oldPayment.amount)!==Number(patch.payment.amount)||oldPayment.source_sale_id){
+                inbox.put({...current,applyStatus:'conflict',applyError:'Customer payment ID already exists with different financial data.',appliedAt:new Date().toISOString()});outcome='conflict';return;
+              }
+              inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});outcome='applied';return;
+            }
+            const row={...patch.payment,customer_id:patch.customerId};
+            paymentStore.put(row);
+            adjustRelayDebtorTx(tx,patch.customerId,-Number(row.amount));
+          }else if(patch.eventType==='customer_payment.updated'){
+            if(!oldPayment||String(oldPayment.customer_id)!==String(patch.customerId)||oldPayment.source_sale_id){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Manual customer payment to update is missing or is sale-generated.',appliedAt:new Date().toISOString()});outcome='conflict';return;
+            }
+            const row={...oldPayment,...patch.payment,customer_id:patch.customerId};
+            paymentStore.put(row);
+            adjustRelayDebtorTx(tx,patch.customerId,Number(oldPayment.amount)-Number(row.amount));
+          }else{
+            if(!oldPayment){
+              inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString(),applyNote:'Payment already deleted.'});outcome='applied';return;
+            }
+            if(String(oldPayment.customer_id)!==String(patch.customerId)||oldPayment.source_sale_id){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Cannot delete a missing, mismatched, or sale-generated customer payment.',appliedAt:new Date().toISOString()});outcome='conflict';return;
+            }
+            paymentStore.delete(patch.payment.id);
+            adjustRelayDebtorTx(tx,patch.customerId,Number(oldPayment.amount));
+          }
+          inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});outcome='applied';
+        };
+        customerReq.onsuccess=()=>{customerRow=customerReq.result||null;settle();};
+        paymentReq.onsuccess=()=>{oldPayment=paymentReq.result||null;settle();};
+        return;
+      }
+      if(patch.kind==='sale-cancel'){
+        const salesStore=tx.objectStore('sales');
+        const saleReq=salesStore.get(patch.sale.id);
+        saleReq.onsuccess=()=>{
+          const sale=saleReq.result;
+          if(!sale){
+            inbox.put({...current,applyStatus:'conflict',applyError:'Cannot cancel a sale that is not present locally.',appliedAt:new Date().toISOString()});outcome='conflict';return;
+          }
+          if(sale.status==='cancelled'){
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString(),applyNote:'Sale already cancelled.'});outcome='applied';return;
+          }
+          const returnsReq=tx.objectStore('returns').getAll();
+          returnsReq.onsuccess=()=>{
+            if(returnsReq.result.some(row=>String(row.sale_id)===String(sale.id))){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Cannot cancel a sale after a return has been recorded.',appliedAt:new Date().toISOString()});outcome='conflict';return;
+            }
+            const items=Array.isArray(sale.items)?sale.items:[];
+            const productLines=items.filter(item=>(item.item_type||item.itemType)!=='direct_amount'&&(item.product_id||item.productId));
+            const productRows=new Map();let remaining=productLines.length;let invalid='';
+            const finish=()=>{
+              if(remaining!==0)return;
+              if(invalid){
+                inbox.put({...current,applyStatus:'conflict',applyError:invalid,appliedAt:new Date().toISOString()});outcome='conflict';return;
+              }
+              for(const item of productLines){
+                const productId=item.product_id||item.productId,product=productRows.get(String(productId));
+                const quantity=Number(item.quantity);
+                const movementId='sale-cancel:'+sale.id+':'+String(item.id||item.sale_item_id||item.saleItemId);
+                tx.objectStore('products').put({...product,current_stock:Number(product.current_stock??product.currentStock??0)+quantity});
+                tx.objectStore('inventoryMovements').put({id:movementId,product_id:productId,type:'CANCEL',quantity,reference_type:'sale',reference_id:sale.id,created_at:new Date().toISOString()});
+              }
+              const paymentsReq=tx.objectStore('customerPayments').getAll();
+              paymentsReq.onsuccess=()=>{
+                let removedAmount=0;
+                for(const payment of paymentsReq.result){
+                  if(String(payment.source_sale_id||'')===String(sale.id)){
+                    removedAmount+=Number(payment.amount||0);tx.objectStore('customerPayments').delete(payment.id);
+                  }
+                }
+                const updated={...sale,status:'cancelled',cancelled_at:patch.sale.cancelled_at||new Date().toISOString(),cancel_reason:patch.sale.cancel_reason||'إلغاء الفاتورة'};
+                salesStore.put(updated);
+                if(sale.customer_id)adjustRelayDebtorTx(tx,sale.customer_id,-Math.max(0,Number(sale.total||0)-Number(sale.paid||0))+removedAmount);
+                inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});outcome='applied';
+              };
+            };
+            for(const item of productLines){
+              const productId=item.product_id||item.productId;
+              const req=tx.objectStore('products').get(productId);
+              req.onsuccess=()=>{
+                if(!req.result)invalid='Cannot restore sale stock because product '+productId+' is missing.';
+                else productRows.set(String(productId),req.result);
+                remaining--;finish();
+              };
+            }
+            finish();
+          };
+        };
+        return;
+      }
+      if(patch.kind==='return'||patch.kind==='returns'){
+        const patches=patch.kind==='return'?[patch]:patch.returns;
+        let index=0,failed=false;
+        const fail=message=>{
+          if(failed)return;failed=true;
+          inbox.put({...current,applyStatus:'conflict',applyError:message,appliedAt:new Date().toISOString()});outcome='conflict';
+        };
+        const nextReturn=()=>{
+          if(failed)return;
+          if(index>=patches.length){
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});outcome='applied';return;
+          }
+          const itemPatch=patches[index++];
+          const ret=itemPatch.return,saleId=itemPatch.saleId;
+          const saleReq=tx.objectStore('sales').get(saleId);
+          saleReq.onsuccess=()=>{
+            const sale=saleReq.result;
+            if(!sale||sale.status==='cancelled'){fail('Return references a missing or cancelled sale.');return;}
+            const returnStore=tx.objectStore('returns');
+            const existingReq=returnStore.get(ret.id);
+            existingReq.onsuccess=()=>{
+              if(existingReq.result){
+                nextReturn();return;
+              }
+              const allReturnsReq=returnStore.getAll();
+              allReturnsReq.onsuccess=()=>{
+                const previous=allReturnsReq.result;
+                const saleItems=Array.isArray(sale.items)?sale.items:[];
+                const validated=[];
+                for(const item of itemPatch.items){
+                  const sold=saleItems.find(line=>String(line.id||line.sale_item_id||line.saleItemId)===String(item.saleItemId));
+                  if(!sold||(sold.item_type||sold.itemType)==='direct_amount'||
+                    String(sold.product_id||sold.productId)!==String(item.productId)){
+                    fail('Return item does not match a product line in the original sale.');return;
+                  }
+                  const prior=previous.filter(row=>String(row.sale_id)===String(saleId))
+                    .flatMap(row=>row.items||[]).filter(line=>String(line.saleItemId||line.sale_item_id)===String(item.saleItemId))
+                    .reduce((sum,line)=>sum+Number(line.quantity||0),0);
+                  const quantity=Number(item.quantity),soldQuantity=Number(sold.quantity);
+                  if(!Number.isFinite(quantity)||quantity<=0||prior+quantity>soldQuantity){
+                    fail('Return quantity exceeds the remaining quantity sold.');return;
+                  }
+                  validated.push({...item,quantity,product_id:item.productId,
+                    unit_price:Number(item.unitPrice??item.unit_price??sold.unit_price??sold.price??0),
+                    line_total:Number(item.lineTotal??item.line_total??0),
+                    refund_total:Number(item.refundTotal??item.refund_total??0)});
+                }
+                const productRows=new Map();let remaining=validated.length;let bad='';
+                const commitReturn=()=>{
+                  if(remaining!==0||failed)return;
+                  if(bad){fail(bad);return;}
+                  for(const item of validated){
+                    const product=productRows.get(String(item.product_id));
+                    tx.objectStore('products').put({...product,current_stock:Number(product.current_stock??product.currentStock??0)+item.quantity});
+                    const movementId='return:'+ret.id+':'+String(item.saleItemId);
+                    tx.objectStore('inventoryMovements').put({id:movementId,product_id:item.product_id,type:'RETURN',quantity:item.quantity,reference_type:'return',reference_id:ret.id,created_at:new Date().toISOString()});
+                  }
+                  returnStore.put({...ret,id:ret.id,sale_id:saleId,customer_id:sale.customer_id||null,items:validated,total:Number(ret.total||0)});
+                  const totalReturned=previous.filter(row=>String(row.sale_id)===String(saleId)).reduce((sum,row)=>sum+Number(row.total||0),0)+Number(ret.total||0);
+                  const soldProductLines=saleItems.filter(line=>(line.item_type||line.itemType)!=='direct_amount'&&(line.product_id||line.productId));
+                  const allReturned=soldProductLines.length>0&&soldProductLines.every(line=>{
+                    const soldId=String(line.id||line.sale_item_id||line.saleItemId);
+                    const amount=previous.filter(row=>String(row.sale_id)===String(saleId)).flatMap(row=>row.items||[])
+                      .filter(x=>String(x.saleItemId||x.sale_item_id)===soldId).reduce((sum,x)=>sum+Number(x.quantity||0),0)
+                      +validated.filter(x=>String(x.saleItemId)===soldId).reduce((sum,x)=>sum+x.quantity,0);
+                    return amount>=Number(line.quantity||0);
+                  });
+                  salesStore.put({...sale,status:allReturned?'returned':'partially_returned'});
+                  if(sale.customer_id)adjustRelayDebtorTx(tx,sale.customer_id,-Number(ret.total||0));
+                  nextReturn();
+                };
+                for(const item of validated){
+                  const req=tx.objectStore('products').get(item.product_id);
+                  req.onsuccess=()=>{if(!req.result)bad='Returned product '+item.product_id+' is missing.';else productRows.set(String(item.product_id),req.result);remaining--;commitReturn();};
+                }
+              };
+            };
+          };
+        };
+        nextReturn();
         return;
       }
       if(patch.kind==='sale'){
