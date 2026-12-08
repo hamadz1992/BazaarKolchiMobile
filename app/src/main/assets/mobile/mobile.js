@@ -1186,8 +1186,11 @@ function relayEventPatch(event){
       !Array.isArray(after.paymentAllocations)||!before.customerLedger||!after.customerLedger||
       !Array.isArray(before.customerLedger.customerIds)||!Array.isArray(after.customerLedger.customerIds)||
       !Array.isArray(before.customerLedger.payments)||!Array.isArray(after.customerLedger.payments)||
-      !Array.isArray(before.customerLedger.allocations)||!Array.isArray(after.customerLedger.allocations))
-      return {blocked:true,error:'Sale update revision contract is incomplete or unsupported.'};
+      !Array.isArray(before.customerLedger.allocations)||!Array.isArray(after.customerLedger.allocations)||
+      before.items.length>20000||after.items.length>20000||
+      before.customerLedger.payments.length>20000||after.customerLedger.payments.length>20000||
+      before.customerLedger.allocations.length>20000||after.customerLedger.allocations.length>20000)
+      return {blocked:true,error:'Sale update revision contract is incomplete, oversized or unsupported.'};
     const normalizeItems=rows=>rows.map(item=>({...item,id:String(item.id||item.saleItemId||item.sale_item_id||''),
       product_id:item.product_id||item.productId||null,item_type:item.item_type||item.itemType||(item.product_id||item.productId?'product':'direct_amount')}));
     const normalizedBefore={...before,items:normalizeItems(before.items)};
