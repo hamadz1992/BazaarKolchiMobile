@@ -144,3 +144,15 @@ events, and separate stock-movement events. New imported products are seeded
 with zero stock in the metadata event when an opening-stock movement follows,
 preventing the initial quantity from being applied twice. Android applies the
 stock movement through its existing non-negative, movement-ID-idempotent path.
+
+
+## Remaining sale-update safety gate
+
+The Android relay inbox deliberately does not apply `sale.updated`. It retains
+that event as blocked/conflict until the Windows producer publishes a complete
+revision contract covering before/after sale items, stock deltas, generated
+customer payments, and customer allocation/debt effects. Applying a sale row
+without those effects could silently corrupt stock or customer balances.
+
+Catalog events now also refresh the visible catalog-management list and
+product-form category/unit selectors after their IndexedDB transaction commits.
