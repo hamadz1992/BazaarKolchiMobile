@@ -156,3 +156,18 @@ without those effects could silently corrupt stock or customer balances.
 
 Catalog events now also refresh the visible catalog-management list and
 product-form category/unit selectors after their IndexedDB transaction commits.
+
+
+### Android source-contract test
+
+A Node.js source-contract test was added at
+`tests/mobile-relay-catalog-contract.test.mjs`. Run it from the Android
+repository root with:
+
+```sh
+node --test tests/mobile-relay-catalog-contract.test.mjs
+```
+
+It checks catalog event recognition, atomic IndexedDB catalog/inbox updates,
+deactivation behavior, UI refresh, and the deliberate `sale.updated` fail-closed
+path. This is a static contract test, not an Android emulator or device test.
