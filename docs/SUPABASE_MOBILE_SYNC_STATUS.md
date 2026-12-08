@@ -35,7 +35,7 @@ Backend implementation references:
 ## Remaining work
 
 1. Convert the existing generic IndexedDB queue into complete typed outbound event envelopes with stable `device_id` and `operation_id`; do not forward generic `POST /sync` payloads directly.
-2. Implement transactional inbound handlers for stock adjustments, sales, returns, and customer payments. Preserve no-negative-stock, reject insufficient-stock sales atomically, enforce return limits, and rebalance customer payment allocations.
+2. Implement transactional inbound handlers for sale cancellation, returns, and customer payments. Preserve no-negative-stock, enforce return limits, and rebalance customer payment allocations.
 3. Add a versioned full bootstrap/snapshot protocol for new phones; relay pull currently supports incremental events only.
 4. Add durable Android scheduling with WorkManager for retry after connectivity returns, app restarts, and device reboots. FCM may wake/notify only; it must not be the source of truth.
 5. Add tests for offline queueing, server/relay outage, process death/restart, duplicate operation IDs, multi-device delivery, cursor recovery, stock conflicts, deletes/tombstones, and interrupted batches.
@@ -53,15 +53,17 @@ On `feature/supabase-mobile-sync`, the WebView now has an opt-in relay pull path
 
 ### Safe inbound event application
 
-The WebView now applies the following complete snapshot events to the local IndexedDB cache:
+The WebView now applies the following event families to the local IndexedDB cache:
 
 - `product.created`, `product.updated`, `product.price_updated`, `product.deleted`
 - `customer.created`, `customer.updated`, `customer.activated`, `customer.deactivated`
 - `expense.created`, `expense.cancelled`
+- `stock.adjusted` (validated signed quantity and stable movement ID)
+- `sale.created` when the generated customer-payment list is empty and the sale passes complete stock/customer/identity validation
 
 Each individual cache update and its inbox status are committed in one IndexedDB transaction. Product edits do not overwrite an existing local stock quantity; product deletion is retained as an inactive tombstone. Pending inbox events are resumed at app startup.
 
-Stock adjustments, sales, returns, and customer payments are deliberately stored as `blocked` inbox records and are not applied yet. They require business-specific transactional handlers (including stock sufficiency, sale-item IDs, returns limits, and customer-ledger rebalance). They are not discarded and can be reprocessed after those handlers are implemented. Malformed snapshots are marked `conflict` for inspection.
+Stock adjustments (`stock.adjusted`) and cash sales (`sale.created`) are now applied in IndexedDB transactions spanning the affected products, sale/inventory-movement records, and inbox status. A stock adjustment requires a stable movement ID and is rejected if it would make stock negative. A sale requires stable sale-item IDs, all referenced products/customer to exist, a unique invoice number, and sufficient stock for every product line; all quantities are validated before any stock decrement or sale write. Duplicate movement IDs are checked against their original product/type/quantity. Sales with generated customer-payment ledger entries remain `blocked` until payment allocation handling is implemented. Sale cancellation, returns, customer payments, and sale updates also remain `blocked` because their cross-entity accounting semantics are not yet implemented. Malformed or conflicting snapshots are retained with a `conflict` status; no pending event is deleted.
 
 Inbound relay processing is now partially active: product, customer, and expense snapshots are applied locally in IndexedDB transactions. The existing generic outbound operation queue is still not sent to Supabase. The foreground WebView polling also stops with the process; durable native WorkManager integration remains pending.
 
