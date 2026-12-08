@@ -1685,6 +1685,23 @@ async function applyOneRelayInboxEvent(event){
           if(!relaySnapshotRowsEqual(currentGenerated,before.generatedCustomerPayments,generatedFields)){
             applyFailure('Generated customer payments differ from the revision before-snapshot.');return;
           }
+          const oldCustomerScope=saleRow.customer_id?String(saleRow.customer_id):null;
+          const newCustomerScope=after.sale.customer_id?String(after.sale.customer_id):null;
+          const expectedCustomerScope=[...new Set([oldCustomerScope,newCustomerScope].filter(Boolean))].sort();
+          if(JSON.stringify(before.customerLedger.customerIds.map(String).sort())!==JSON.stringify(expectedCustomerScope)||
+            JSON.stringify(after.customerLedger.customerIds.map(String).sort())!==JSON.stringify(expectedCustomerScope)){
+            applyFailure('Sale revision customer-ledger scope is inconsistent.');return;
+          }
+          const currentLedgerPayments=(allPaymentRows||[]).filter(row=>expectedCustomerScope.includes(String(row.customer_id)));
+          if(!relaySnapshotRowsEqual(currentLedgerPayments,before.customerLedger.payments,generatedFields)){
+            applyFailure('Affected customer ledger payments differ from the revision before-snapshot.');return;
+          }
+          const currentLedgerAllocations=currentLedgerPayments.flatMap(payment=>(payment.allocations||[]).map(allocation=>({
+            customer_payment_id:payment.id,sale_id:allocation.sale_id||allocation.saleId,amount:allocation.amount
+          })));
+          if(!relaySnapshotRowsEqual(currentLedgerAllocations,before.customerLedger.allocations,allocationFields)){
+            applyFailure('Affected customer ledger allocations differ from the revision before-snapshot.');return;
+          }
           const currentAllocations=currentGenerated.flatMap(payment=>(payment.allocations||[]).map(allocation=>({
             customer_payment_id:payment.id,sale_id:allocation.sale_id||allocation.saleId,amount:allocation.amount
           })));
@@ -1812,6 +1829,15 @@ async function applyOneRelayInboxEvent(event){
               .map(allocation=>({customer_payment_id:payment.id,sale_id:allocation.sale_id,amount:allocation.amount})));
             if(!relaySnapshotRowsEqual(expectedAfterAllocations,after.paymentAllocations,allocationFields)){
               applyFailure('Recomputed customer debt allocations do not match the sale revision after-snapshot.');return;
+            }
+            const afterLedgerPayments=paymentsAfter.filter(payment=>affectedCustomerIds.includes(String(payment.customer_id)));
+            if(!relaySnapshotRowsEqual(afterLedgerPayments,after.customerLedger.payments,generatedFields)){
+              applyFailure('Recomputed customer ledger payments do not match the sale revision after-snapshot.');return;
+            }
+            const afterLedgerAllocations=afterLedgerPayments.flatMap(payment=>(computedAllocations.get(String(payment.id))||[])
+              .map(allocation=>({customer_payment_id:payment.id,sale_id:allocation.sale_id,amount:allocation.amount})));
+            if(!relaySnapshotRowsEqual(afterLedgerAllocations,after.customerLedger.allocations,allocationFields)){
+              applyFailure('Recomputed full customer ledger allocations do not match the sale revision after-snapshot.');return;
             }
             for(const row of currentGenerated)customerPaymentsStore.delete(row.id);
             for(const payment of paymentsAfter){
