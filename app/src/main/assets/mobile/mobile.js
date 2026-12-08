@@ -1696,6 +1696,7 @@ async function applyOneRelayInboxEvent(event){
           if(!relaySnapshotRowsEqual(currentLedgerPayments,before.customerLedger.payments,generatedFields)){
             applyFailure('Affected customer ledger payments differ from the revision before-snapshot.');return;
           }
+          const allocationFields=[['customer_payment_id','id'],['sale_id','id'],['amount','number']];
           const currentLedgerAllocations=currentLedgerPayments.flatMap(payment=>(payment.allocations||[]).map(allocation=>({
             customer_payment_id:payment.id,sale_id:allocation.sale_id||allocation.saleId,amount:allocation.amount
           })));
@@ -1705,7 +1706,6 @@ async function applyOneRelayInboxEvent(event){
           const currentAllocations=currentGenerated.flatMap(payment=>(payment.allocations||[]).map(allocation=>({
             customer_payment_id:payment.id,sale_id:allocation.sale_id||allocation.saleId,amount:allocation.amount
           })));
-          const allocationFields=[['customer_payment_id','id'],['sale_id','id'],['amount','number']];
           if(!relaySnapshotRowsEqual(currentAllocations,before.paymentAllocations,allocationFields)){
             applyFailure('Customer debt allocations differ from the revision before-snapshot.');return;
           }
