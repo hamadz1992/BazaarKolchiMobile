@@ -1754,14 +1754,16 @@ async function applyOneRelayInboxEvent(event){
               applyFailure('Sale revision after-header totals or status are invalid.');return;
             }
             const afterItems=after.items.map(normalizeItem),afterItemIds=new Set();
-            if(afterItems.some(item=>!item.id||afterItemIds.has(String(item.id))||
-              String(item.sale_id)!==saleId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||
-              !Number.isFinite(Number(item.line_total))||cents(item.line_total)<0||
-              !['product','direct_amount'].includes(item.item_type)||
-              (item.item_type==='product'&&!item.product_id))){
-              applyFailure('Sale revision after-items are invalid or missing stable IDs.');return;
+            for(const item of afterItems){
+              if(!item.id||afterItemIds.has(String(item.id))||String(item.sale_id)!==saleId||
+                !Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||
+                !Number.isFinite(Number(item.line_total))||cents(item.line_total)<0||
+                !['product','direct_amount'].includes(item.item_type)||
+                (item.item_type==='product'&&!item.product_id)){
+                applyFailure('Sale revision after-items are invalid or missing stable IDs.');return;
+              }
+              afterItemIds.add(String(item.id));
             }
-            for(const item of afterItems)afterItemIds.add(String(item.id));
             if(afterItems.reduce((sum,item)=>sum+cents(item.line_total),0)!==cents(after.sale.subtotal)){
               applyFailure('Sale revision line totals do not reconcile to the invoice subtotal.');return;
             }
