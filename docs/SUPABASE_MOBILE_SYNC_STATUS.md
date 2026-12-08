@@ -83,6 +83,22 @@ A new phone's first full snapshot is not yet available from the relay; initial b
 - `app/src/main/java/com/belma3qoul/pos/BazaarFirebaseMessagingService.kt`: FCM notification handling only.
 - `app/build.gradle.kts`: Android dependencies; WorkManager is not currently included.
 
+
+### Windows historical snapshot payload now available
+
+The Windows API now serves a historical baseline from one PostgreSQL
+`REPEATABLE READ, READ ONLY` transaction. Android's full-bootstrap cache
+persists the returned `returns`, `customerPayments`, and
+`inventoryMovements` datasets as well as the existing core stores. Sale items
+and return items are embedded in their parent records; customer payment
+allocation rows are embedded in payment records.
+
+This improves the local historical cache, but it does not unlock first relay
+pull: Windows currently returns `relaySnapshot.complete=false` because the
+outbox-to-relay high-water barrier is not yet guaranteed. Android must continue
+to hold the first relay cursor until the backend supplies a verified complete
+snapshot marker and matching relay sequence.
+
 ## Coordinated historical bootstrap: Android safety gate
 
 A first-time Android relay pull is now **held** unless the Windows bootstrap response includes a verified coordinated snapshot marker. This is intentional: the existing timestamp-based `/mobile/bootstrap` response does not include the complete financial/inventory baseline or a relay sequence watermark, so replaying old `sale.created`, `return.created`, or stock events over its current stock values can double-apply inventory and ledger effects.
