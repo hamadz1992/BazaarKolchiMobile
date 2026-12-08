@@ -1869,6 +1869,7 @@ async function applyOneRelayInboxEvent(event){
           customersReq.onsuccess=()=>{customersRows=customersReq.result||[];finishLookups();};
           productsReq.onsuccess=()=>{productsRows=productsReq.result||[];finishLookups();};
           salesReq.onsuccess=()=>{salesRows=salesReq.result||[];finishLookups();};
+        };
         saleReq.onsuccess=()=>{saleRow=saleReq.result||null;startApply();};
         allPaymentsReq.onsuccess=()=>{allPaymentRows=allPaymentsReq.result||[];startApply();};
         returnsReq.onsuccess=()=>{returnRows=returnsReq.result||[];startApply();};
