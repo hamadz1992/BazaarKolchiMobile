@@ -1101,7 +1101,7 @@ function relayEventPatch(event){
     const movementType=movement.type||(quantity>0?'ADJUSTMENT_IN':'ADJUSTMENT_OUT');
     if(!productId||!movementId||!Number.isFinite(quantity)||quantity===0)
       return {error:'Stock event requires a stable movement ID, product ID and non-zero quantity.'};
-    return {kind:'stock',productId:String(productId),movementId:String(movementId),
+    return {kind:'stock',productId,movementId:String(movementId),
       quantity,movement:{...movement,id:String(movementId),product_id:String(productId),type:movementType,quantity}};
   }
   if(type==='sale.created'){
@@ -1119,10 +1119,10 @@ function relayEventPatch(event){
       const productId=item.productId||item.product_id||null;
       const quantity=Number(item.quantity);
       if(!Number.isFinite(quantity)||quantity<=0)return null;
-      return {...item,id:String(item.saleItemId||item.sale_item_id),product_id:direct?null:String(productId),quantity,item_type:direct?'direct_amount':'product'};
+      return {...item,id:String(item.saleItemId||item.sale_item_id),product_id:direct?null:productId,quantity,item_type:direct?'direct_amount':'product'};
     });
     if(normalizedItems.some(item=>!item))return {error:'Sale contains an invalid item quantity.'};
-    return {kind:'sale',sale:{...sale,id:String(sale.id),items:normalizedItems},items:normalizedItems};
+    return {kind:'sale',sale:{...sale,items:normalizedItems},items:normalizedItems};
   }
   return {blocked:true,error:'This event requires a dedicated transactional handler.'};
 }
@@ -1253,7 +1253,7 @@ async function applyOneRelayInboxEvent(event){
               const req=tx.objectStore('customers').get(sale.customer_id);
               req.onsuccess=()=>{if(!req.result)invalid='Sale references a customer not present locally.';finish();};
             }
-            if(remaining===0)finish();
+            if(remaining===0){remaining=1;finish();}
           };
         };
         return;
@@ -1309,6 +1309,7 @@ async function applyPendingRelayInbox(limit=100){
       state.products=await all('products');
       state.customers=await all('customers');
       state.expenses=await all('expenses');
+      state.sales=await all('sales');
     }
     return {applied,conflicts};
   }finally{relayApplyBusy=false}
