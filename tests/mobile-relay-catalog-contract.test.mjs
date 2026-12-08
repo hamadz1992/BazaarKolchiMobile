@@ -19,7 +19,17 @@ test('visible catalog screens and product selectors refresh after relay apply', 
   assert.match(source, /await loadCatalogMobile\(\)\.catch\(\(\)=>\{\}\);[\s\S]*?await loadCatalogs\(\)\.catch\(\(\)=>\{\}\);/);
 });
 
-test('sale.updated is not silently treated as a supported Android event', () => {
-  assert.doesNotMatch(source, /if\(type==='sale\.updated'\)/);
-  assert.match(source, /return \{blocked:true,error:'This event requires a dedicated transactional handler\.'\}/);
+test('Android parses revisioned sale update snapshots and applies them with before-state and stock checks', () => {
+  assert.match(source, /if\(type==='sale\.updated'\)[\s\S]*?kind:'sale-update'/);
+  assert.match(source, /if\(patch\.kind==='sale-update'\)[\s\S]*?before-snapshot/);
+  assert.match(source, /sync_revision_no:Number\(revision\.revisionNo\)/);
+  assert.match(source, /stock\+delta<0/);
+  assert.match(source, /relaySaleDebtContribution/);
+  assert.match(source, /payment rows do not reconcile with the paid amount/);
+  assert.match(source, /Customer debt allocations differ from the revision before-snapshot/);
+});
+test('sale.created persists stable payment rows and their allocation metadata', () => {
+  assert.match(source, /paymentRows=payload\.payments,paymentAllocations=payload\.paymentAllocations/);
+  assert.match(source, /salesStore\.put\(\{\.\.\.sale,items:patch\.items,payments:patch\.paymentRows\|\|\[\]\}\)/);
+  assert.match(source, /allocations:paymentAllocations\.filter/);
 });
