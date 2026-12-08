@@ -19,7 +19,7 @@ test('visible catalog screens and product selectors refresh after relay apply', 
   assert.match(source, /await loadCatalogMobile\(\)\.catch\(\(\)=>\{\}\);[\s\S]*?await loadCatalogs\(\)\.catch\(\(\)=>\{\}\);/);
 });
 
-test('Android parses revisioned sale update snapshots and applies them with before-state and stock checks', () => {
+test('Android parses revisioned sale update snapshots and applies verified after-ledger state with before-state and stock checks', () => {
   assert.match(source, /if\(type==='sale\.updated'\)[\s\S]*?kind:'sale-update'/);
   assert.match(source, /if\(patch\.kind==='sale-update'\)[\s\S]*?before-snapshot/);
   assert.match(source, /sync_revision_no:Number\(revision\.revisionNo\)/);
@@ -28,7 +28,9 @@ test('Android parses revisioned sale update snapshots and applies them with befo
   assert.match(source, /payment rows do not reconcile with the paid amount/);
   assert.match(source, /Customer debt allocations differ from the revision before-snapshot/);
   assert.match(source, /Affected customer ledger allocations differ from the revision before-snapshot/);
-  assert.match(source, /Recomputed full customer ledger allocations do not match the sale revision after-snapshot/);
+  assert.match(source, /Sale revision contains an invalid or duplicate customer ledger allocation/);
+  assert.match(source, /Sale revision allocates more than the outstanding customer debt/);
+  assert.match(source, /for\(const row of currentLedgerPayments\)customerPaymentsStore\.delete/);
 });
 test('sale.created persists stable payment rows and their allocation metadata', () => {
   assert.match(source, /paymentRows=payload\.payments,paymentAllocations=payload\.paymentAllocations/);
