@@ -1661,7 +1661,7 @@ async function applyOneRelayInboxEvent(event){
           if((returnRows||[]).some(row=>String(row.sale_id)===saleId)){
             applyFailure('Sale update is blocked because return history exists for this invoice.');return;
           }
-          const saleFields=[['id','id'],['invoice_number','text'],['customer_id','text'],['user_id','text'],['payment_method','text'],
+          const saleFields=[['id','id'],['invoice_number','text'],['customer_id','text'],['payment_method','text'],
             ['subtotal','number'],['discount','number'],['total','number'],['paid','number'],['change_amount','number'],
             ['status','text'],['created_at','date']];
           if(!relaySnapshotRowsEqual([saleRow],[before.sale],saleFields)){
@@ -1679,12 +1679,12 @@ async function applyOneRelayInboxEvent(event){
           if(!relaySnapshotRowsEqual(currentItems,beforeItems,itemFields)){
             applyFailure('Sale items differ from the revision before-snapshot.');return;
           }
-          const paymentFields=[['id','id'],['sale_id','id'],['method','text'],['amount','number'],['user_id','text'],['created_at','date']];
+          const paymentFields=[['id','id'],['sale_id','id'],['method','text'],['amount','number'],['created_at','date']];
           if(!relaySnapshotRowsEqual(saleRow.payments||[],before.payments,paymentFields)){
             applyFailure('Sale payment rows differ from the revision before-snapshot.');return;
           }
           const currentGenerated=(allPaymentRows||[]).filter(row=>String(row.source_sale_id||'')===saleId);
-          const generatedFields=[['id','id'],['customer_id','text'],['amount','number'],['note','text'],['user_id','text'],['source_sale_id','id'],['created_at','date']];
+          const generatedFields=[['id','id'],['customer_id','text'],['amount','number'],['note','text'],['source_sale_id','id'],['created_at','date']];
           if(!relaySnapshotRowsEqual(currentGenerated,before.generatedCustomerPayments,generatedFields)){
             applyFailure('Generated customer payments differ from the revision before-snapshot.');return;
           }
