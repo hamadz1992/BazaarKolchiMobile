@@ -1120,7 +1120,18 @@ async function applyOneRelayInboxEvent(event){
         let next={...(existing||{}),...row,id:row.id};
         // Absolute stock values from ordinary product edits are not authoritative
         // for mobile stock. Stock moves only through separately validated events.
-        if(patch.store==='products'&&existing&&event.event_type!=='product.created'){
+        const incomingAt=Date.parse(row.updated_at||row.updatedAt||event.created_at||'');
+        const existingAt=Date.parse(existing?.updated_at||existing?.updatedAt||existing?.created_at||'');
+        if(existing&&Number.isFinite(incomingAt)&&Number.isFinite(existingAt)&&incomingAt<existingAt){
+          // A snapshot fetched from the Windows API may be newer than an older
+          // relay event still present on the server. Keep the newer local row.
+          inbox.put({...current,applyStatus:'applied',applyError:null,
+            appliedAt:new Date().toISOString(),applyNote:'Older than the cached snapshot.'});
+          outcome='applied';return;
+        }
+        if(patch.store==='products'&&existing){
+          // Stock is never overwritten by product metadata events, including
+          // delayed product.created events after a full bootstrap.
           next.current_stock=existing.current_stock;
         }
         target.put(next);
