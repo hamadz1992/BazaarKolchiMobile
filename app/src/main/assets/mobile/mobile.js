@@ -1432,7 +1432,18 @@ async function applyOneRelayInboxEvent(event){
               inbox.put({...current,applyStatus:'conflict',applyError:'Invoice number already belongs to a different local sale.',appliedAt:new Date().toISOString()});
               outcome='conflict';return;
             }
-            const productIds=[...new Set(patch.items.filter(item=>item.item_type==='product').map(item=>item.product_id))];
+            const existingPaymentsReq=tx.objectStore('customerPayments').getAll();
+            existingPaymentsReq.onsuccess=()=>{
+              const paymentRows=new Map(existingPaymentsReq.result.map(row=>[String(row.id),row]));
+              for(const payment of patch.payments){
+                const prior=paymentRows.get(String(payment.id));
+                if(prior&&(String(prior.customer_id)!==String(payment.customer_id)||
+                  String(prior.source_sale_id)!==String(sale.id)||Number(prior.amount)!==Number(payment.amount))){
+                  inbox.put({...current,applyStatus:'conflict',applyError:'Generated customer payment ID already exists with different data.',appliedAt:new Date().toISOString()});
+                  outcome='conflict';return;
+                }
+              }
+              const productIds=[...new Set(patch.items.filter(item=>item.item_type==='product').map(item=>item.product_id))];
             const productRows=new Map();
             let remaining=productIds.length+(sale.customer_id?1:0);
             let invalid='';
@@ -1469,16 +1480,8 @@ async function applyOneRelayInboxEvent(event){
               salesStore.put({...sale,items:patch.items});
               let generatedAmount=0;
               for(const payment of patch.payments){
-                const existingPayment=tx.objectStore('customerPayments').get(payment.id);
-                existingPayment.onsuccess=()=>{
-                  const prior=existingPayment.result||null;
-                  if(prior&&(String(prior.customer_id)!==String(payment.customer_id)||
-                    String(prior.source_sale_id)!==String(sale.id)||Number(prior.amount)!==Number(payment.amount))){
-                    inbox.put({...current,applyStatus:'conflict',applyError:'Generated customer payment ID already exists with different data.',appliedAt:new Date().toISOString()});
-                    outcome='conflict';return;
-                  }
-                  if(!prior)tx.objectStore('customerPayments').put(payment);
-                };
+                const prior=paymentRows.get(String(payment.id));
+                if(!prior)tx.objectStore('customerPayments').put(payment);
                 generatedAmount+=Number(payment.amount||0);
               }
               if(sale.customer_id)adjustRelayDebtorTx(tx,sale.customer_id,Math.max(0,Number(sale.total||0)-Number(sale.paid||0))-generatedAmount);
@@ -1498,6 +1501,7 @@ async function applyOneRelayInboxEvent(event){
               req.onsuccess=()=>{if(!req.result)invalid='Sale references a customer not present locally.';finish();};
             }
             if(remaining===0){remaining=1;finish();}
+            };
           };
         };
         return;
