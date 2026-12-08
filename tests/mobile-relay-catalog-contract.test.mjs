@@ -6,10 +6,7 @@ const source = await readFile(new URL('../app/src/main/assets/mobile/mobile.js',
 
 test('Android recognizes all category and unit relay event variants', () => {
   assert.match(source, /type\.startsWith\('category\.'\)\|\|type\.startsWith\('unit\.'\)/);
-  for (const event of [
-    'category.created','category.updated','category.deactivated',
-    'unit.created','unit.updated','unit.deactivated'
-  ]) assert.ok(source.includes("'"+event+"'") || source.includes("\""+event+"\""));
+  assert.match(source, /const allowed=\[kind\+'\.created',kind\+'\.updated',kind\+'\.deactivated'\]/);
 });
 
 test('catalog cache mutation and inbox acknowledgement share one IndexedDB transaction', () => {
