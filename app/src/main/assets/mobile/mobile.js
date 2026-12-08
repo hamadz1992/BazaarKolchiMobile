@@ -1810,6 +1810,7 @@ async function applyOneRelayInboxEvent(event){
             if(!relaySnapshotRowsEqual(expectedAfterAllocations,after.paymentAllocations,allocationFields)){
               applyFailure('Recomputed customer debt allocations do not match the sale revision after-snapshot.');return;
             }
+            for(const row of currentGenerated)customerPaymentsStore.delete(row.id);
             for(const payment of paymentsAfter){
               const customerId=String(payment.customer_id||'');
               if(affectedCustomerIds.includes(customerId)){
