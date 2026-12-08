@@ -1141,27 +1141,58 @@ function relayEventPatch(event){
       quantity,movement:{...movement,id:String(movementId),product_id:String(productId),type:movementType,quantity}};
   }
   if(type==='sale.created'){
-    const sale=payload.sale,items=payload.items,payments=payload.generatedCustomerPayments;
+    const sale=payload.sale,items=payload.items,generatedPayments=payload.generatedCustomerPayments;
+    const paymentRows=payload.payments,paymentAllocations=payload.paymentAllocations;
     if(!sale?.id||!sale.invoice_number||!Array.isArray(items)||!items.length)
       return {error:'Sale event is missing its stable sale snapshot or items.'};
-    if(items.some(item=>!(item.saleItemId||item.sale_item_id)))
+    if(items.some(item=>!(item.saleItemId||item.sale_item_id||item.id)))
       return {error:'Sale event is missing stable sale-item IDs.'};
-    if(!Array.isArray(payments))return {blocked:true,error:'Sale is missing its generated customer-payment settlement snapshot.'};
+    if(!Array.isArray(generatedPayments)||!Array.isArray(paymentRows)||!Array.isArray(paymentAllocations))
+      return {blocked:true,error:'Sale event is missing stable payment or debt-allocation snapshots.'};
     const normalizedItems=items.map(item=>{
       const direct=item.itemType==='direct_amount'||item.item_type==='direct_amount'||!(item.productId||item.product_id);
       const productId=item.productId||item.product_id||null;
       const quantity=Number(item.quantity);
       if(!Number.isFinite(quantity)||quantity<=0)return null;
-      return {...item,id:String(item.saleItemId||item.sale_item_id),product_id:direct?null:productId,quantity,item_type:direct?'direct_amount':'product'};
+      return {...item,id:String(item.saleItemId||item.sale_item_id||item.id),product_id:direct?null:String(productId||''),quantity,item_type:direct?'direct_amount':'product'};
     });
     if(normalizedItems.some(item=>!item))return {error:'Sale contains an invalid item quantity.'};
-    for(const payment of payments){
+    for(const payment of paymentRows){
+      if(!payment?.id||String(payment.sale_id)!==String(sale.id)||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<0)
+        return {error:'Sale payment snapshot is invalid.'};
+    }
+    const paidTotal=Math.round(paymentRows.reduce((sum,row)=>sum+Number(row.amount||0),0)*100);
+    if(paidTotal!==Math.round(Number(sale.paid||0)*100))return {error:'Sale payment rows do not reconcile with the invoice paid amount.'};
+    for(const payment of generatedPayments){
       if(!payment?.id||String(payment.source_sale_id)!==String(sale.id)||
-        String(payment.customer_id)!==String(sale.customer_id)||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<0)
+        String(payment.customer_id)!==String(sale.customer_id)||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)
         return {error:'Sale-generated customer payment has invalid sale/customer linkage or amount.'};
     }
-    if(payments.length&&!sale.customer_id)return {error:'Guest sale cannot create customer-ledger payments.'};
-    return {kind:'sale',sale:{...sale,items:normalizedItems},items:normalizedItems,payments};
+    if(generatedPayments.length&&!sale.customer_id)return {error:'Guest sale cannot create customer-ledger payments.'};
+    const normalizedGenerated=generatedPayments.map(payment=>({...payment,
+      allocations:paymentAllocations.filter(row=>String(row.customer_payment_id)===String(payment.id))
+        .map(row=>({saleId:row.sale_id,sale_id:row.sale_id,amount:Number(row.amount)}))
+    }));
+    return {kind:'sale',sale:{...sale,items:normalizedItems,payments:paymentRows},items:normalizedItems,
+      payments:normalizedGenerated,paymentRows,paymentAllocations};
+  }
+  if(type==='sale.updated'){
+    const revision=payload.revision, before=revision?.before, after=revision?.after;
+    if(revision?.contractVersion!==1||!Number.isSafeInteger(Number(revision.revisionNo))||Number(revision.revisionNo)<1||
+      !before?.sale?.id||!after?.sale?.id||String(before.sale.id)!==String(after.sale.id)||
+      !Array.isArray(before.items)||!Array.isArray(after.items)||!Array.isArray(before.payments)||
+      !Array.isArray(after.payments)||!Array.isArray(before.generatedCustomerPayments)||
+      !Array.isArray(after.generatedCustomerPayments)||!Array.isArray(before.paymentAllocations)||
+      !Array.isArray(after.paymentAllocations))
+      return {blocked:true,error:'Sale update revision contract is incomplete or unsupported.'};
+    const normalizeItems=rows=>rows.map(item=>({...item,id:String(item.id||item.saleItemId||item.sale_item_id||''),
+      product_id:item.product_id||item.productId||null,item_type:item.item_type||item.itemType||(item.product_id||item.productId?'product':'direct_amount')}));
+    const normalizedBefore={...before,items:normalizeItems(before.items)};
+    const normalizedAfter={...after,items:normalizeItems(after.items)};
+    if(normalizedBefore.items.some(item=>!item.id||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0)||
+      normalizedAfter.items.some(item=>!item.id||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0))
+      return {error:'Sale revision contains invalid or unstable sale-item rows.'};
+    return {kind:'sale-update',revision:{...revision,before:normalizedBefore,after:normalizedAfter}};
   }
   if(type==='sale.cancelled'){
     const sale=payload.sale;
