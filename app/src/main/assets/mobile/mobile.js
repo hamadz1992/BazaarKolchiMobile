@@ -1183,7 +1183,10 @@ function relayEventPatch(event){
       !Array.isArray(before.items)||!Array.isArray(after.items)||!Array.isArray(before.payments)||
       !Array.isArray(after.payments)||!Array.isArray(before.generatedCustomerPayments)||
       !Array.isArray(after.generatedCustomerPayments)||!Array.isArray(before.paymentAllocations)||
-      !Array.isArray(after.paymentAllocations))
+      !Array.isArray(after.paymentAllocations)||!before.customerLedger||!after.customerLedger||
+      !Array.isArray(before.customerLedger.customerIds)||!Array.isArray(after.customerLedger.customerIds)||
+      !Array.isArray(before.customerLedger.payments)||!Array.isArray(after.customerLedger.payments)||
+      !Array.isArray(before.customerLedger.allocations)||!Array.isArray(after.customerLedger.allocations))
       return {blocked:true,error:'Sale update revision contract is incomplete or unsupported.'};
     const normalizeItems=rows=>rows.map(item=>({...item,id:String(item.id||item.saleItemId||item.sale_item_id||''),
       product_id:item.product_id||item.productId||null,item_type:item.item_type||item.itemType||(item.product_id||item.productId?'product':'direct_amount')}));
