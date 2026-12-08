@@ -1043,13 +1043,11 @@ async function pullRelayInbox(){
       // Cursor advances only after every event in this batch has been durably
       // written. Empty/filtered pages may advance to the relay high-water mark.
       const nextCursor=Number(result.nextCursor);
-      if(events.length&&maxSequence<nextCursor){
-        // Do not skip an event whose sequence was omitted or malformed.
-        throw new Error('Relay batch sequence is incomplete; cursor was not advanced.');
-      }
+      if(events.length&&maxSequence>nextCursor)throw new Error('Relay cursor precedes an event sequence.');
+      if(events.length===100&&nextCursor<=cursor)throw new Error('Relay cursor did not advance.');
       await put('meta',{id:RELAY_CURSOR_META_ID,sequence:nextCursor,updatedAt:new Date().toISOString()});
       cursor=nextCursor;
-      if(events.length<100||nextCursor===Number(result.nextCursor))break;
+      if(events.length<100)break;
     }
     return saved;
   }catch(error){
