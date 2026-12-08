@@ -1066,7 +1066,7 @@ async function pullRelayInbox(){
 // are currently understood. Each cache mutation and inbox status transition
 // commits in one IndexedDB transaction. Financial and stock events remain
 // explicitly conflicted until dedicated transactional handlers are available.
-const RELAY_APPLIER_STORES=['relayInbox','products','customers','expenses'];
+const RELAY_APPLIER_STORES=['relayInbox','products','customers','expenses','sales','inventoryMovements'];
 let relayApplyBusy=false;
 
 function relayEventPatch(event){
@@ -1093,7 +1093,38 @@ function relayEventPatch(event){
     if(!row?.id)return {error:'Expense snapshot is incomplete.'};
     return {store:'expenses',row:{...row,status:type==='expense.cancelled'?'cancelled':(row.status||'active')}};
   }
-  return {blocked:true,error:'This event requires a dedicated transactional stock or financial handler.'};
+  if(type==='stock.adjusted'){
+    const movement=payload.movement||{};
+    const productId=payload.productId||movement.product_id||movement.productId;
+    const quantity=Number(payload.quantity??movement.quantity);
+    const movementId=movement.id||event.entity_id;
+    const movementType=movement.type||(quantity>0?'ADJUSTMENT_IN':'ADJUSTMENT_OUT');
+    if(!productId||!movementId||!Number.isFinite(quantity)||quantity===0)
+      return {error:'Stock event requires a stable movement ID, product ID and non-zero quantity.'};
+    return {kind:'stock',productId:String(productId),movementId:String(movementId),
+      quantity,movement:{...movement,id:String(movementId),product_id:String(productId),type:movementType,quantity}};
+  }
+  if(type==='sale.created'){
+    const sale=payload.sale,items=payload.items;
+    if(!sale?.id||!sale.invoice_number||!Array.isArray(items)||!items.length)
+      return {error:'Sale event is missing its stable sale snapshot or items.'};
+    if(items.some(item=>!(item.saleItemId||item.sale_item_id)))
+      return {error:'Sale event is missing stable sale-item IDs.'};
+    if(!Array.isArray(payload.generatedCustomerPayments))
+      return {blocked:true,error:'Sale is missing its customer-ledger settlement snapshot.'};
+    if(payload.generatedCustomerPayments.length)
+      return {blocked:true,error:'Sale includes generated customer payments; customer-ledger application is not enabled yet.'};
+    const normalizedItems=items.map(item=>{
+      const direct=item.itemType==='direct_amount'||item.item_type==='direct_amount'||!(item.productId||item.product_id);
+      const productId=item.productId||item.product_id||null;
+      const quantity=Number(item.quantity);
+      if(!Number.isFinite(quantity)||quantity<=0)return null;
+      return {...item,id:String(item.saleItemId||item.sale_item_id),product_id:direct?null:String(productId),quantity,item_type:direct?'direct_amount':'product'};
+    });
+    if(normalizedItems.some(item=>!item))return {error:'Sale contains an invalid item quantity.'};
+    return {kind:'sale',sale:{...sale,id:String(sale.id),items:normalizedItems},items:normalizedItems};
+  }
+  return {blocked:true,error:'This event requires a dedicated transactional handler.'};
 }
 
 async function applyOneRelayInboxEvent(event){
@@ -1115,6 +1146,117 @@ async function applyOneRelayInboxEvent(event){
         inbox.put({...current,applyStatus:patch.blocked?'blocked':'conflict',applyError:patch.error,
           appliedAt:new Date().toISOString()});
         outcome=patch.blocked?'blocked':'conflict';return;
+      }
+      if(patch.kind==='stock'){
+        const movementStore=tx.objectStore('inventoryMovements');
+        const movementReq=movementStore.get(patch.movementId);
+        movementReq.onsuccess=()=>{
+          const existingMovement=movementReq.result||null;
+          if(existingMovement){
+            if(String(existingMovement.product_id)!==patch.productId||
+              String(existingMovement.type)!==String(patch.movement.type)||
+              Number(existingMovement.quantity)!==patch.quantity){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Stock movement ID already exists with different data.',appliedAt:new Date().toISOString()});
+              outcome='conflict';return;
+            }
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+            outcome='applied';return;
+          }
+          const productReq=tx.objectStore('products').get(patch.productId);
+          productReq.onsuccess=()=>{
+            const product=productReq.result;
+            if(!product){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Stock adjustment references a product not present locally.',appliedAt:new Date().toISOString()});
+              outcome='conflict';return;
+            }
+            const stock=Number(product.current_stock??product.currentStock??0);
+            const next=stock+patch.quantity;
+            if(!Number.isFinite(stock)||next<0){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Stock adjustment would make local stock negative.',appliedAt:new Date().toISOString()});
+              outcome='conflict';return;
+            }
+            tx.objectStore('products').put({...product,current_stock:next});
+            movementStore.put({...patch.movement,appliedAt:new Date().toISOString()});
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+            outcome='applied';
+          };
+        };
+        return;
+      }
+      if(patch.kind==='sale'){
+        const sale=patch.sale;
+        const salesStore=tx.objectStore('sales');
+        const existingSaleReq=salesStore.get(sale.id);
+        existingSaleReq.onsuccess=()=>{
+          const existingSale=existingSaleReq.result||null;
+          if(existingSale){
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString(),applyNote:'Sale ID already exists.'});
+            outcome='applied';return;
+          }
+          const allSalesReq=salesStore.getAll();
+          allSalesReq.onsuccess=()=>{
+            if(allSalesReq.result.some(row=>String(row.invoice_number||'')===String(sale.invoice_number)&&String(row.id)!==String(sale.id))){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Invoice number already belongs to a different local sale.',appliedAt:new Date().toISOString()});
+              outcome='conflict';return;
+            }
+            if(sale.customer_id&&!tx.objectStore('customers').get(sale.customer_id)){
+              // Customer existence is checked asynchronously below; do not start
+              // business writes until all referenced rows have been validated.
+            }
+            const productIds=[...new Set(patch.items.filter(item=>item.item_type==='product').map(item=>item.product_id))];
+            const productRows=new Map();
+            let remaining=productIds.length+(sale.customer_id?1:0);
+            let invalid='';
+            const finish=()=>{
+              if(--remaining!==0)return;
+              if(invalid){
+                inbox.put({...current,applyStatus:'conflict',applyError:invalid,appliedAt:new Date().toISOString()});
+                outcome='conflict';return;
+              }
+              const decrements=new Map();
+              for(const item of patch.items){
+                if(item.item_type!=='product')continue;
+                decrements.set(item.product_id,(decrements.get(item.product_id)||0)+item.quantity);
+              }
+              for(const [id,quantity] of decrements){
+                const product=productRows.get(id);
+                const stock=Number(product.current_stock??product.currentStock??0);
+                if(!Number.isFinite(stock)||stock<quantity){
+                  invalid='Sale rejected: local stock is insufficient for product '+id+'.';break;
+                }
+              }
+              if(invalid){
+                inbox.put({...current,applyStatus:'conflict',applyError:invalid,appliedAt:new Date().toISOString()});
+                outcome='conflict';return;
+              }
+              for(const [id,quantity] of decrements){
+                const product=productRows.get(id);
+                tx.objectStore('products').put({...product,current_stock:Number(product.current_stock??product.currentStock??0)-quantity});
+                for(const item of patch.items.filter(line=>line.item_type==='product'&&line.product_id===id)){
+                  const movementId='sale:'+sale.id+':'+item.id;
+                  tx.objectStore('inventoryMovements').put({id:movementId,product_id:id,type:'SALE',quantity:-item.quantity,reference_type:'sale',reference_id:sale.id,created_at:sale.created_at||null});
+                }
+              }
+              salesStore.put({...sale,items:patch.items});
+              inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+              outcome='applied';
+            };
+            for(const id of productIds){
+              const req=tx.objectStore('products').get(id);
+              req.onsuccess=()=>{
+                if(!req.result)invalid='Sale references product '+id+' that is not present locally.';
+                else productRows.set(id,req.result);
+                finish();
+              };
+            }
+            if(sale.customer_id){
+              const req=tx.objectStore('customers').get(sale.customer_id);
+              req.onsuccess=()=>{if(!req.result)invalid='Sale references a customer not present locally.';finish();};
+            }
+            if(remaining===0)finish();
+          };
+        };
+        return;
       }
       const row=patch.row;
       const existingReq=target.get(row.id);
