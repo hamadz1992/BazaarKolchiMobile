@@ -1110,10 +1110,11 @@ function relayEventPatch(event){
   if(type.startsWith('product.')){
     const row=payload.product;
     if(!row?.id||!row?.name)return {error:'Product snapshot is incomplete.'};
-    if(type==='product.deleted')return {store:'products',row:{...row,active:false,deleted:true}};
+    const productRow={...row,barcodes:Array.isArray(payload.barcodes)?payload.barcodes:(Array.isArray(row.barcodes)?row.barcodes:[])};
+    if(type==='product.deleted')return {store:'products',row:{...productRow,active:false,deleted:true}};
     if(!['product.created','product.updated','product.price_updated'].includes(type))
       return {error:'Unsupported product event.'};
-    return {store:'products',row};
+    return {store:'products',row:productRow};
   }
   if(type.startsWith('customer.')){
     const row=payload.customer;
