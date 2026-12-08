@@ -1024,7 +1024,7 @@ async function pullRelayInbox(){
       });
       const result=await response.json().catch(()=>null);
       if(!response.ok)throw new Error(result?.error||`Relay pull failed (${response.status}).`);
-      if(!Array.isArray(result?.events)||!Number.isSafeInteger(Number(result?.nextCursor))||
+      if(!Array.isArray(result?.events)||!Number.isSafeInteger(result?.nextCursor)||
           Number(result.nextCursor)<cursor)throw new Error('Relay returned an invalid event batch.');
       const events=result.events;
       let maxSequence=cursor;
