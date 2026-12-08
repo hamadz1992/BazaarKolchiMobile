@@ -34,16 +34,15 @@ Backend implementation references:
 
 ## Remaining work before enabling direct mobile relay access
 
-The backend contract is a transport foundation, not a complete Android sync client. Before switching client traffic, Android still needs:
+The backend contract is a transport foundation, not a complete Android sync client. Android still needs:
 
-1. Preserve Bazaar authentication as the identity provider. Supabase must not become the app's identity provider.
-2. Authenticate each device and authorize every request against its `store_id` and user permissions. Never trust a client-supplied store ID without server-side membership validation.
-3. Integrate the implemented Edge Function using the Bazaar relay token; never include the service-role key in the client.
-4. Convert the current generic IndexedDB queue into complete typed event envelopes with stable `device_id` and `operation_id`, and persist the relay's monotonic sequence cursor durably.
-5. Persist mobile pending operations locally until the server confirms the same operation as applied or an idempotent duplicate. Network failure must never clear the queue.
-6. Apply inbound events transactionally and idempotently. Stock changes must retain the Windows processor's conflict and no-negative-stock rules; a rejected sale must not be partially persisted.
-7. Add durable Android scheduling with WorkManager for retry after connectivity returns, app restarts, and device reboots. FCM may wake/notify only; it must not be the source of truth.
-8. Add tests for offline queueing, server/relay outage, process death/restart, duplicate operation IDs, multi-device delivery, cursor recovery, stock conflicts, deletes/tombstones, and interrupted batches.
+1. Integrate the Edge Function using the Bazaar relay token returned by `POST /api/mobile/relay-token`; never include the service-role key in the client.
+2. Convert the generic IndexedDB queue into complete typed event envelopes with stable `device_id` and `operation_id`. Do not forward generic `POST /sync` payloads directly.
+3. Persist mobile pending operations and a monotonic relay sequence cursor durably. Never clear a pending operation on network failure.
+4. Apply inbound events transactionally and idempotently. Stock changes must retain conflict and no-negative-stock rules; a rejected sale must not be partially persisted.
+5. Implement a versioned full bootstrap/snapshot protocol for new phones; relay pull currently supports incremental events only.
+6. Add durable Android scheduling with WorkManager for retry after connectivity returns, app restarts, and device reboots. FCM may wake/notify only; it must not be the source of truth.
+7. Add tests for offline queueing, server/relay outage, process death/restart, duplicate operation IDs, multi-device delivery, cursor recovery, stock conflicts, deletes/tombstones, and interrupted batches.
 
 ## Current implementation boundary
 
