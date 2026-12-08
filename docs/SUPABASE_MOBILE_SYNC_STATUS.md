@@ -1,6 +1,6 @@
 # Supabase Relay: Android integration status
 
-## Current behavior (verified on `main`)
+## Existing Android sync behavior (baseline)
 
 The Android application does **not** currently read from or write to Supabase directly.
 
@@ -32,17 +32,13 @@ Backend implementation references:
 - Windows branch: `feature/supabase-relay-api`
 - Deployment guide: `docs/MOBILE_RELAY_DEPLOYMENT.md`
 
-## Remaining work before enabling direct mobile relay access
+## Remaining work
 
-The backend contract is a transport foundation, not a complete Android sync client. Android still needs:
-
-1. Integrate the Edge Function using the Bazaar relay token returned by `POST /api/mobile/relay-token`; never include the service-role key in the client.
-2. Convert the generic IndexedDB queue into complete typed event envelopes with stable `device_id` and `operation_id`. Do not forward generic `POST /sync` payloads directly.
-3. Persist mobile pending operations and a monotonic relay sequence cursor durably. Never clear a pending operation on network failure.
-4. Apply inbound events transactionally and idempotently. Stock changes must retain conflict and no-negative-stock rules; a rejected sale must not be partially persisted.
-5. Implement a versioned full bootstrap/snapshot protocol for new phones; relay pull currently supports incremental events only.
-6. Add durable Android scheduling with WorkManager for retry after connectivity returns, app restarts, and device reboots. FCM may wake/notify only; it must not be the source of truth.
-7. Add tests for offline queueing, server/relay outage, process death/restart, duplicate operation IDs, multi-device delivery, cursor recovery, stock conflicts, deletes/tombstones, and interrupted batches.
+1. Convert the existing generic IndexedDB queue into complete typed outbound event envelopes with stable `device_id` and `operation_id`; do not forward generic `POST /sync` payloads directly.
+2. Implement transactional inbound handlers for stock adjustments, sales, returns, and customer payments. Preserve no-negative-stock, reject insufficient-stock sales atomically, enforce return limits, and rebalance customer payment allocations.
+3. Add a versioned full bootstrap/snapshot protocol for new phones; relay pull currently supports incremental events only.
+4. Add durable Android scheduling with WorkManager for retry after connectivity returns, app restarts, and device reboots. FCM may wake/notify only; it must not be the source of truth.
+5. Add tests for offline queueing, server/relay outage, process death/restart, duplicate operation IDs, multi-device delivery, cursor recovery, stock conflicts, deletes/tombstones, and interrupted batches.
 
 ## Android relay inbox foundation implemented
 
@@ -67,11 +63,11 @@ Each individual cache update and its inbox status are committed in one IndexedDB
 
 Stock adjustments, sales, returns, and customer payments are deliberately stored as `blocked` inbox records and are not applied yet. They require business-specific transactional handlers (including stock sufficiency, sale-item IDs, returns limits, and customer-ledger rebalance). They are not discarded and can be reprocessed after those handlers are implemented. Malformed snapshots are marked `conflict` for inspection.
 
-This is deliberately an inbox-only transport step. It does **not** apply received events to products, customers, sales, inventory, or expenses, and it does not send the existing generic operation queue to Supabase. It also does not run after the WebView process is stopped; durable native WorkManager integration is still pending. Those steps require typed event adapters and transactional entity handlers; claiming otherwise would risk corrupting inventory or losing pending sales.
+Inbound relay processing is now partially active: product, customer, and expense snapshots are applied locally in IndexedDB transactions. The existing generic outbound operation queue is still not sent to Supabase. The foreground WebView polling also stops with the process; durable native WorkManager integration remains pending.
 
 ## Current implementation boundary
 
-Keep Android synchronization on the existing authenticated Bazaar API until typed event conversion, durable inbox application, and bootstrap are implemented and tested. Do not send the existing generic queue payload directly to the relay. Do not add any Supabase service-role key to the APK.
+Keep existing outbound Android writes on the authenticated Bazaar API until typed event conversion is implemented and tested. Relay inbound application is enabled only for the explicitly listed safe event families. Do not send the existing generic queue payload directly to the relay. Do not add any Supabase service-role key to the APK.
 
 A new phone's first full snapshot is not yet available from the relay; initial bootstrap still requires the Windows API. The relay pull endpoint is incremental only.
 
