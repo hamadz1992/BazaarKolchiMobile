@@ -1467,6 +1467,21 @@ async function applyOneRelayInboxEvent(event){
                 }
               }
               salesStore.put({...sale,items:patch.items});
+              let generatedAmount=0;
+              for(const payment of patch.payments){
+                const existingPayment=tx.objectStore('customerPayments').get(payment.id);
+                existingPayment.onsuccess=()=>{
+                  const prior=existingPayment.result||null;
+                  if(prior&&(String(prior.customer_id)!==String(payment.customer_id)||
+                    String(prior.source_sale_id)!==String(sale.id)||Number(prior.amount)!==Number(payment.amount))){
+                    inbox.put({...current,applyStatus:'conflict',applyError:'Generated customer payment ID already exists with different data.',appliedAt:new Date().toISOString()});
+                    outcome='conflict';return;
+                  }
+                  if(!prior)tx.objectStore('customerPayments').put(payment);
+                };
+                generatedAmount+=Number(payment.amount||0);
+              }
+              if(sale.customer_id)adjustRelayDebtorTx(tx,sale.customer_id,Math.max(0,Number(sale.total||0)-Number(sale.paid||0))-generatedAmount);
               inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
               outcome='applied';
             };
@@ -1539,6 +1554,7 @@ async function applyPendingRelayInbox(limit=100){
       state.customers=await all('customers');
       state.expenses=await all('expenses');
       state.sales=await all('sales');
+      state.debtors=await all('debtors');
     }
     return {applied,conflicts};
   }finally{relayApplyBusy=false}
