@@ -1012,6 +1012,9 @@ async function pullRelayInbox(){
   relayPullBusy=true;
   let saved=0;
   try{
+    // Resume previously persisted inbox work even if the relay is currently
+    // unreachable or the cached relay token has expired.
+    await applyPendingRelayInbox(200);
     const auth=await getRelayToken();
     if(!auth?.token||!auth?.relayUrl)return 0;
     let cursorRow=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
