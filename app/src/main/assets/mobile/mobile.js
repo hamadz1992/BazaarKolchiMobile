@@ -1795,6 +1795,7 @@ async function applyOneRelayInboxEvent(event){
             const salesAfter=(salesRows||[]).map(row=>String(row.id)===saleId?afterSale:row);
             const afterLedgerPayments=after.customerLedger.payments;
             const afterLedgerPaymentIds=new Set(afterLedgerPayments.map(row=>String(row.id)));
+            const afterLedgerPaymentsById=new Map(afterLedgerPayments.map(row=>[String(row.id),row]));
             if(afterLedgerPaymentIds.size!==afterLedgerPayments.length||
               afterLedgerPayments.some(payment=>!payment?.id||!affectedCustomerIds.includes(String(payment.customer_id))||
                 !Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)){
@@ -1819,7 +1820,7 @@ async function applyOneRelayInboxEvent(event){
             for(const allocation of after.customerLedger.allocations){
               const paymentId=String(allocation.customer_payment_id),saleKey=String(allocation.sale_id);
               const amount=Number(allocation.amount),key=paymentId+':'+saleKey;
-              const paymentRow=afterLedgerPayments.find(row=>String(row.id)===paymentId);
+              const paymentRow=afterLedgerPaymentsById.get(paymentId);
               const saleRowForAllocation=salesById.get(saleKey);
               if(!afterLedgerPaymentIds.has(paymentId)||!saleRowForAllocation||
                 String(saleRowForAllocation.customer_id||'')!==String(paymentRow?.customer_id||'')||
