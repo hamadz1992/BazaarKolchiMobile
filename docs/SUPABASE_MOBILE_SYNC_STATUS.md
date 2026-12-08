@@ -82,3 +82,33 @@ A new phone's first full snapshot is not yet available from the relay; initial b
 - `app/src/main/java/com/belma3qoul/pos/MainActivity.kt`: native LAN discovery and authenticated WebView bridge.
 - `app/src/main/java/com/belma3qoul/pos/BazaarFirebaseMessagingService.kt`: FCM notification handling only.
 - `app/build.gradle.kts`: Android dependencies; WorkManager is not currently included.
+
+## Coordinated historical bootstrap: Android safety gate
+
+A first-time Android relay pull is now **held** unless the Windows bootstrap response includes a verified coordinated snapshot marker. This is intentional: the existing timestamp-based `/mobile/bootstrap` response does not include the complete financial/inventory baseline or a relay sequence watermark, so replaying old `sale.created`, `return.created`, or stock events over its current stock values can double-apply inventory and ledger effects.
+
+The Android client accepts a first relay baseline only when the bootstrap response includes all of the following:
+
+- `relaySnapshot.version === 1`
+- `relaySnapshot.complete === true`
+- A non-empty `relaySnapshot.storeId`
+- A non-negative safe-integer `relaySnapshot.sequence`
+- Complete arrays for `products`, `customers`, `sales`, `expenses`, `returns`, `customerPayments`, and `inventoryMovements`
+
+After the ordinary snapshot cache has been written, the client stores that sequence as its initial relay cursor and records the store identity. It refuses to use a cursor belonging to another store. Existing devices with an already-persisted relay cursor continue from that cursor; routine snapshot refreshes do not reset or jump the cursor.
+
+### Required Windows/relay implementation before new-device sync can start
+
+The Windows API currently returns only products, customers, sales, debtors, expenses, favorites, and a timestamp. It does **not** yet return the arrays or `relaySnapshot` marker listed above. Therefore new devices will remain on their local/API snapshot and will not consume relay events until the backend contract is implemented. This is a safety hold, not a completed bootstrap rollout.
+
+The backend must provide a genuinely coordinated cut, not simply read the current relay maximum after or before an unrelated PostgreSQL query. Required properties:
+
+1. Establish a per-store bootstrap barrier/watermark that orders all business transactions against relay event creation. A transaction committed before the barrier must be represented in the snapshot; a transaction committed after it must have a relay sequence greater than the returned watermark.
+2. Read the complete baseline from one consistent PostgreSQL snapshot, including sale items, active and cancelled/returned sale status, return headers/items, customer payments and allocation/settlement state, stock movements, products, customers, expenses and tombstones/deletions.
+3. Return `relaySnapshot: { version: 1, complete: true, storeId, sequence, createdAt }` only after every required dataset has been read successfully from that same cut. If any dataset is permission-filtered, truncated, or unavailable, do not set `complete: true`.
+4. Preserve stable business IDs and tombstones. Do not infer missing rows as deletions unless the snapshot explicitly declares a complete dataset.
+5. Keep the snapshot barrier short and bounded; page large datasets using a snapshot/session identifier so every page belongs to the same cut. Expired or interrupted sessions must restart safely without advancing the device cursor.
+6. Ensure events appended after the barrier remain pullable with `after=sequence`; do not prune relay history needed by devices that have not completed bootstrap.
+7. Add integration tests for writes concurrent with snapshot creation, interruption between pages, duplicate bootstrap, return/payment history, deletions, and restart after the final page but before cursor persistence.
+
+Until these backend guarantees and tests exist, do not manually seed a relay cursor, reset a device cursor to zero, or enable historical event replay for a new phone.
