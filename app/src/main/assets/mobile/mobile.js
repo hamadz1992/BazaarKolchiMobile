@@ -1090,7 +1090,7 @@ function relayEventPatch(event){
     if(!row?.id)return {error:'Expense snapshot is incomplete.'};
     return {store:'expenses',row:{...row,status:type==='expense.cancelled'?'cancelled':(row.status||'active')}};
   }
-  return {error:'This event requires a dedicated transactional stock or financial handler.'};
+  return {blocked:true,error:'This event requires a dedicated transactional stock or financial handler.'};
 }
 
 async function applyOneRelayInboxEvent(event){
@@ -1109,9 +1109,9 @@ async function applyOneRelayInboxEvent(event){
       }
       if(current.applyStatus==='conflict') {outcome='conflict';return;}
       if(patch.error){
-        inbox.put({...current,applyStatus:'conflict',applyError:patch.error,
+        inbox.put({...current,applyStatus:patch.blocked?'blocked':'conflict',applyError:patch.error,
           appliedAt:new Date().toISOString()});
-        outcome='conflict';return;
+        outcome=patch.blocked?'blocked':'conflict';return;
       }
       const row=patch.row;
       const existingReq=target.get(row.id);
