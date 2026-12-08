@@ -1630,6 +1630,10 @@ async function applyPendingRelayInbox(limit=100){
     if(applied){
       const cachedCatalog=await get('catalog');
       if(cachedCatalog)catalogCache={categories:cachedCatalog.categories||[],units:cachedCatalog.units||[]};
+      if(rows.some(row=>/^category\.|^unit\./.test(String(row.event_type||'')))){
+        await loadCatalogMobile().catch(()=>{});
+        await loadCatalogs().catch(()=>{});
+      }
       state.products=await all('products');
       state.customers=await all('customers');
       state.expenses=await all('expenses');
