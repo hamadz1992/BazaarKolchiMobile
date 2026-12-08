@@ -1700,18 +1700,10 @@ async function applyOneRelayInboxEvent(event){
             applyFailure('Affected customer ledger payments differ from the revision before-snapshot.');return;
           }
           const allocationFields=[['customer_payment_id','id'],['sale_id','id'],['amount','number']];
-          const currentLedgerAllocations=currentLedgerPayments.flatMap(payment=>(payment.allocations||[]).map(allocation=>({
-            customer_payment_id:payment.id,sale_id:allocation.sale_id||allocation.saleId,amount:allocation.amount
-          })));
-          if(!relaySnapshotRowsEqual(currentLedgerAllocations,before.customerLedger.allocations,allocationFields)){
-            applyFailure('Affected customer ledger allocations differ from the revision before-snapshot.');return;
-          }
-          const currentAllocations=currentGenerated.flatMap(payment=>(payment.allocations||[]).map(allocation=>({
-            customer_payment_id:payment.id,sale_id:allocation.sale_id||allocation.saleId,amount:allocation.amount
-          })));
-          if(!relaySnapshotRowsEqual(currentAllocations,before.paymentAllocations,allocationFields)){
-            applyFailure('Customer debt allocations differ from the revision before-snapshot.');return;
-          }
+          // Older Android clients may have applied payment events without a full
+          // allocation refresh. Verify the complete payment rows above, then
+          // replace allocations from the authoritative after-ledger snapshot.
+
           const newCustomerId=after.sale.customer_id?String(after.sale.customer_id):null;
           const customersReq=tx.objectStore('customers').getAll(),productsReq=tx.objectStore('products').getAll(),
             salesReq=tx.objectStore('sales').getAll();
