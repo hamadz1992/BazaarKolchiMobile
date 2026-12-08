@@ -1135,8 +1135,11 @@ function relayEventPatch(event){
   if(type==='return.created'){
     const ret=payload.return,saleId=payload.saleId||ret?.sale_id,items=payload.items;
     if(!ret?.id||!saleId||!Array.isArray(items)||!items.length)return {error:'Return event is missing its return and item snapshots.'};
-    if(items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0))
-      return {error:'Return item requires a sale-item ID, product ID and positive quantity.'};
+    if(!Number.isFinite(Number(ret.total))||Number(ret.total)<0)
+      return {error:'Return total must be a valid non-negative amount.'};
+    if(items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||
+      !Number.isFinite(Number(item.refundTotal??item.refund_total??0))||Number(item.refundTotal??item.refund_total??0)<0))
+      return {error:'Return item requires stable IDs, a positive quantity and a valid refund amount.'};
     return {kind:'return',return:{...ret,sale_id:saleId,items},saleId,items};
   }
   if(type==='product.returned'){
@@ -1144,7 +1147,9 @@ function relayEventPatch(event){
     if(!Array.isArray(returns)||!returns.length)return {error:'Product return event is missing return snapshots.'};
     const patches=returns.map(ret=>({return:ret,saleId:ret.sale_id,items:ret.items}));
     if(patches.some(x=>!x.return?.id||!x.saleId||!Array.isArray(x.items)||!x.items.length||
-      x.items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0)))
+      !Number.isFinite(Number(x.return.total))||Number(x.return.total)<0||
+      x.items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||
+        !Number.isFinite(Number(item.refundTotal??item.refund_total??0))||Number(item.refundTotal??item.refund_total??0)<0)))
       return {error:'Product return contains an incomplete return or item snapshot.'};
     return {kind:'returns',returns:patches};
   }
