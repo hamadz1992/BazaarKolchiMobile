@@ -1791,61 +1791,69 @@ async function applyOneRelayInboxEvent(event){
             }
             const afterSale={...after.sale,id:saleId,items:afterItems,payments:after.payments,
               sync_revision_no:Number(revision.revisionNo)};
-            const currentGeneratedIds=new Set(currentGenerated.map(row=>String(row.id)));
-            const nextGenerated=after.generatedCustomerPayments.map(payment=>({...payment,allocations:[]}));
-            const paymentsAfter=(allPaymentRows||[]).filter(row=>!currentGeneratedIds.has(String(row.id))).concat(nextGenerated);
-            const salesAfter=(salesRows||[]).map(row=>String(row.id)===saleId?afterSale:row);
             const affectedCustomerIds=[...new Set([oldCustomerId,newCustomerId].filter(Boolean))];
-            const computedAllocations=new Map();
+            const salesAfter=(salesRows||[]).map(row=>String(row.id)===saleId?afterSale:row);
+            const afterLedgerPayments=after.customerLedger.payments;
+            const afterLedgerPaymentIds=new Set(afterLedgerPayments.map(row=>String(row.id)));
+            if(afterLedgerPaymentIds.size!==afterLedgerPayments.length||
+              afterLedgerPayments.some(payment=>!payment?.id||!affectedCustomerIds.includes(String(payment.customer_id))||
+                !Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)){
+              applyFailure('Sale revision after-customer ledger payment rows are invalid.');return;
+            }
+            const generatedFromLedger=afterLedgerPayments.filter(payment=>String(payment.source_sale_id||'')===saleId);
+            if(!relaySnapshotRowsEqual(generatedFromLedger,after.generatedCustomerPayments,generatedFields)){
+              applyFailure('Sale-generated payments do not match the complete after-customer ledger.');return;
+            }
+            const afterGeneratedIds=new Set(after.generatedCustomerPayments.map(row=>String(row.id)));
+            const afterGeneratedAllocations=after.customerLedger.allocations.filter(row=>afterGeneratedIds.has(String(row.customer_payment_id)));
+            if(!relaySnapshotRowsEqual(afterGeneratedAllocations,after.paymentAllocations,allocationFields)){
+              applyFailure('Sale-generated allocations do not match the complete after-customer ledger.');return;
+            }
+            const salesById=new Map(salesAfter.map(row=>[String(row.id),row]));
             const returnedBySale=new Map();
             for(const ret of (returnRows||[])){
               const key=String(ret.sale_id);
               returnedBySale.set(key,(returnedBySale.get(key)||0)+Number(ret.total||0));
             }
-            for(const customerId of affectedCustomerIds){
-              const customerSales=salesAfter.filter(row=>String(row.customer_id||'')===customerId&&row.status!=='cancelled')
-                .sort((a,b)=>(Date.parse(a.created_at||'')||0)-(Date.parse(b.created_at||'')||0)||String(a.id).localeCompare(String(b.id)));
-              const remaining=new Map(customerSales.map(row=>[String(row.id),
-                Math.max(0,Math.round((Number(row.total||0)-Number(row.paid||0)-(returnedBySale.get(String(row.id))||0))*100)/100)]));
-              const customerPayments=paymentsAfter.filter(row=>String(row.customer_id||'')===customerId)
-                .sort((a,b)=>(Date.parse(a.created_at||'')||0)-(Date.parse(b.created_at||'')||0)||String(a.id).localeCompare(String(b.id)));
-              for(const payment of customerPayments){
-                let left=Math.max(0,Math.round(Number(payment.amount||0)*100)/100);
-                const allocations=[];
-                for(const customerSale of customerSales){
-                  if(left<=0)break;
-                  const saleKey=String(customerSale.id),available=remaining.get(saleKey)||0;
-                  if(available<=0)continue;
-                  const amount=Math.round(Math.min(left,available)*100)/100;
-                  if(amount<=0)continue;
-                  allocations.push({saleId:saleKey,sale_id:saleKey,amount});
-                  remaining.set(saleKey,Math.round((available-amount)*100)/100);
-                  left=Math.round((left-amount)*100)/100;
-                }
-                computedAllocations.set(String(payment.id),allocations);
+            const allocatedByPayment=new Map(),allocatedBySale=new Map(),allocationKeys=new Set();
+            for(const allocation of after.customerLedger.allocations){
+              const paymentId=String(allocation.customer_payment_id),saleKey=String(allocation.sale_id);
+              const amount=Number(allocation.amount),key=paymentId+':'+saleKey;
+              if(!afterLedgerPaymentIds.has(paymentId)||!salesById.has(saleKey)||
+                !Number.isFinite(amount)||amount<=0||allocationKeys.has(key)){
+                applyFailure('Sale revision contains an invalid or duplicate customer ledger allocation.');return;
+              }
+              allocationKeys.add(key);
+              allocatedByPayment.set(paymentId,(allocatedByPayment.get(paymentId)||0)+cents(amount));
+              allocatedBySale.set(saleKey,(allocatedBySale.get(saleKey)||0)+cents(amount));
+            }
+            for(const payment of afterLedgerPayments){
+              if((allocatedByPayment.get(String(payment.id))||0)>cents(payment.amount)){
+                applyFailure('Sale revision allocates more than a customer payment amount.');return;
+              }
+              const prior=(allPaymentRows||[]).find(row=>String(row.id)===String(payment.id));
+              if(prior&&!currentLedgerPayments.some(row=>String(row.id)===String(payment.id))){
+                applyFailure('Customer payment ID is already used outside the affected customer ledger.');return;
               }
             }
-            const expectedAfterAllocations=nextGenerated.flatMap(payment=>(computedAllocations.get(String(payment.id))||[])
-              .map(allocation=>({customer_payment_id:payment.id,sale_id:allocation.sale_id,amount:allocation.amount})));
-            if(!relaySnapshotRowsEqual(expectedAfterAllocations,after.paymentAllocations,allocationFields)){
-              applyFailure('Recomputed customer debt allocations do not match the sale revision after-snapshot.');return;
-            }
-            const afterLedgerPayments=paymentsAfter.filter(payment=>affectedCustomerIds.includes(String(payment.customer_id)));
-            if(!relaySnapshotRowsEqual(afterLedgerPayments,after.customerLedger.payments,generatedFields)){
-              applyFailure('Recomputed customer ledger payments do not match the sale revision after-snapshot.');return;
-            }
-            const afterLedgerAllocations=afterLedgerPayments.flatMap(payment=>(computedAllocations.get(String(payment.id))||[])
-              .map(allocation=>({customer_payment_id:payment.id,sale_id:allocation.sale_id,amount:allocation.amount})));
-            if(!relaySnapshotRowsEqual(afterLedgerAllocations,after.customerLedger.allocations,allocationFields)){
-              applyFailure('Recomputed full customer ledger allocations do not match the sale revision after-snapshot.');return;
-            }
-            for(const row of currentGenerated)customerPaymentsStore.delete(row.id);
-            for(const payment of paymentsAfter){
-              const customerId=String(payment.customer_id||'');
-              if(affectedCustomerIds.includes(customerId)){
-                customerPaymentsStore.put({...payment,allocations:computedAllocations.get(String(payment.id))||[]});
+            for(const [saleKey,allocatedAmount] of allocatedBySale){
+              const sale=salesById.get(saleKey);
+              const outstanding=Math.max(0,cents(sale.total)-cents(sale.paid)-cents(returnedBySale.get(saleKey)||0));
+              if(allocatedAmount>outstanding){
+                applyFailure('Sale revision allocates more than the outstanding customer debt.');return;
               }
             }
+            const allocationRowsByPayment=new Map();
+            for(const allocation of after.customerLedger.allocations){
+              const key=String(allocation.customer_payment_id);
+              if(!allocationRowsByPayment.has(key))allocationRowsByPayment.set(key,[]);
+              allocationRowsByPayment.get(key).push({saleId:String(allocation.sale_id),sale_id:String(allocation.sale_id),amount:Number(allocation.amount)});
+            }
+            const nextLedgerPayments=afterLedgerPayments.map(payment=>({...payment,
+              allocations:allocationRowsByPayment.get(String(payment.id))||[]
+            }));
+            for(const row of currentLedgerPayments)customerPaymentsStore.delete(row.id);
+            for(const payment of nextLedgerPayments)customerPaymentsStore.put(payment);
             for(const [productId,delta] of stockDeltas){
               if(delta===0)continue;
               const product=products.get(productId);
@@ -1856,7 +1864,7 @@ async function applyOneRelayInboxEvent(event){
             }
             salesStore.put(afterSale);
             const oldContribution=relaySaleDebtContribution(saleRow,currentGenerated,oldCustomer);
-            const newContribution=relaySaleDebtContribution(afterSale,nextGenerated,newCustomer);
+            const newContribution=relaySaleDebtContribution(afterSale,after.generatedCustomerPayments,newCustomer);
             if(oldCustomerId===newCustomerId){
               if(oldCustomerId)adjustRelayDebtorTx(tx,oldCustomerId,newContribution-oldContribution);
             }else{
