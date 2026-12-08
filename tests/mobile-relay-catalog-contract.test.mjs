@@ -26,8 +26,7 @@ test('Android parses revisioned sale update snapshots and applies verified after
   assert.match(source, /stock\+delta<0/);
   assert.match(source, /relaySaleDebtContribution/);
   assert.match(source, /payment rows do not reconcile with the paid amount/);
-  assert.match(source, /Customer debt allocations differ from the revision before-snapshot/);
-  assert.match(source, /Affected customer ledger allocations differ from the revision before-snapshot/);
+  assert.match(source, /replace allocations from the authoritative after-ledger snapshot/);
   assert.match(source, /Sale revision contains an invalid or duplicate customer ledger allocation/);
   assert.match(source, /customerLedger\.allocations\.length>20000/);
   assert.match(source, /after-customer ledger omitted or introduced unrelated customer payments/);
