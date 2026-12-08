@@ -1801,6 +1801,13 @@ async function applyOneRelayInboxEvent(event){
                 !Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)){
               applyFailure('Sale revision after-customer ledger payment rows are invalid.');return;
             }
+            const beforeLedgerManualIds=before.customerLedger.payments
+              .filter(payment=>String(payment.source_sale_id||'')!==saleId).map(payment=>String(payment.id)).sort();
+            const expectedAfterLedgerIds=[...beforeLedgerManualIds,
+              ...after.generatedCustomerPayments.map(payment=>String(payment.id))].sort();
+            if(JSON.stringify(afterLedgerPayments.map(payment=>String(payment.id)).sort())!==JSON.stringify(expectedAfterLedgerIds)){
+              applyFailure('Sale revision after-customer ledger omitted or introduced unrelated customer payments.');return;
+            }
             const generatedFromLedger=afterLedgerPayments.filter(payment=>String(payment.source_sale_id||'')===saleId);
             if(!relaySnapshotRowsEqual(generatedFromLedger,after.generatedCustomerPayments,generatedFields)){
               applyFailure('Sale-generated payments do not match the complete after-customer ledger.');return;
