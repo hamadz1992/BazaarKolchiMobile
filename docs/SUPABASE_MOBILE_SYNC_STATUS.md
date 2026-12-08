@@ -44,6 +44,18 @@ The backend contract is a transport foundation, not a complete Android sync clie
 6. Add durable Android scheduling with WorkManager for retry after connectivity returns, app restarts, and device reboots. FCM may wake/notify only; it must not be the source of truth.
 7. Add tests for offline queueing, server/relay outage, process death/restart, duplicate operation IDs, multi-device delivery, cursor recovery, stock conflicts, deletes/tombstones, and interrupted batches.
 
+## Android relay inbox foundation implemented
+
+On `feature/supabase-mobile-sync`, the WebView now has an opt-in relay pull path used by manual Sync:
+
+- Requests a scoped token from the authenticated Windows API at `POST /mobile/relay-token`; token and relay endpoint are stored in IndexedDB metadata, not hard-coded in the APK.
+- Uses the returned short-lived Bazaar token to call the Edge Function directly.
+- Stores incoming relay event envelopes in a new IndexedDB `relayInbox` object store (database schema version 2).
+- Persists the monotonic relay sequence cursor only after every event in the fetched batch has been written to IndexedDB.
+- Uses the stable `store_id:operation_id` key to make inbox writes idempotent.
+
+This is deliberately an inbox-only transport step. It does **not** apply received events to products, customers, sales, inventory, or expenses, and it does not send the existing generic operation queue to Supabase. Those steps require typed event adapters and transactional entity handlers; claiming otherwise would risk corrupting inventory or losing pending sales.
+
 ## Current implementation boundary
 
 Keep Android synchronization on the existing authenticated Bazaar API until typed event conversion, durable inbox application, and bootstrap are implemented and tested. Do not send the existing generic queue payload directly to the relay. Do not add any Supabase service-role key to the APK.
