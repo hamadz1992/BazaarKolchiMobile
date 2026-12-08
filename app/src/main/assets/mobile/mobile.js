@@ -632,7 +632,7 @@ async function del(store,id){
   });
 }
 
-const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites'];
+const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements'];
 async function replaceCacheRows(store,rows){
   if(!Array.isArray(rows))return;
   await clear(store);
