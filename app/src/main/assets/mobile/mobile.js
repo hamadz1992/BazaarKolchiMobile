@@ -3,7 +3,7 @@
  * AUTO always prefers a freshly discovered LAN endpoint; Cloud is fallback only.
  */
 const DB_NAME='bazaar-mobile-clean-v1';
-const DB_VERSION=2;
+const DB_VERSION=3;
 const $=id=>document.getElementById(id);
 
 const API_KEY='bazaar_api_url';
@@ -574,7 +574,7 @@ function fixScannerInput(id){
  * This avoids the old object-store keyPath mismatch and the
  * "key path did not yield a value" error.
  */
-const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox'];
+const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns'];
 let dbPromise=null;
 function openDB(){
   if(dbPromise)return dbPromise;
@@ -1066,7 +1066,7 @@ async function pullRelayInbox(){
 // are currently understood. Each cache mutation and inbox status transition
 // commits in one IndexedDB transaction. Financial and stock events remain
 // explicitly conflicted until dedicated transactional handlers are available.
-const RELAY_APPLIER_STORES=['relayInbox','products','customers','expenses','sales','inventoryMovements'];
+const RELAY_APPLIER_STORES=['relayInbox','products','customers','expenses','sales','inventoryMovements','customerPayments','returns','debtors'];
 let relayApplyBusy=false;
 
 function relayEventPatch(event){
@@ -1105,15 +1105,12 @@ function relayEventPatch(event){
       quantity,movement:{...movement,id:String(movementId),product_id:String(productId),type:movementType,quantity}};
   }
   if(type==='sale.created'){
-    const sale=payload.sale,items=payload.items;
+    const sale=payload.sale,items=payload.items,payments=payload.generatedCustomerPayments;
     if(!sale?.id||!sale.invoice_number||!Array.isArray(items)||!items.length)
       return {error:'Sale event is missing its stable sale snapshot or items.'};
     if(items.some(item=>!(item.saleItemId||item.sale_item_id)))
       return {error:'Sale event is missing stable sale-item IDs.'};
-    if(!Array.isArray(payload.generatedCustomerPayments))
-      return {blocked:true,error:'Sale is missing its customer-ledger settlement snapshot.'};
-    if(payload.generatedCustomerPayments.length)
-      return {blocked:true,error:'Sale includes generated customer payments; customer-ledger application is not enabled yet.'};
+    if(!Array.isArray(payments))return {blocked:true,error:'Sale is missing its generated customer-payment settlement snapshot.'};
     const normalizedItems=items.map(item=>{
       const direct=item.itemType==='direct_amount'||item.item_type==='direct_amount'||!(item.productId||item.product_id);
       const productId=item.productId||item.product_id||null;
@@ -1122,7 +1119,44 @@ function relayEventPatch(event){
       return {...item,id:String(item.saleItemId||item.sale_item_id),product_id:direct?null:productId,quantity,item_type:direct?'direct_amount':'product'};
     });
     if(normalizedItems.some(item=>!item))return {error:'Sale contains an invalid item quantity.'};
-    return {kind:'sale',sale:{...sale,items:normalizedItems},items:normalizedItems};
+    for(const payment of payments){
+      if(!payment?.id||String(payment.source_sale_id)!==String(sale.id)||
+        String(payment.customer_id)!==String(sale.customer_id)||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<0)
+        return {error:'Sale-generated customer payment has invalid sale/customer linkage or amount.'};
+    }
+    if(payments.length&&!sale.customer_id)return {error:'Guest sale cannot create customer-ledger payments.'};
+    return {kind:'sale',sale:{...sale,items:normalizedItems},items:normalizedItems,payments};
+  }
+  if(type==='sale.cancelled'){
+    const sale=payload.sale;
+    if(!sale?.id)return {error:'Sale cancellation is missing its sale identifier.'};
+    return {kind:'sale-cancel',sale};
+  }
+  if(type==='return.created'){
+    const ret=payload.return,saleId=payload.saleId||ret?.sale_id,items=payload.items;
+    if(!ret?.id||!saleId||!Array.isArray(items)||!items.length)return {error:'Return event is missing its return and item snapshots.'};
+    if(items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0))
+      return {error:'Return item requires a sale-item ID, product ID and positive quantity.'};
+    return {kind:'return',return:{...ret,sale_id:saleId,items},saleId,items};
+  }
+  if(type==='product.returned'){
+    const returns=payload.return?.returns;
+    if(!Array.isArray(returns)||!returns.length)return {error:'Product return event is missing return snapshots.'};
+    const patches=returns.map(ret=>({return:ret,saleId:ret.sale_id,items:ret.items}));
+    if(patches.some(x=>!x.return?.id||!x.saleId||!Array.isArray(x.items)||!x.items.length||
+      x.items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0)))
+      return {error:'Product return contains an incomplete return or item snapshot.'};
+    return {kind:'returns',returns:patches};
+  }
+  if(type.startsWith('customer_payment.')){
+    const payment=payload.payment,customerId=payload.customerId;
+    if(!customerId||!payment?.id)return {error:'Customer payment event is missing stable IDs.'};
+    if(type!=='customer_payment.deleted'&&(!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0))
+      return {error:'Customer payment amount must be positive.'};
+    if(type==='customer_payment.deleted'&&!payload.deleted)return {error:'Customer payment deletion is missing its tombstone.'};
+    if(!['customer_payment.created','customer_payment.updated','customer_payment.deleted'].includes(type))
+      return {blocked:true,error:'Unsupported customer payment event.'};
+    return {kind:'customer-payment',eventType:type,customerId,payment};
   }
   return {blocked:true,error:'This event requires a dedicated transactional handler.'};
 }
