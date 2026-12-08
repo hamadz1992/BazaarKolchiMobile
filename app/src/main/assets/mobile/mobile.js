@@ -1153,7 +1153,7 @@ async function applyOneRelayInboxEvent(event){
         movementReq.onsuccess=()=>{
           const existingMovement=movementReq.result||null;
           if(existingMovement){
-            if(String(existingMovement.product_id)!==patch.productId||
+            if(String(existingMovement.product_id)!==String(patch.productId)||
               String(existingMovement.type)!==String(patch.movement.type)||
               Number(existingMovement.quantity)!==patch.quantity){
               inbox.put({...current,applyStatus:'conflict',applyError:'Stock movement ID already exists with different data.',appliedAt:new Date().toISOString()});
@@ -1198,10 +1198,6 @@ async function applyOneRelayInboxEvent(event){
             if(allSalesReq.result.some(row=>String(row.invoice_number||'')===String(sale.invoice_number)&&String(row.id)!==String(sale.id))){
               inbox.put({...current,applyStatus:'conflict',applyError:'Invoice number already belongs to a different local sale.',appliedAt:new Date().toISOString()});
               outcome='conflict';return;
-            }
-            if(sale.customer_id&&!tx.objectStore('customers').get(sale.customer_id)){
-              // Customer existence is checked asynchronously below; do not start
-              // business writes until all referenced rows have been validated.
             }
             const productIds=[...new Set(patch.items.filter(item=>item.item_type==='product').map(item=>item.product_id))];
             const productRows=new Map();
