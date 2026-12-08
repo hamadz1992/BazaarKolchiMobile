@@ -27,6 +27,8 @@ test('Android parses revisioned sale update snapshots and applies them with befo
   assert.match(source, /relaySaleDebtContribution/);
   assert.match(source, /payment rows do not reconcile with the paid amount/);
   assert.match(source, /Customer debt allocations differ from the revision before-snapshot/);
+  assert.match(source, /Affected customer ledger allocations differ from the revision before-snapshot/);
+  assert.match(source, /Recomputed full customer ledger allocations do not match the sale revision after-snapshot/);
 });
 test('sale.created persists stable payment rows and their allocation metadata', () => {
   assert.match(source, /paymentRows=payload\.payments,paymentAllocations=payload\.paymentAllocations/);
