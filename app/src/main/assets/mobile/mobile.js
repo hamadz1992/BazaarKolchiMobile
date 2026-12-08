@@ -3606,7 +3606,7 @@ async function initMobile(){
         }
       }catch{}
       showScreen($(location.hash.slice(1))?location.hash.slice(1):'homeScreen',false);
-      await loadLocal();renderAll();await bootstrap(); await loadShopHeader();
+      await loadLocal();renderAll();await bootstrap(); await applyPendingRelayInbox(200); await loadShopHeader();
       // تحديث تدريجي سريع، مع جلب لقطة كاملة دوريًا كشبكة أمان:
       // بعض تعديلات سطح المكتب قد لا تظهر في سجل /mobile/changes.
       let lastFullSnapshotAt=Date.now();
