@@ -1819,7 +1819,11 @@ async function applyOneRelayInboxEvent(event){
             for(const allocation of after.customerLedger.allocations){
               const paymentId=String(allocation.customer_payment_id),saleKey=String(allocation.sale_id);
               const amount=Number(allocation.amount),key=paymentId+':'+saleKey;
-              if(!afterLedgerPaymentIds.has(paymentId)||!salesById.has(saleKey)||
+              const paymentRow=afterLedgerPayments.find(row=>String(row.id)===paymentId);
+              const saleRowForAllocation=salesById.get(saleKey);
+              if(!afterLedgerPaymentIds.has(paymentId)||!saleRowForAllocation||
+                String(saleRowForAllocation.customer_id||'')!==String(paymentRow?.customer_id||'')||
+                saleRowForAllocation.status==='cancelled'||
                 !Number.isFinite(amount)||amount<=0||allocationKeys.has(key)){
                 applyFailure('Sale revision contains an invalid or duplicate customer ledger allocation.');return;
               }
