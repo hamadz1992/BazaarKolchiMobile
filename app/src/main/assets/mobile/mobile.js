@@ -1696,6 +1696,8 @@ async function applyOneRelayInboxEvent(event){
             applyFailure('Sale revision customer-ledger scope is inconsistent.');return;
           }
           const currentLedgerPayments=(allPaymentRows||[]).filter(row=>expectedCustomerScope.includes(String(row.customer_id)));
+          const currentLedgerPaymentIds=new Set(currentLedgerPayments.map(row=>String(row.id)));
+          const allPaymentsById=new Map((allPaymentRows||[]).map(row=>[String(row.id),row]));
           if(!relaySnapshotRowsEqual(currentLedgerPayments,before.customerLedger.payments,generatedFields)){
             applyFailure('Affected customer ledger payments differ from the revision before-snapshot.');return;
           }
@@ -1860,8 +1862,8 @@ async function applyOneRelayInboxEvent(event){
               if((allocatedByPayment.get(String(payment.id))||0)>cents(payment.amount)){
                 applyFailure('Sale revision allocates more than a customer payment amount.');return;
               }
-              const prior=(allPaymentRows||[]).find(row=>String(row.id)===String(payment.id));
-              if(prior&&!currentLedgerPayments.some(row=>String(row.id)===String(payment.id))){
+              const prior=allPaymentsById.get(String(payment.id));
+              if(prior&&!currentLedgerPaymentIds.has(String(payment.id))){
                 applyFailure('Customer payment ID is already used outside the affected customer ledger.');return;
               }
             }
