@@ -128,3 +128,19 @@ The backend must provide a genuinely coordinated cut, not simply read the curren
 7. Add integration tests for writes concurrent with snapshot creation, interruption between pages, duplicate bootstrap, return/payment history, deletions, and restart after the final page but before cursor persistence.
 
 Until these backend guarantees and tests exist, do not manually seed a relay cursor, reset a device cursor to zero, or enable historical event replay for a new phone.
+
+
+## Catalog relay events
+
+The Android relay inbox now recognizes `category.created/updated/deactivated`
+and `unit.created/updated/deactivated`. It applies each complete catalog row
+inside the same IndexedDB transaction that marks the inbox event applied, and
+updates the cached `catalog` record used by product forms and catalog screens.
+Malformed or unknown catalog events remain blocked/conflicted rather than
+advancing through an unsafe partial update.
+
+Windows Excel imports now emit ordered category/unit events, product metadata
+events, and separate stock-movement events. New imported products are seeded
+with zero stock in the metadata event when an opening-stock movement follows,
+preventing the initial quantity from being applied twice. Android applies the
+stock movement through its existing non-negative, movement-ID-idempotent path.
