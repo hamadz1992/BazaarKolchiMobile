@@ -53,8 +53,9 @@ On `feature/supabase-mobile-sync`, the WebView now has an opt-in relay pull path
 - Stores incoming relay event envelopes in a new IndexedDB `relayInbox` object store (database schema version 2).
 - Persists the monotonic relay sequence cursor only after every event in the fetched batch has been written to IndexedDB.
 - Uses the stable `store_id:operation_id` key to make inbox writes idempotent.
+- Pulls on manual sync, login, network recovery, app resume, and every 10 seconds while the foreground WebView is active. A still-valid cached token allows relay pulls when the Windows computer is offline.
 
-This is deliberately an inbox-only transport step. It does **not** apply received events to products, customers, sales, inventory, or expenses, and it does not send the existing generic operation queue to Supabase. Those steps require typed event adapters and transactional entity handlers; claiming otherwise would risk corrupting inventory or losing pending sales.
+This is deliberately an inbox-only transport step. It does **not** apply received events to products, customers, sales, inventory, or expenses, and it does not send the existing generic operation queue to Supabase. It also does not run after the WebView process is stopped; durable native WorkManager integration is still pending. Those steps require typed event adapters and transactional entity handlers; claiming otherwise would risk corrupting inventory or losing pending sales.
 
 ## Current implementation boundary
 
