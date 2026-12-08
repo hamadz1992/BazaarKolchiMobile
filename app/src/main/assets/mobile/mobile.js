@@ -1356,6 +1356,12 @@ async function applyOneRelayInboxEvent(event){
             const existingReq=returnStore.get(ret.id);
             existingReq.onsuccess=()=>{
               if(existingReq.result){
+                const priorReturn=existingReq.result;
+                const same=String(priorReturn.sale_id)===String(saleId)&&
+                  Number(priorReturn.total)===Number(ret.total)&&
+                  JSON.stringify((priorReturn.items||[]).map(x=>[String(x.saleItemId||x.sale_item_id),Number(x.quantity)]).sort())===
+                  JSON.stringify((itemPatch.items||[]).map(x=>[String(x.saleItemId||x.sale_item_id),Number(x.quantity)]).sort());
+                if(!same){fail('Return ID already exists with different sale, total, or returned quantities.');return;}
                 nextReturn();return;
               }
               const allReturnsReq=returnStore.getAll();
@@ -1613,11 +1619,10 @@ async function syncNow(){
   }
   await syncQueue(false);
   await bootstrap(false,true);
-  // Pull relay events into a durable inbox. Business application is intentionally
-  // not performed until entity-specific transactional handlers are implemented.
+  // Pull, durably persist, and apply supported inbound events.
   const received=await pullRelayInbox();
   renderAll();
-  setStatus(received?'تم استلام تحديثات جديدة وحفظها للمراجعة.':'تمت المزامنة',{action:true});
+  setStatus(received?'تم استلام وتطبيق التحديثات المتاحة.':'تمت المزامنة',{action:true});
 }
 function renderAll(){
   // Preserve the debt-payment form while background sync refreshes the data.
