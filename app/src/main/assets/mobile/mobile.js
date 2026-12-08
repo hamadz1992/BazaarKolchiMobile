@@ -1050,11 +1050,112 @@ async function pullRelayInbox(){
       cursor=nextCursor;
       if(events.length<100)break;
     }
+    const applied=await applyPendingRelayInbox(200);
+    if(applied.conflicts)console.warn('[BAZAAR-RELAY] Events awaiting safe handlers:',applied.conflicts);
     return saved;
   }catch(error){
     console.warn('[BAZAAR-RELAY] Inbox pull deferred:',error?.message||error);
     return saved;
   }finally{relayPullBusy=false}
+}
+
+// Apply only event families whose complete snapshot and local cache semantics
+// are currently understood. Each cache mutation and inbox status transition
+// commits in one IndexedDB transaction. Financial and stock events remain
+// explicitly conflicted until dedicated transactional handlers are available.
+const RELAY_APPLIER_STORES=['relayInbox','products','customers','expenses'];
+let relayApplyBusy=false;
+
+function relayEventPatch(event){
+  const type=String(event?.event_type||'');
+  const payload=event?.payload||{};
+  if(type.startsWith('product.')){
+    const row=payload.product;
+    if(!row?.id||!row?.name)return {error:'Product snapshot is incomplete.'};
+    if(type==='product.deleted')return {store:'products',row:{...row,active:false,deleted:true}};
+    if(!['product.created','product.updated','product.price_updated'].includes(type))
+      return {error:'Unsupported product event.'};
+    return {store:'products',row};
+  }
+  if(type.startsWith('customer.')){
+    const row=payload.customer;
+    if(!row?.id||!row?.name)return {error:'Customer snapshot is incomplete.'};
+    if(!['customer.created','customer.updated','customer.activated','customer.deactivated'].includes(type))
+      return {error:'Unsupported customer event.'};
+    return {store:'customers',row:{...row,active:type==='customer.deactivated'?false:
+      (type==='customer.activated'?true:row.active!==false)}};
+  }
+  if(type==='expense.created'||type==='expense.cancelled'){
+    const row=payload.expense;
+    if(!row?.id)return {error:'Expense snapshot is incomplete.'};
+    return {store:'expenses',row:{...row,status:type==='expense.cancelled'?'cancelled':(row.status||'active')}};
+  }
+  return {error:'This event requires a dedicated transactional stock or financial handler.'};
+}
+
+async function applyOneRelayInboxEvent(event){
+  const patch=relayEventPatch(event);
+  const db=await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(RELAY_APPLIER_STORES,'readwrite');
+    const inbox=tx.objectStore('relayInbox');
+    const target=patch.store?tx.objectStore(patch.store):null;
+    const get=inbox.get(event.id);
+    let outcome='pending';
+    get.onsuccess=()=>{
+      const current=get.result;
+      if(!current||current.applyStatus==='applied'||current.applyStatus==='duplicate'){
+        outcome='applied';return;
+      }
+      if(current.applyStatus==='conflict') {outcome='conflict';return;}
+      if(patch.error){
+        inbox.put({...current,applyStatus:'conflict',applyError:patch.error,
+          appliedAt:new Date().toISOString()});
+        outcome='conflict';return;
+      }
+      const row=patch.row;
+      const existingReq=target.get(row.id);
+      existingReq.onsuccess=()=>{
+        const existing=existingReq.result||null;
+        let next={...(existing||{}),...row,id:row.id};
+        // Absolute stock values from ordinary product edits are not authoritative
+        // for mobile stock. Stock moves only through separately validated events.
+        if(patch.store==='products'&&existing&&event.event_type!=='product.created'){
+          next.current_stock=existing.current_stock;
+        }
+        target.put(next);
+        inbox.put({...current,applyStatus:'applied',applyError:null,
+          appliedAt:new Date().toISOString()});
+        outcome='applied';
+      };
+    };
+    tx.oncomplete=()=>resolve(outcome);
+    tx.onerror=()=>reject(tx.error||new Error('Relay event transaction failed.'));
+    tx.onabort=()=>reject(tx.error||new Error('Relay event transaction aborted.'));
+  });
+}
+
+async function applyPendingRelayInbox(limit=100){
+  if(relayApplyBusy)return {applied:0,conflicts:0};
+  relayApplyBusy=true;
+  let applied=0,conflicts=0;
+  try{
+    const rows=(await all('relayInbox'))
+      .filter(row=>row.applyStatus==='pending')
+      .sort((a,b)=>Number(a.sequence)-Number(b.sequence))
+      .slice(0,Math.max(1,Math.min(500,Number(limit)||100)));
+    for(const row of rows){
+      const outcome=await applyOneRelayInboxEvent(row);
+      if(outcome==='applied')applied++;
+      else if(outcome==='conflict')conflicts++;
+    }
+    if(applied){
+      state.products=await all('products');
+      state.customers=await all('customers');
+      state.expenses=await all('expenses');
+    }
+    return {applied,conflicts};
+  }finally{relayApplyBusy=false}
 }
 
 async function syncQueue(silent=false){
