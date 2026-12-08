@@ -952,6 +952,22 @@ async function bootstrap(force=false,silent=false){
     }
     state={...state,...data};
     await cacheBootstrapData(data);
+    // A first-time relay cursor is valid only when the server supplies a
+    // coordinated, complete historical snapshot and its matching relay
+    // high-water sequence. A timestamp-only bootstrap is not such a boundary.
+    const existingRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
+    const relaySnapshot=data?.relaySnapshot;
+    const completeRelaySnapshot=relaySnapshot?.version===1 &&
+      relaySnapshot?.complete===true &&
+      typeof relaySnapshot?.storeId==='string' && relaySnapshot.storeId.trim()!=='' &&
+      Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
+      ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
+    if(!existingRelayCursor && completeRelaySnapshot){
+      await put('meta',{id:RELAY_CURSOR_META_ID,sequence:relaySnapshot.sequence,
+        storeId:relaySnapshot.storeId,source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()});
+      await put('meta',{id:'mobile-relay-bootstrap',version:1,storeId:relaySnapshot.storeId,
+        sequence:relaySnapshot.sequence,completedAt:new Date().toISOString()});
+    }
     for(const row of await all('queue')){
       if(row.entityType==='sale'){
         const sale=localSaleFromPayload(row,row.payload||{});
@@ -1012,12 +1028,21 @@ async function pullRelayInbox(){
   relayPullBusy=true;
   let saved=0;
   try{
+    let cursorRow=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
+    // Never replay historical stock/financial events over a timestamp-only
+    // snapshot. Existing devices retain their durable cursor; a new device
+    // waits for the server's coordinated complete-snapshot contract.
+    if(!cursorRow){
+      console.warn('[BAZAAR-RELAY] Initial pull held: coordinated historical bootstrap is not available yet.');
+      return 0;
+    }
     // Resume previously persisted inbox work even if the relay is currently
     // unreachable or the cached relay token has expired.
     await applyPendingRelayInbox(200);
     const auth=await getRelayToken();
     if(!auth?.token||!auth?.relayUrl)return 0;
-    let cursorRow=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
+    if(cursorRow.storeId && String(cursorRow.storeId)!==String(auth.storeId))
+      throw new Error('Relay bootstrap cursor belongs to a different store.');
     let cursor=Math.max(0,Number(cursorRow?.sequence)||0);
     for(let page=0;page<5;page++){
       const response=await fetch(auth.relayUrl,{
