@@ -1215,6 +1215,13 @@ async function applyOneRelayInboxEvent(event){
               inbox.put({...current,applyStatus:'conflict',applyError:'Stock adjustment references a product not present locally.',appliedAt:new Date().toISOString()});
               outcome='conflict';return;
             }
+            const eventAt=Date.parse(event.created_at||patch.movement.created_at||'');
+            const productAt=Date.parse(product.updated_at||product.updatedAt||'');
+            if(Number.isFinite(eventAt)&&Number.isFinite(productAt)&&productAt>=eventAt){
+              inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString(),
+                applyNote:'Stock snapshot is at least as recent as this movement.'});
+              outcome='applied';return;
+            }
             const stock=Number(product.current_stock??product.currentStock??0);
             const next=stock+patch.quantity;
             if(!Number.isFinite(stock)||next<0){
@@ -1285,6 +1292,9 @@ async function applyOneRelayInboxEvent(event){
           }
           if(sale.status==='cancelled'){
             inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString(),applyNote:'Sale already cancelled.'});outcome='applied';return;
+          }
+          if(sale.status==='returned'||sale.status==='partially_returned'){
+            inbox.put({...current,applyStatus:'conflict',applyError:'Sale snapshot already records returns; local return history is required before cancellation.',appliedAt:new Date().toISOString()});outcome='conflict';return;
           }
           const returnsReq=tx.objectStore('returns').getAll();
           returnsReq.onsuccess=()=>{
