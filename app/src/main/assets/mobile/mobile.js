@@ -3509,6 +3509,7 @@ async function initMobile(){
       // تحديث تدريجي سريع، مع جلب لقطة كاملة دوريًا كشبكة أمان:
       // بعض تعديلات سطح المكتب قد لا تظهر في سجل /mobile/changes.
       let lastFullSnapshotAt=Date.now();
+      let lastRelayPullAt=0;
       setInterval(async()=>{
         if(!document.hidden && token()){
           try{
@@ -3522,6 +3523,10 @@ async function initMobile(){
             }else{
               await incrementalRefresh(true);
             }
+            if(Date.now()-lastRelayPullAt>=10000){
+              await pullRelayInbox();
+              lastRelayPullAt=Date.now();
+            }
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
           }catch{}
@@ -3532,6 +3537,7 @@ async function initMobile(){
           try{
             if(connectionMode()==='auto') await recoverConnection('visibility-route-check');
             await bootstrap(true,true);
+            await pullRelayInbox();
             await refreshActiveScreenMobile();
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
