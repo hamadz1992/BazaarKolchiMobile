@@ -1960,7 +1960,12 @@ async function applyPendingRelayInbox(limit=100){
     for(const row of rows){
       const outcome=await applyOneRelayInboxEvent(row);
       if(outcome==='applied')applied++;
-      else if(outcome==='conflict')conflicts++;
+      else{
+        // Relay order is authoritative. A blocked/conflicted earlier event
+        // must stop later events from mutating stock or financial cache state.
+        conflicts++;
+        break;
+      }
     }
     if(applied){
       const cachedCatalog=await get('catalog');
