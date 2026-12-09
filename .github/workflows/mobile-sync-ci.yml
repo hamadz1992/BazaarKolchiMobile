@@ -35,20 +35,16 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android 37 platform when available
-        id: android37
-        shell: bash
-        run: |
-          if sdkmanager "platforms;android-37"; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Install Android 36 platform
+        run: sdkmanager "platforms;android-36"
 
       - name: Run Android unit tests and debug build
-        if: steps.android37.outputs.available == 'true'
         run: ./gradlew testDebugUnitTest assembleDebug
 
-      - name: Report unavailable Android 37 SDK
-        if: steps.android37.outputs.available != 'true'
-        run: echo "Android 37 platform is not published to this runner's SDK repository; relay contract tests ran, Gradle build skipped."
+      - name: Upload debug APK for device testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: BazaarKolchiMobile-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
