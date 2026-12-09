@@ -1954,7 +1954,7 @@ async function applyPendingRelayInbox(limit=100){
   let applied=0,conflicts=0;
   try{
     const rows=(await all('relayInbox'))
-      .filter(row=>row.applyStatus==='pending'||row.applyStatus==='blocked')
+      .filter(row=>row.applyStatus==='pending'||row.applyStatus==='blocked'||row.applyStatus==='conflict')
       .sort((a,b)=>Number(a.sequence)-Number(b.sequence))
       .slice(0,Math.max(1,Math.min(500,Number(limit)||100)));
     for(const row of rows){
