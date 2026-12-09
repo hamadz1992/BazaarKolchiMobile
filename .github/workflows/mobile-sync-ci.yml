@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  mobile-contract-and-android-build:
+  mobile-contract-and-android-tests:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -38,13 +38,5 @@ jobs:
       - name: Install Android 36 platform
         run: sdkmanager "platforms;android-36"
 
-      - name: Run Android unit tests and debug build
-        run: bash ./gradlew testDebugUnitTest assembleDebug
-
-      - name: Upload debug APK for device testing
-        uses: actions/upload-artifact@v4
-        with:
-          name: BazaarKolchiMobile-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Run Android unit tests (no APK)
+        run: bash ./gradlew testDebugUnitTest
