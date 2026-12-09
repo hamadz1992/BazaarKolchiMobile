@@ -8,11 +8,15 @@ const read = (path) => readFile(new URL(path, root), 'utf8');
 test('relay bearer credentials are stored separately from the durable event queue', async () => {
   const worker = await read('app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt');
   const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
-  assert.match(worker, /getSharedPreferences\(CREDENTIALS_PREFS, Context\.MODE_PRIVATE\)/);
-  assert.match(worker, /const val CREDENTIALS_PREFS = "bazaar_relay_credentials"/);
+  const credentialStore = await read('app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt');
+  assert.match(worker, /RelayCredentialStore\.read\(applicationContext\)/);
   assert.match(worker, /prefs\.getString\(KEY_QUEUE, "\[\]"\)/);
-  assert.match(activity, /getSharedPreferences\(RelaySyncWorker\.CREDENTIALS_PREFS, MODE_PRIVATE\)/);
+  assert.match(activity, /RelayCredentialStore\.save\(this@MainActivity, token, relayUrl, expiresAt\)/);
   assert.match(activity, /if \(!credentialSaved\) return/);
+  assert.match(credentialStore, /AndroidKeyStore/);
+  assert.match(credentialStore, /AES\/GCM\/NoPadding/);
+  assert.match(credentialStore, /GCMParameterSpec/);
+  assert.doesNotMatch(worker + activity, /putString\(KEY_TOKEN|putString\(RelaySyncWorker\.KEY_TOKEN/);
 });
 
 test('Android cloud backup and device transfer exclude only the credential file', async () => {
