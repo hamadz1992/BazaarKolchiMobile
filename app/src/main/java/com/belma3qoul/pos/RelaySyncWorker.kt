@@ -81,7 +81,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             }
         }
         val storeId = prefs.getString(KEY_STORE_ID, "").orEmpty()
-        if (storeId.isNotBlank()) {
+        if (storeId.isNotBlank() && prefs.getBoolean(KEY_BOOTSTRAP_READY, false)) {
             var pullConnection: HttpURLConnection? = null
             try {
                 val cursor = prefs.getLong(KEY_CURSOR, 0L)
@@ -139,6 +139,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val KEY_DEVICE_ID = "relay_device_id"
         const val KEY_CURSOR = "relay_cursor"
         const val KEY_INBOX = "relay_inbox"
+        const val KEY_BOOTSTRAP_READY = "relay_bootstrap_ready"
         val QUEUE_LOCK = Any()
     }
 }
