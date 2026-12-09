@@ -750,10 +750,10 @@ function localSaleFromPayload(op,payload){
   const total=Math.max(0,subtotal-Number(payload.discount||0));
   const now=new Date().toISOString();
   return {
-    id:op.id,invoice_number:String(Date.now()).slice(-10),
+    id:op.id,invoice_number:String(payload.invoiceNumber||('M-'+String(op.deviceId||'device').slice(-6)+'-'+String(op.id).slice(0,8))),
     customer_id:payload.customerId||null,customer_name:payload.customerName||'زبون',
     invoice_type:payload.invoiceType||'guest',
-    items:items.map(item=>({id:`${op.id}-${item.productId}`,product_id:item.productId,name:item.productName||state.products.find(p=>String(p.id)===String(item.productId))?.name||'سلعة',quantity:Number(item.quantity||0),price:Number(item.price||0),unit_price:Number(item.price||0),line_total:Number(item.price||0)*Number(item.quantity||0)})),
+    items:items.map((item,index)=>({id:String(item.saleItemId||('local-item-'+op.id+'-'+index)),sale_item_id:String(item.saleItemId||''),product_id:item.productId,name:item.productName||state.products.find(p=>String(p.id)===String(item.productId))?.name||'سلعة',quantity:Number(item.quantity||0),price:Number(item.price||0),unit_price:Number(item.price||0),line_total:Number(item.price||0)*Number(item.quantity||0)})),
     subtotal,discount:Number(payload.discount||0),total,paid:Number(payload.paid||0),
     customer_invoice_debt:Math.max(0,total-Number(payload.paid||0)),
     payment_method:payload.paymentMethod||'cash',status:'local_pending',
