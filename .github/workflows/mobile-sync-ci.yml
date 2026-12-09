@@ -39,7 +39,7 @@ jobs:
         run: sdkmanager "platforms;android-36"
 
       - name: Run Android unit tests and debug build
-        run: ./gradlew testDebugUnitTest assembleDebug
+        run: bash ./gradlew testDebugUnitTest assembleDebug
 
       - name: Upload debug APK for device testing
         uses: actions/upload-artifact@v4
