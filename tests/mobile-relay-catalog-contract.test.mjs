@@ -40,5 +40,5 @@ test('sale.created persists stable payment rows and their allocation metadata', 
 });
 
 test('mobile relay preserves sequence order by stopping at the first unresolved event', () => {
-  assert.match(source, /for\(const row of rows\)\{[\s\S]*?const outcome=await applyOneRelayInboxEvent\(row\);[\s\S]*?if\(outcome==='applied'\)applied\+\+;[\s\S]*?else\{[\s\S]*?conflicts\+\+;[\s\S]*?break;[\s\S]*?\}/);
+  assert.match(source, /async function applyPendingRelayInbox\(limit=100\)\{[\s\S]*?for\(const row of rows\)\{[\s\S]*?const outcome=await applyOneRelayInboxEvent\(row\);[\s\S]*?if\(outcome==='applied'\)applied\+\+;[\s\S]*?else\{[\s\S]*?conflicts\+\+;[\s\S]*?break;[\s\S]*?\}/);
 });
