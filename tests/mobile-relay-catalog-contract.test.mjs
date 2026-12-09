@@ -85,3 +85,9 @@ test('manual sync reports successful cloud queue delivery while Windows is unrea
   assert.match(source, /const sent=await syncQueue\(true\);[\s\S]*?if\(received\|\|sent\)/);
   assert.match(source, /تم إرسال العمليات المتاحة إلى السحابة/);
 });
+
+
+test('bootstrap prefetches a relay token while Windows is reachable even without an inbound cursor', () => {
+  assert.match(source, /if\(activeApiBase\)await getRelayToken\(\)\.catch\(/);
+  assert.match(source, /Outbound offline creates can then be appended even if a complete inbound/);
+});
