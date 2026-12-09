@@ -43,3 +43,7 @@ test('mobile relay preserves sequence order by stopping at the first unresolved 
   assert.match(source, /filter\(row=>row\.applyStatus==='pending'\|\|row\.applyStatus==='blocked'\|\|row\.applyStatus==='conflict'\)/);
   assert.match(source, /async function applyPendingRelayInbox\(limit=100\)\{[\s\S]*?for\(const row of rows\)\{[\s\S]*?const outcome=await applyOneRelayInboxEvent\(row\);[\s\S]*?if\(outcome==='applied'\)applied\+\+;[\s\S]*?else\{[\s\S]*?conflicts\+\+;[\s\S]*?break;[\s\S]*?\}/);
 });
+
+test('relay cursor persistence retains the store identity for subsequent pull validation', () => {
+  assert.match(source, /put\('meta',\{id:RELAY_CURSOR_META_ID,sequence:nextCursor,storeId:String\(auth\.storeId\),updatedAt:new Date\(\)\.toISOString\(\)\}\)/);
+});
