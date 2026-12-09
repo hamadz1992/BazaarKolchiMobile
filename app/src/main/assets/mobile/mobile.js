@@ -802,7 +802,15 @@ async function reconcileLocalReferences(){
     if(row.entityType==='sale'){
       row.payload={...row.payload,customerId:replace(row.payload.customerId,customerMap),items:(row.payload.items||[]).map(i=>({...i,productId:replace(i.productId,productMap)}))};
       await put('queue',row);
-    }else if(row.entityType==='customer_payment'){
+    }else if(row.entityType==='return'){
+    const ret=payload.return,saleId=String(payload.saleId||ret?.sale_id||'');
+    const sale=(state.sales||[]).find(item=>String(item.id)===saleId);
+    const items=Array.isArray(payload.items)?payload.items:[];
+    if(!sale?.cloud_relayed||!ret?.id||!saleId||!items.length)return null;
+    if(items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||!Number.isFinite(Number(item.refundTotal))||Number(item.refundTotal)<0))return null;
+    eventType='return.created';entityType='return';entityId=String(ret.id);
+    eventPayload={saleId,return:{...ret,sale_id:saleId},items};
+  }else if(row.entityType==='customer_payment'){
       row.payload={...row.payload,customerId:replace(row.payload.customerId,customerMap)};
       await put('queue',row);
     }
@@ -2066,7 +2074,7 @@ function relayEventForQueueRow(row,auth){
   return {store_id:String(auth.storeId),device_id:String(auth.deviceId),operation_id:String(row.id),entity_type:entityType,entity_id:entityId,event_type:eventType,schema_version:1,aggregate_version:null,payload:eventPayload,actor_user_id:String(claims.sub),created_at:row.createdAt};
 }
 async function appendRelayQueueRow(row){
-  if(!['product','customer','sale','customer_payment'].includes(row?.entityType))return false;
+  if(!['product','customer','sale','customer_payment','return'].includes(row?.entityType))return false;
   const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl)return false;
   const event=relayEventForQueueRow(row,auth);if(!event)return false;
   try{window.AndroidAuth?.enqueueRelayEvent?.(JSON.stringify(event))}catch{}
@@ -2076,7 +2084,7 @@ async function appendRelayQueueRow(row){
   await del('queue',row.id);
   try{window.AndroidAuth?.acknowledgeRelayEvent?.(String(row.id))}catch{}
   const store=row.entityType==='product'?'products':row.entityType==='customer'?'customers':row.entityType==='sale'?'sales':null;
-  if(store){const local=(await all(store)).find(item=>String(item.id)===String(event.entity_id));if(local)await put(store,{...local,relay_pending:true,local_pending:true});}
+  if(store){const local=(await all(store)).find(item=>String(item.id)===String(event.entity_id));if(local)await put(store,{...local,relay_pending:true,cloud_relayed:row.entityType==='sale'?true:local.cloud_relayed,local_pending:true});}
   return true;
 }
 async function syncQueue(silent=false){
