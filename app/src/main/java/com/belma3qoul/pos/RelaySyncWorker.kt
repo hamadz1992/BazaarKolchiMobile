@@ -1,0 +1,78 @@
+package com.belma3qoul.pos
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+
+class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val token = prefs.getString(KEY_TOKEN, "").orEmpty()
+        val relayUrl = prefs.getString(KEY_URL, "").orEmpty()
+        val expiresAt = prefs.getString(KEY_EXPIRES, "").orEmpty()
+        if (token.isBlank() || relayUrl.isBlank()) return@withContext Result.success()
+        val expiry = try { Instant.parse(expiresAt) } catch (_: Exception) { Instant.EPOCH }
+        if (!expiry.isAfter(Instant.now())) return@withContext Result.retry()
+
+        synchronized(QUEUE_LOCK) {
+            val queue = try { JSONArray(prefs.getString(KEY_QUEUE, "[]")) } catch (_: Exception) { JSONArray() }
+            for (index in 0 until queue.length()) {
+                val event = queue.optJSONObject(index) ?: continue
+                val operationId = event.optString("operation_id")
+                if (operationId.isBlank()) continue
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 12000
+                        readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer $token")
+                    }
+                    val body = JSONObject().put("action", "append").put("event", event).toString()
+                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (status !in 200..299) {
+                        return@withContext if (status == 409 || status == 400) Result.failure() else Result.retry()
+                    }
+                    val confirmed = JSONObject(responseText).optJSONObject("event")
+                    if (confirmed?.optString("operation_id") != operationId ||
+                        confirmed.optString("store_id") != event.optString("store_id") ||
+                        confirmed.optString("event_type") != event.optString("event_type")) {
+                        return@withContext Result.retry()
+                    }
+                    val remaining = JSONArray()
+                    for (queueIndex in 0 until queue.length()) {
+                        val queued = queue.optJSONObject(queueIndex) ?: continue
+                        if (queued.optString("operation_id") != operationId) remaining.put(queued)
+                    }
+                    prefs.edit().putString(KEY_QUEUE, remaining.toString()).commit()
+                } catch (_: Exception) {
+                    return@withContext Result.retry()
+                } finally {
+                    connection?.disconnect()
+                }
+            }
+        }
+        Result.success()
+    }
+
+    companion object {
+        const val PREFS = "bazaar_relay_worker"
+        const val KEY_TOKEN = "relay_token"
+        const val KEY_URL = "relay_url"
+        const val KEY_EXPIRES = "relay_expires_at"
+        const val KEY_QUEUE = "relay_outbox"
+        val QUEUE_LOCK = Any()
+    }
+}
