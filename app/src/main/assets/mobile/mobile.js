@@ -2031,6 +2031,24 @@ function relayEventForQueueRow(row,auth){
     if(!payload.id||!String(payload.name||'').trim())return null;
     eventType='customer.created';entityType='customer';entityId=String(payload.id);
     eventPayload={customer:{id:String(payload.id),name:String(payload.name).trim(),phone:payload.phone||null,address:payload.address||null,note:payload.note||null,is_default:false,active:true,created_at:row.createdAt,updated_at:row.createdAt}};
+  }else if(row.entityType==='sale'){
+    const items=Array.isArray(payload.items)?payload.items:[];
+    if(!items.length||!payload.invoiceNumber||!Array.isArray(payload.payments)||!payload.payments.length)return null;
+    const subtotal=items.reduce((sum,item)=>sum+Number(item.price||0)*Number(item.quantity||0),0);
+    const discount=Number(payload.discount||0),total=Math.max(0,subtotal-discount),paid=Number(payload.paid||0);
+    if(!Number.isFinite(subtotal)||!Number.isFinite(discount)||discount<0||discount>subtotal||!Number.isFinite(paid)||paid<0||(payload.customerId&&paid>total))return null;
+    const saleId=String(row.id);
+    const normalizedItems=items.map(item=>{const quantity=Number(item.quantity),price=Number(item.price||0);if(!item.productId||!item.saleItemId||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(price)||price<0)return null;return {saleItemId:String(item.saleItemId),productId:String(item.productId),name:String(item.productName||'سلعة'),barcode:item.productBarcode||null,unitPrice:price,purchasePrice:0,quantity,lineTotal:Math.round(price*quantity*100)/100,itemType:'product'};});
+    if(normalizedItems.some(item=>!item)||normalizedItems.some(item=>item.productId.startsWith('local-')))return null;
+    const paymentRows=payload.payments.map(payment=>({id:String(payment.id),sale_id:saleId,method:String(payment.method||payload.paymentMethod||'cash'),amount:Number(payment.amount),created_at:row.createdAt}));
+    if(paymentRows.some(payment=>!payment.id||!Number.isFinite(payment.amount)||payment.amount<0)||Math.round(paymentRows.reduce((sum,payment)=>sum+payment.amount,0)*100)!==Math.round(paid*100))return null;
+    eventType='sale.created';entityType='sale';entityId=saleId;
+    eventPayload={sale:{id:saleId,invoice_number:String(payload.invoiceNumber),customer_id:payload.customerId||null,created_at:row.createdAt,payment_method:String(payload.paymentMethod||'cash'),subtotal,discount,total,paid,change_amount:Math.max(0,paid-total),status:'completed'},items:normalizedItems,payments:paymentRows,generatedCustomerPayments:[],paymentAllocations:[]};
+  }else if(row.entityType==='customer_payment'){
+    const payment=payload.payment||{};
+    if(!payload.customerId||!payment.id||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)return null;
+    eventType='customer_payment.created';entityType='customer_payment';entityId=String(payment.id);
+    eventPayload={customerId:String(payload.customerId),payment:{id:String(payment.id),amount:Number(payment.amount),note:payment.note||null,user_id:null,created_at:row.createdAt}};
   }else if(row.entityType==='product'){
     const stock=Number(payload.stock||0);
     if(!payload.id||!String(payload.name||'').trim()||!Number.isFinite(stock)||stock<0)return null;
@@ -2806,6 +2824,9 @@ async function createSale(){
       if(!bazaarConnected())throw new Error('تعديل الفاتورة يحتاج اتصالًا بالخادم.');
       await api(`/sales/${encodeURIComponent(editingSaleId)}`,{method:'PATCH',body:JSON.stringify(payload)});
     }else{
+      payload.invoiceNumber='M-'+String(deviceId()).slice(-6)+'-'+String(uid()).slice(0,8);
+      payload.items=payload.items.map(item=>({...item,saleItemId:uid()}));
+      payload.payments=[{id:uid(),method:payload.paymentMethod||'cash',amount:Number(payload.paid||0)}];
       const op=await enqueue('sale',payload);
       const localSale=localSaleFromPayload(op,payload);
       state.sales=[localSale,...(state.sales||[])];
