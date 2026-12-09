@@ -723,7 +723,7 @@ class MainActivity : AppCompatActivity() {
             val existingStore = prefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
             if (existingStore.isNotBlank() && existingStore != storeId) return
             val current = prefs.getLong(RelaySyncWorker.KEY_CURSOR, 0L)
-            if (sequence > current) prefs.edit().putLong(RelaySyncWorker.KEY_CURSOR, sequence).commit()
+            if (sequence > current) prefs.edit().putLong(RelaySyncWorker.KEY_CURSOR, sequence).putBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, true).commit()
         }
 
         @JavascriptInterface
@@ -733,9 +733,23 @@ class MainActivity : AppCompatActivity() {
                 val events = prefs.getString(RelaySyncWorker.KEY_INBOX, "[]") ?: "[]"
                 val cursor = prefs.getLong(RelaySyncWorker.KEY_CURSOR, 0L)
                 val storeId = prefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
-                prefs.edit().putString(RelaySyncWorker.KEY_INBOX, "[]").commit()
                 return JSONObject().put("events", org.json.JSONArray(events))
                     .put("sequence", cursor).put("storeId", storeId).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun acknowledgeRelayInbox(sequence: Long) {
+            if (sequence < 0) return
+            synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+                val current = try { org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_INBOX, "[]")) } catch (_: Exception) { org.json.JSONArray() }
+                val remaining = org.json.JSONArray()
+                for (index in 0 until current.length()) {
+                    val event = current.optJSONObject(index) ?: continue
+                    if (event.optLong("sequence", Long.MAX_VALUE) > sequence) remaining.put(event)
+                }
+                prefs.edit().putString(RelaySyncWorker.KEY_INBOX, remaining.toString()).commit()
             }
         }
 
