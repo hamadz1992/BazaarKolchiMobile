@@ -2142,7 +2142,15 @@ async function appendRelayQueueRow(row){
   if(!['product','customer','sale','customer_payment','return'].includes(row?.entityType))return false;
   const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl)return false;
   const event=relayEventForQueueRow(row,auth);if(!event)return false;
-  try{window.AndroidAuth?.enqueueRelayEvent?.(JSON.stringify(event))}catch{}
+  // On Android, the native WorkManager outbox is the sole network sender.
+  // Keep the IndexedDB operation pending until its durable native ACK returns;
+  // never race a WebView POST against the background worker.
+  if(window.AndroidAuth?.enqueueRelayEvent){
+    let accepted=false;
+    try{accepted=window.AndroidAuth.enqueueRelayEvent(JSON.stringify(event))===true}catch{}
+    if(!accepted)throw new Error('تعذر حفظ العملية في طابور المزامنة الآمن؛ ستبقى محفوظة محليًا.');
+    return false;
+  }
   const response=await fetch(auth.relayUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},body:JSON.stringify({action:'append',event})});
   const result=await response.json().catch(()=>null);
   if(!response.ok||String(result?.event?.operation_id||'')!==String(row.id)||String(result?.event?.event_type||'')!==event.event_type||String(result?.event?.store_id||'')!==String(auth.storeId))throw new Error(result?.error||'Cloud relay did not confirm the queued operation.');
