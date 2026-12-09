@@ -10,6 +10,8 @@ test('relay bearer credentials are stored separately from the durable event queu
   const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
   const credentialStore = await read('app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt');
   assert.match(worker, /RelayCredentialStore\.read\(applicationContext\)/);
+  assert.match(worker, /remove\("relay_token"\)\.remove\("relay_url"\)\.remove\("relay_expires_at"\)/);
+  assert.match(activity, /remove\("relay_token"\)/);
   assert.match(worker, /prefs\.getString\(KEY_QUEUE, "\[\]"\)/);
   assert.match(activity, /RelayCredentialStore\.save\(this@MainActivity, token, relayUrl, expiresAt\)/);
   assert.match(activity, /if \(!credentialSaved\) return/);
