@@ -16,6 +16,8 @@ import java.util.TimeZone
 class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Remove tokens written by pre-encryption versions before any backup or retry.
+        prefs.edit().remove("relay_token").remove("relay_url").remove("relay_expires_at").commit()
         // Credentials are isolated from the durable event queue so Android backup
         // and device-transfer rules can exclude bearer tokens without losing events.
         val credentials = RelayCredentialStore.read(applicationContext)
