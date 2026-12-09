@@ -20,11 +20,11 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         prefs.edit().remove("relay_token").remove("relay_url").remove("relay_expires_at").commit()
         // Credentials are isolated from the durable event queue so Android backup
         // and device-transfer rules can exclude bearer tokens without losing events.
-        val credentials = RelayCredentialStore.read(applicationContext)
+        var credentials = RelayCredentialStore.read(applicationContext)
             ?: return@withContext Result.success()
-        val token = credentials.optString("token")
+        var token = credentials.optString("token")
         val relayUrl = credentials.optString("relayUrl")
-        val expiresAt = credentials.optString("expiresAt")
+        var expiresAt = credentials.optString("expiresAt")
         if (token.isBlank() || relayUrl.isBlank()) return@withContext Result.success()
         val expiryMillis = try {
             val formats = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX")
@@ -36,7 +36,49 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             }
             parsed ?: 0L
         } catch (_: Exception) { 0L }
-        if (expiryMillis <= System.currentTimeMillis()) return@withContext Result.retry()
+        if (expiryMillis <= System.currentTimeMillis() + 120_000L) {
+            val refreshToken = credentials.optString("refreshToken")
+            if (refreshToken.isBlank()) return@withContext Result.retry()
+            var refreshConnection: HttpURLConnection? = null
+            try {
+                refreshConnection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val body = JSONObject()
+                    .put("action", "refresh")
+                    .put("storeId", prefs.getString(KEY_STORE_ID, "").orEmpty())
+                    .put("deviceId", prefs.getString(KEY_DEVICE_ID, "").orEmpty())
+                    .put("refreshToken", refreshToken)
+                    .toString()
+                refreshConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val status = refreshConnection.responseCode
+                val stream = if (status in 200..299) refreshConnection.inputStream else refreshConnection.errorStream
+                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) return@withContext Result.retry()
+                val refreshed = JSONObject(responseText)
+                if (refreshed.optString("token").isBlank() || refreshed.optString("refreshToken").isBlank() ||
+                    refreshed.optString("storeId") != prefs.getString(KEY_STORE_ID, "").orEmpty() ||
+                    refreshed.optString("deviceId") != prefs.getString(KEY_DEVICE_ID, "").orEmpty()) {
+                    return@withContext Result.retry()
+                }
+                refreshed.put("relayUrl", relayUrl)
+                if (!RelayCredentialStore.save(applicationContext, refreshed.optString("token"), relayUrl,
+                        refreshed.optString("expiresAt"), refreshed.optString("refreshToken"))) {
+                    return@withContext Result.retry()
+                }
+                credentials = refreshed
+                token = credentials.optString("token")
+                expiresAt = credentials.optString("expiresAt")
+            } catch (_: Exception) {
+                return@withContext Result.retry()
+            } finally {
+                refreshConnection?.disconnect()
+            }
+        }
 
         synchronized(QUEUE_LOCK) {
             var queue = try { JSONArray(prefs.getString(KEY_QUEUE, "[]")) } catch (_: Exception) { JSONArray() }
