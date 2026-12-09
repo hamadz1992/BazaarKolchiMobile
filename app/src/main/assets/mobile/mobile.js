@@ -2046,16 +2046,15 @@ function relayEventForQueueRow(row,auth){
   return {store_id:String(auth.storeId),device_id:String(auth.deviceId),operation_id:String(row.id),entity_type:entityType,entity_id:entityId,event_type:eventType,schema_version:1,aggregate_version:null,payload:eventPayload,actor_user_id:String(claims.sub),created_at:row.createdAt};
 }
 async function appendRelayQueueRow(row){
-  if(!['product','customer'].includes(row?.entityType))return false;
+  if(!['product','customer','sale','customer_payment'].includes(row?.entityType))return false;
   const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl)return false;
   const event=relayEventForQueueRow(row,auth);if(!event)return false;
   const response=await fetch(auth.relayUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},body:JSON.stringify({action:'append',event})});
   const result=await response.json().catch(()=>null);
   if(!response.ok||String(result?.event?.operation_id||'')!==String(row.id)||String(result?.event?.event_type||'')!==event.event_type||String(result?.event?.store_id||'')!==String(auth.storeId))throw new Error(result?.error||'Cloud relay did not confirm the queued operation.');
   await del('queue',row.id);
-  const store=row.entityType==='product'?'products':'customers';
-  const local=(await all(store)).find(item=>String(item.id)===String(event.entity_id));
-  if(local)await put(store,{...local,relay_pending:true,local_pending:true});
+  const store=row.entityType==='product'?'products':row.entityType==='customer'?'customers':row.entityType==='sale'?'sales':null;
+  if(store){const local=(await all(store)).find(item=>String(item.id)===String(event.entity_id));if(local)await put(store,{...local,relay_pending:true,local_pending:true});}
   return true;
 }
 async function syncQueue(silent=false){
@@ -2853,7 +2852,7 @@ async function addCustomer(){
 async function payDebt(){
   const customerId=$('paymentCustomer').value, amount=Number($('paymentAmount').value||0);
   if(!customerId||amount<=0)return setStatus('اختر العميل وأدخل مبلغًا صحيحًا.','error');
-  await enqueue('customer_payment',{customerId,amount,note:$('paymentNote').value.trim()||null});
+  await enqueue('customer_payment',{customerId,payment:{id:uid(),amount,note:$('paymentNote').value.trim()||null}});
   updateLocalDebt(customerId,-amount);
   await replaceCacheRows('debtors',state.debtors||[]);
   $('paymentAmount').value='';$('paymentNote').value='';
