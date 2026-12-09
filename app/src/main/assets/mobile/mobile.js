@@ -2089,7 +2089,7 @@ function relayEventForQueueRow(row,auth){
     if(!items.length||!payload.invoiceNumber||!Array.isArray(payload.payments)||!payload.payments.length)return null;
     const subtotal=items.reduce((sum,item)=>sum+Number(item.price||0)*Number(item.quantity||0),0);
     const discount=Number(payload.discount||0),total=Math.max(0,subtotal-discount),paid=Number(payload.paid||0);
-    if(!Number.isFinite(subtotal)||!Number.isFinite(discount)||discount<0||discount>subtotal||!Number.isFinite(paid)||paid<0||(payload.customerId&&paid>total))return null;
+    if(!Number.isFinite(subtotal)||!Number.isFinite(discount)||discount<0||discount>subtotal||!Number.isFinite(paid)||paid<0||(!payload.customerId&&paid<total)||(payload.customerId&&paid>total))return null;
     const saleId=String(row.id);
     const normalizedItems=items.map(item=>{const quantity=Number(item.quantity),price=Number(item.price||0);if(!item.productId||!item.saleItemId||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(price)||price<0)return null;return {saleItemId:String(item.saleItemId),productId:String(item.productId),name:String(item.productName||'سلعة'),barcode:item.productBarcode||null,unitPrice:price,purchasePrice:0,quantity,lineTotal:Math.round(price*quantity*100)/100,itemType:'product'};});
     if(normalizedItems.some(item=>!item)||normalizedItems.some(item=>item.productId.startsWith('local-')))return null;
