@@ -80,6 +80,51 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 }
             }
         }
+        val storeId = prefs.getString(KEY_STORE_ID, "").orEmpty()
+        if (storeId.isNotBlank()) {
+            var pullConnection: HttpURLConnection? = null
+            try {
+                val cursor = prefs.getLong(KEY_CURSOR, 0L)
+                pullConnection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                val body = JSONObject().put("action", "pull").put("after", cursor).put("limit", 100).toString()
+                pullConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val status = pullConnection.responseCode
+                val stream = if (status in 200..299) pullConnection.inputStream else pullConnection.errorStream
+                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (status in 200..299) {
+                    val response = JSONObject(responseText)
+                    val events = response.optJSONArray("events") ?: JSONArray()
+                    val nextCursor = response.optLong("nextCursor", cursor)
+                    if (nextCursor < cursor) return@withContext Result.retry()
+                    synchronized(QUEUE_LOCK) {
+                        val existing = try { JSONArray(prefs.getString(KEY_INBOX, "[]")) } catch (_: Exception) { JSONArray() }
+                        val known = HashSet<String>()
+                        for (index in 0 until existing.length()) known.add(existing.optJSONObject(index)?.optString("operation_id").orEmpty())
+                        for (index in 0 until events.length()) {
+                            val event = events.optJSONObject(index) ?: continue
+                            val operationId = event.optString("operation_id")
+                            if (operationId.isBlank() || event.optString("store_id") != storeId ||
+                                !event.has("sequence") || !event.has("payload")) return@withContext Result.retry()
+                            if (known.add(operationId)) existing.put(event)
+                        }
+                        prefs.edit().putString(KEY_INBOX, existing.toString()).putLong(KEY_CURSOR, nextCursor).commit()
+                    }
+                } else if (status != 403 && status != 400) {
+                    return@withContext Result.retry()
+                }
+            } catch (_: Exception) {
+                return@withContext Result.retry()
+            } finally {
+                pullConnection?.disconnect()
+            }
+        }
         Result.success()
     }
 
@@ -90,6 +135,10 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val KEY_EXPIRES = "relay_expires_at"
         const val KEY_QUEUE = "relay_outbox"
         const val KEY_ACKS = "relay_acks"
+        const val KEY_STORE_ID = "relay_store_id"
+        const val KEY_DEVICE_ID = "relay_device_id"
+        const val KEY_CURSOR = "relay_cursor"
+        const val KEY_INBOX = "relay_inbox"
         val QUEUE_LOCK = Any()
     }
 }
