@@ -110,11 +110,12 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         for (index in 0 until events.length()) {
                             val event = events.optJSONObject(index) ?: continue
                             val operationId = event.optString("operation_id")
+                            val sequence = event.optLong("sequence", -1L)
                             if (operationId.isBlank() || event.optString("store_id") != storeId ||
-                                !event.has("sequence") || !event.has("payload")) return@withContext Result.retry()
+                                sequence <= cursor || sequence > nextCursor || !event.has("payload")) return@withContext Result.retry()
                             if (known.add(operationId)) existing.put(event)
                         }
-                        prefs.edit().putString(KEY_INBOX, existing.toString()).putLong(KEY_CURSOR, nextCursor).commit()
+                        prefs.edit().putString(KEY_INBOX, existing.toString()).putLong(KEY_CURSOR, maxOf(prefs.getLong(KEY_CURSOR, 0L), nextCursor)).commit()
                     }
                 } else if (status != 403 && status != 400) {
                     return@withContext Result.retry()
