@@ -67,7 +67,12 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         val queued = queue.optJSONObject(queueIndex) ?: continue
                         if (queued.optString("operation_id") != operationId) remaining.put(queued)
                     }
-                    prefs.edit().putString(KEY_QUEUE, remaining.toString()).commit()
+                    val acknowledgements = try { JSONArray(prefs.getString(KEY_ACKS, "[]")) } catch (_: Exception) { JSONArray() }
+                    if ((0 until acknowledgements.length()).none { acknowledgements.optString(it) == operationId }) {
+                        acknowledgements.put(operationId)
+                    }
+                    prefs.edit().putString(KEY_QUEUE, remaining.toString())
+                        .putString(KEY_ACKS, acknowledgements.toString()).commit()
                 } catch (_: Exception) {
                     return@withContext Result.retry()
                 } finally {
@@ -84,6 +89,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val KEY_URL = "relay_url"
         const val KEY_EXPIRES = "relay_expires_at"
         const val KEY_QUEUE = "relay_outbox"
+        const val KEY_ACKS = "relay_acks"
         val QUEUE_LOCK = Any()
     }
 }
