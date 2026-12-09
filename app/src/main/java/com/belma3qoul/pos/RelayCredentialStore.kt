@@ -30,7 +30,7 @@ object RelayCredentialStore {
     fun isAllowedRelayUrl(value: String): Boolean = try {
         val parsed = URL(value)
         parsed.protocol == "https" && parsed.host.equals(EXPECTED_RELAY_HOST, ignoreCase = true) &&
-            parsed.path == EXPECTED_RELAY_PATH && parsed.query == null && parsed.userInfo == null &&
+            parsed.path == EXPECTED_RELAY_PATH && parsed.query == null && parsed.ref == null && parsed.userInfo == null &&
             (parsed.port == -1 || parsed.port == 443)
     } catch (_: Exception) { false }
 
