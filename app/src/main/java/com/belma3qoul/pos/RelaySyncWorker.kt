@@ -18,10 +18,11 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // Credentials are isolated from the durable event queue so Android backup
         // and device-transfer rules can exclude bearer tokens without losing events.
-        val credentialPrefs = applicationContext.getSharedPreferences(CREDENTIALS_PREFS, Context.MODE_PRIVATE)
-        val token = credentialPrefs.getString(KEY_TOKEN, "").orEmpty()
-        val relayUrl = credentialPrefs.getString(KEY_URL, "").orEmpty()
-        val expiresAt = credentialPrefs.getString(KEY_EXPIRES, "").orEmpty()
+        val credentials = RelayCredentialStore.read(applicationContext)
+            ?: return@withContext Result.success()
+        val token = credentials.optString("token")
+        val relayUrl = credentials.optString("relayUrl")
+        val expiresAt = credentials.optString("expiresAt")
         if (token.isBlank() || relayUrl.isBlank()) return@withContext Result.success()
         val expiryMillis = try {
             val formats = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX")
@@ -135,10 +136,6 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
     companion object {
         const val PREFS = "bazaar_relay_worker"
-        const val CREDENTIALS_PREFS = "bazaar_relay_credentials"
-        const val KEY_TOKEN = "relay_token"
-        const val KEY_URL = "relay_url"
-        const val KEY_EXPIRES = "relay_expires_at"
         const val KEY_QUEUE = "relay_outbox"
         const val KEY_ACKS = "relay_acks"
         const val KEY_STORE_ID = "relay_store_id"
