@@ -1125,7 +1125,14 @@ function relayEventPatch(event){
     if(type==='product.deleted')return {store:'products',row:{...productRow,active:false,deleted:true}};
     if(!['product.created','product.updated','product.price_updated'].includes(type))
       return {error:'Unsupported product event.'};
-    return {store:'products',row:productRow};
+    let openingStockMovement=null;
+    if(type==='product.created'&&payload.openingStockMovement){
+      const movement=payload.openingStockMovement,quantity=Number(movement.quantity);
+      if(!movement.id||!Number.isFinite(quantity)||quantity<=0||Math.abs(quantity-Number(row.current_stock||0))>0.000001)
+        return {error:'Product opening stock movement is incomplete or inconsistent.'};
+      openingStockMovement={...movement,id:String(movement.id),product_id:String(row.id),type:'OPENING',quantity};
+    }
+    return {store:'products',row:productRow,openingStockMovement};
   }
   if(type.startsWith('customer.')){
     const row=payload.customer;
@@ -1946,6 +1953,24 @@ async function applyOneRelayInboxEvent(event){
           // Stock is never overwritten by product metadata events, including
           // delayed product.created events after a full bootstrap.
           next.current_stock=existing.current_stock;
+        }
+        if(patch.store==='products'&&patch.openingStockMovement){
+          const movement=patch.openingStockMovement;
+          const movementStore=tx.objectStore('inventoryMovements');
+          const movementReq=movementStore.get(movement.id);
+          movementReq.onsuccess=()=>{
+            const oldMovement=movementReq.result||null;
+            if(oldMovement&&(String(oldMovement.product_id)!==String(row.id)||
+                String(oldMovement.type)!=='OPENING'||Number(oldMovement.quantity)!==Number(movement.quantity))){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Opening stock movement ID already exists with different data.',appliedAt:new Date().toISOString()});
+              outcome='conflict';return;
+            }
+            target.put(next);
+            if(!oldMovement)movementStore.put({...movement,appliedAt:new Date().toISOString()});
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+            outcome='applied';
+          };
+          return;
         }
         target.put(next);
         inbox.put({...current,applyStatus:'applied',applyError:null,
