@@ -132,3 +132,20 @@ test('mobile sync CI does not assemble or upload an APK', async () => {
   assert.match(workflow, /testDebugUnitTest/);
   assert.doesNotMatch(workflow, /assembleDebug|upload-artifact|app-debug\.apk/);
 });
+
+test('offline returns are queued only for cloud-confirmed sales and use the Windows return contract', () => {
+  assert.match(source, /if\(!sale\?\.cloud_relayed\|\|!ret\?\.id\|\|!saleId\|\|!items\.length\)return null/);
+  assert.match(source, /eventType='return\.created';entityType='return'/);
+  assert.match(source, /discountFactor=subtotal>0\?Math\.max\(0,Math\.min\(1,saleTotal\/subtotal\)\):0/);
+  assert.match(source, /enqueue\('return',\{saleId:String\(full\.id\),return:ret,items:returnItems\}\)/);
+});
+
+test('background relay inbox is not enabled until a coordinated snapshot cursor exists', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
+  const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
+  assert.match(worker, /prefs\.getBoolean\(KEY_BOOTSTRAP_READY, false\)/);
+  assert.match(worker, /putString\(KEY_INBOX, existing\.toString\(\)\)/);
+  assert.match(activity, /acknowledgeRelayInbox\(sequence: Long\)/);
+  assert.match(activity, /KEY_BOOTSTRAP_READY, true/);
+});
