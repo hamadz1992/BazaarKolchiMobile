@@ -1012,15 +1012,17 @@ let relayPullBusy=false;
 async function getRelayToken(forceRefresh=false){
   const cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
   const expiresAt=Date.parse(cached?.expiresAt||'')||0;
-  if(!forceRefresh&&cached?.token&&expiresAt>Date.now()+120000&&cached?.relayUrl){
-    return cached;
-  }
+  if(!forceRefresh&&cached?.token&&expiresAt>Date.now()&&cached?.relayUrl)return cached;
   if(!state.online||!activeApiBase||!token())return cached?.token&&expiresAt>Date.now()?cached:null;
-  const issued=await api('/mobile/relay-token',{
-    method:'POST',
-    body:JSON.stringify({deviceId:deviceId()}),
-    preserveConnection:true
-  });
+  let issued;
+  try{
+    issued=await api('/mobile/relay-token',{
+      method:'POST',body:JSON.stringify({deviceId:deviceId()}),preserveConnection:true
+    });
+  }catch(error){
+    if(cached?.token&&expiresAt>Date.now())return cached;
+    throw error;
+  }
   if(!issued?.token||!issued?.relayUrl||!issued?.expiresAt)throw new Error('Relay token response is incomplete.');
   const value={id:RELAY_TOKEN_META_ID,token:issued.token,expiresAt:issued.expiresAt,
     relayUrl:issued.relayUrl,storeId:String(issued.storeId||''),deviceId:String(issued.deviceId||'')};
@@ -1989,20 +1991,59 @@ async function applyPendingRelayInbox(limit=100){
   }finally{relayApplyBusy=false}
 }
 
+function relayClaims(tokenValue){
+  try{const part=String(tokenValue||'').split('.')[1];if(!part)return null;const value=part.replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(atob(value+'='.repeat((4-value.length%4)%4)))}catch{return null}
+}
+function relayEventForQueueRow(row,auth){
+  const payload=row?.payload||{},claims=relayClaims(auth?.token);
+  if(!claims?.sub||!auth?.storeId||!auth?.deviceId||String(row.deviceId)!==String(auth.deviceId))return null;
+  let eventType='',entityType='',entityId='',eventPayload={};
+  if(row.entityType==='customer'){
+    if(!payload.id||!String(payload.name||'').trim())return null;
+    eventType='customer.created';entityType='customer';entityId=String(payload.id);
+    eventPayload={customer:{id:String(payload.id),name:String(payload.name).trim(),phone:payload.phone||null,address:payload.address||null,note:payload.note||null,is_default:false,active:true,created_at:row.createdAt,updated_at:row.createdAt}};
+  }else if(row.entityType==='product'){
+    const stock=Number(payload.stock||0);
+    if(!payload.id||!String(payload.name||'').trim()||!Number.isFinite(stock)||stock<0)return null;
+    eventType='product.created';entityType='product';entityId=String(payload.id);
+    const barcode=payload.barcode||null;
+    const barcodes=[...new Set([barcode,...(Array.isArray(payload.barcodes)?payload.barcodes:[])].map(x=>String(x||'').trim()).filter(Boolean))];
+    eventPayload={product:{id:String(payload.id),barcode,name:String(payload.name).trim(),category_id:payload.categoryId||null,unit_id:payload.unitId||null,purchase_price:Number(payload.purchasePrice||0),sale_price:Number(payload.salePrice||0),current_stock:stock,minimum_stock:Number(payload.minimumStock||0),active:payload.active!==false,created_at:row.createdAt,updated_at:row.createdAt},barcodes};
+    if(stock>0){
+      const movementId=String(payload.openingStockMovementId||'');if(!movementId)return null;
+      eventPayload.openingStockMovement={id:movementId,quantity:stock,type:'OPENING',note:'رصيد افتتاحي',created_at:row.createdAt};
+    }
+  }else return null;
+  return {store_id:String(auth.storeId),device_id:String(auth.deviceId),operation_id:String(row.id),entity_type:entityType,entity_id:entityId,event_type:eventType,schema_version:1,aggregate_version:null,payload:eventPayload,actor_user_id:String(claims.sub),created_at:row.createdAt};
+}
+async function appendRelayQueueRow(row){
+  if(!['product','customer'].includes(row?.entityType))return false;
+  const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl)return false;
+  const event=relayEventForQueueRow(row,auth);if(!event)return false;
+  const response=await fetch(auth.relayUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},body:JSON.stringify({action:'append',event})});
+  const result=await response.json().catch(()=>null);
+  if(!response.ok||String(result?.event?.operation_id||'')!==String(row.id)||String(result?.event?.event_type||'')!==event.event_type||String(result?.event?.store_id||'')!==String(auth.storeId))throw new Error(result?.error||'Cloud relay did not confirm the queued operation.');
+  await del('queue',row.id);
+  const store=row.entityType==='product'?'products':'customers';
+  const local=(await all(store)).find(item=>String(item.id)===String(event.entity_id));
+  if(local)await put(store,{...local,relay_pending:true,local_pending:true});
+  return true;
+}
 async function syncQueue(silent=false){
-  if(!state.online||!activeApiBase)return 0;
+  if(!state.online)return 0;
   let totalOk=0;
   const priorities={product:1,customer:1,customer_payment:2,sale:3,expense:4};
   const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
   for(const row of rows){
-    try{
-      const result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload}),preserveConnection:true});
-      if(result?.applied||result?.duplicate){await del('queue',row.id);totalOk++;}
-    }catch{}
+    let applied=false;
+    if(activeApiBase){
+      try{const result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload}),preserveConnection:true});if(result?.applied||result?.duplicate)applied=true}catch{}
+    }
+    if(!applied){try{applied=await appendRelayQueueRow(row)}catch(error){console.warn('[BAZAAR-RELAY] Outbound queue item deferred:',error?.message||error)}}
+    if(applied){if((await all('queue')).some(item=>String(item.id)===String(row.id)))await del('queue',row.id);totalOk++}
   }
   await reconcileLocalReferences().catch(()=>{});
-  await renderQueue();
-  return totalOk;
+  await renderQueue();return totalOk;
 }
 
 async function syncNow(){
@@ -2849,7 +2890,8 @@ async function saveProduct(){
     barcodes:[...new Set([$('productBarcode').value.trim(),...String($('productBarcodesExtra')?.value||'').split(/[\n,;]+/).map(x=>x.trim())].filter(Boolean))],
     categoryId:$('productCategory').value||null,unitId:$('productUnit').value||null,
     purchasePrice:Number($('productPurchase').value||0),salePrice:Number($('productSale').value||0),
-    stock:Number($('productStock').value||0),minimumStock:Number($('productMinimum').value||0),active:true
+    stock:Number($('productStock').value||0),minimumStock:Number($('productMinimum').value||0),
+    openingStockMovementId:Number($('productStock').value||0)>0?uid():null,active:true
   };
   try{
     if(productEditId){
