@@ -1063,27 +1063,37 @@ const RELAY_TOKEN_META_ID='mobile-relay-token';
 const RELAY_CURSOR_META_ID='mobile-relay-cursor';
 let relayPullBusy=false;
 
-function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt),String(value.storeId||''),String(value.deviceId||''));}catch{}}
+function readNativeRelayCredentials(){try{const raw=window.AndroidAuth?.getRelayCredentials?.();return raw?JSON.parse(raw):null;}catch{return null;}}
+function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&value.refreshToken&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt),String(value.refreshToken),String(value.storeId||''),String(value.deviceId||''));}catch{}}
+async function cacheRelayAccessCredential(value){const cached={id:RELAY_TOKEN_META_ID,token:value.token,expiresAt:value.expiresAt,relayUrl:value.relayUrl,storeId:String(value.storeId||''),deviceId:String(value.deviceId||'')};await put('meta',cached);persistNativeRelayCredentials(value);return cached;}
+async function refreshRelayCredentialOffline(source){
+  if(!source?.refreshToken||!source?.relayUrl||!source?.storeId||!source?.deviceId)return null;
+  const response=await fetch(source.relayUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'refresh',storeId:String(source.storeId),deviceId:String(source.deviceId),refreshToken:String(source.refreshToken)})});
+  const issued=await response.json().catch(()=>null);
+  if(!response.ok||!issued?.token||!issued?.refreshToken||!issued?.expiresAt)throw new Error(issued?.error||'تعذر تجديد صلاحية المزامنة السحابية.');
+  return cacheRelayAccessCredential({id:RELAY_TOKEN_META_ID,...issued});
+}
 async function getRelayToken(forceRefresh=false){
   const cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
-  const expiresAt=Date.parse(cached?.expiresAt||'')||0;
-  if(!forceRefresh&&cached?.token&&expiresAt>Date.now()&&cached?.relayUrl){persistNativeRelayCredentials(cached);return cached;}
-  if(!state.online||!activeApiBase||!token()){if(cached?.token&&expiresAt>Date.now())persistNativeRelayCredentials(cached);return cached?.token&&expiresAt>Date.now()?cached:null;}
-  let issued;
-  try{
-    issued=await api('/mobile/relay-token',{
-      method:'POST',body:JSON.stringify({deviceId:deviceId()}),preserveConnection:true
-    });
-  }catch(error){
-    if(cached?.token&&expiresAt>Date.now())return cached;
-    throw error;
+  const native=readNativeRelayCredentials();
+  const source=native?.refreshToken?native:cached;
+  const expiresAt=Date.parse(source?.expiresAt||'')||0;
+  if(!forceRefresh&&source?.token&&expiresAt>Date.now()&&source?.relayUrl){if(native?.refreshToken)persistNativeRelayCredentials(native);return source;}
+  if(state.online&&activeApiBase&&token()){
+    try{
+      const issued=await api('/mobile/relay-token',{method:'POST',body:JSON.stringify({deviceId:deviceId()}),preserveConnection:true});
+      if(!issued?.token||!issued?.relayUrl||!issued?.expiresAt||!issued?.refreshToken)throw new Error('Relay token response is incomplete.');
+      return await cacheRelayAccessCredential({id:RELAY_TOKEN_META_ID,...issued});
+    }catch(error){
+      if(!source?.refreshToken&&expiresAt<=Date.now())throw error;
+    }
   }
-  if(!issued?.token||!issued?.relayUrl||!issued?.expiresAt)throw new Error('Relay token response is incomplete.');
-  const value={id:RELAY_TOKEN_META_ID,token:issued.token,expiresAt:issued.expiresAt,
-    relayUrl:issued.relayUrl,storeId:String(issued.storeId||''),deviceId:String(issued.deviceId||'')};
-  await put('meta',value);
-  persistNativeRelayCredentials(value);
-  return value;
+  if(source?.refreshToken){
+    try{return await refreshRelayCredentialOffline(source);}
+    catch(error){if(expiresAt<=Date.now())throw error;}
+  }
+  if(source?.token&&expiresAt>Date.now())return source;
+  return null;
 }
 
 async function pullRelayInbox(){
