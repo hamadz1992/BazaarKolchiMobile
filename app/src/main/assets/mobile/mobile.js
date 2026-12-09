@@ -1074,7 +1074,7 @@ async function pullRelayInbox(){
       const nextCursor=Number(result.nextCursor);
       if(events.length&&maxSequence>nextCursor)throw new Error('Relay cursor precedes an event sequence.');
       if(events.length===100&&nextCursor<=cursor)throw new Error('Relay cursor did not advance.');
-      await put('meta',{id:RELAY_CURSOR_META_ID,sequence:nextCursor,updatedAt:new Date().toISOString()});
+      await put('meta',{id:RELAY_CURSOR_META_ID,sequence:nextCursor,storeId:String(auth.storeId),updatedAt:new Date().toISOString()});
       cursor=nextCursor;
       if(events.length<100)break;
     }
