@@ -24,6 +24,15 @@ object RelayCredentialStore {
     private const val KEY_ALIAS = "bazaar.mobile.relay.credentials.v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val TAG_BITS = 128
+    private const val EXPECTED_RELAY_HOST = "sfkexloenuyjkofkrktl.supabase.co"
+    private const val EXPECTED_RELAY_PATH = "/functions/v1/mobile-sync-relay"
+
+    fun isAllowedRelayUrl(value: String): Boolean = try {
+        val parsed = URL(value)
+        parsed.protocol == "https" && parsed.host.equals(EXPECTED_RELAY_HOST, ignoreCase = true) &&
+            parsed.path == EXPECTED_RELAY_PATH && parsed.query == null && parsed.userInfo == null &&
+            (parsed.port == -1 || parsed.port == 443)
+    } catch (_: Exception) { false }
 
     private fun secretKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -45,7 +54,7 @@ object RelayCredentialStore {
     }
 
     fun save(context: Context, token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String): Boolean {
-        if (token.isBlank() || relayUrl.isBlank() || expiresAt.isBlank() || refreshToken.isBlank() || storeId.isBlank() || deviceId.isBlank()) return false
+        if (token.isBlank() || !isAllowedRelayUrl(relayUrl) || expiresAt.isBlank() || refreshToken.isBlank() || storeId.isBlank() || deviceId.isBlank()) return false
         return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, secretKey())
@@ -82,8 +91,7 @@ object RelayCredentialStore {
     fun refresh(context: Context): JSONObject? {
         val credentials = read(context) ?: return null
         val relayUrl = credentials.optString("relayUrl")
-        val parsed = try { URL(relayUrl) } catch (_: Exception) { return null }
-        if (parsed.protocol != "https" || parsed.host.isBlank()) return null
+        if (!isAllowedRelayUrl(relayUrl)) return null
         var connection: HttpURLConnection? = null
         return try {
             connection = (parsed.openConnection() as HttpURLConnection).apply {
@@ -143,7 +151,7 @@ object RelayCredentialStore {
             cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(TAG_BITS, iv))
             val credentials = JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
             if (credentials.optString("token").isBlank() ||
-                credentials.optString("relayUrl").isBlank() ||
+                !isAllowedRelayUrl(credentials.optString("relayUrl")) ||
                 credentials.optString("expiresAt").isBlank() ||
                 credentials.optString("refreshToken").isBlank() ||
                 credentials.optString("storeId").isBlank() ||
