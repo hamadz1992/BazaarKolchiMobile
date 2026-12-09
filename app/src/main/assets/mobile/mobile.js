@@ -2069,10 +2069,12 @@ async function appendRelayQueueRow(row){
   if(!['product','customer','sale','customer_payment'].includes(row?.entityType))return false;
   const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl)return false;
   const event=relayEventForQueueRow(row,auth);if(!event)return false;
+  try{window.AndroidAuth?.enqueueRelayEvent?.(JSON.stringify(event))}catch{}
   const response=await fetch(auth.relayUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},body:JSON.stringify({action:'append',event})});
   const result=await response.json().catch(()=>null);
   if(!response.ok||String(result?.event?.operation_id||'')!==String(row.id)||String(result?.event?.event_type||'')!==event.event_type||String(result?.event?.store_id||'')!==String(auth.storeId))throw new Error(result?.error||'Cloud relay did not confirm the queued operation.');
   await del('queue',row.id);
+  try{window.AndroidAuth?.acknowledgeRelayEvent?.(String(row.id))}catch{}
   const store=row.entityType==='product'?'products':row.entityType==='customer'?'customers':row.entityType==='sale'?'sales':null;
   if(store){const local=(await all(store)).find(item=>String(item.id)===String(event.entity_id));if(local)await put(store,{...local,relay_pending:true,local_pending:true});}
   return true;
