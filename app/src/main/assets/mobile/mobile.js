@@ -802,15 +802,7 @@ async function reconcileLocalReferences(){
     if(row.entityType==='sale'){
       row.payload={...row.payload,customerId:replace(row.payload.customerId,customerMap),items:(row.payload.items||[]).map(i=>({...i,productId:replace(i.productId,productMap)}))};
       await put('queue',row);
-    }else if(row.entityType==='return'){
-    const ret=payload.return,saleId=String(payload.saleId||ret?.sale_id||'');
-    const sale=(state.sales||[]).find(item=>String(item.id)===saleId);
-    const items=Array.isArray(payload.items)?payload.items:[];
-    if(!sale?.cloud_relayed||!ret?.id||!saleId||!items.length)return null;
-    if(items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||!Number.isFinite(Number(item.refundTotal))||Number(item.refundTotal)<0))return null;
-    eventType='return.created';entityType='return';entityId=String(ret.id);
-    eventPayload={saleId,return:{...ret,sale_id:saleId},items};
-  }else if(row.entityType==='customer_payment'){
+    }else if(row.entityType==='customer_payment'){
       row.payload={...row.payload,customerId:replace(row.payload.customerId,customerMap)};
       await put('queue',row);
     }
@@ -2105,6 +2097,14 @@ function relayEventForQueueRow(row,auth){
     if(paymentRows.some(payment=>!payment.id||!Number.isFinite(payment.amount)||payment.amount<0)||Math.round(paymentRows.reduce((sum,payment)=>sum+payment.amount,0)*100)!==Math.round(paid*100))return null;
     eventType='sale.created';entityType='sale';entityId=saleId;
     eventPayload={sale:{id:saleId,invoice_number:String(payload.invoiceNumber),customer_id:payload.customerId||null,created_at:row.createdAt,payment_method:String(payload.paymentMethod||'cash'),subtotal,discount,total,paid,change_amount:Math.max(0,paid-total),status:'completed'},items:normalizedItems,payments:paymentRows,generatedCustomerPayments:[],paymentAllocations:[]};
+  }else if(row.entityType==='return'){
+    const ret=payload.return,saleId=String(payload.saleId||ret?.sale_id||'');
+    const sale=(state.sales||[]).find(item=>String(item.id)===saleId);
+    const items=Array.isArray(payload.items)?payload.items:[];
+    if(!sale?.cloud_relayed||!ret?.id||!saleId||!items.length)return null;
+    if(items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||!Number.isFinite(Number(item.refundTotal))||Number(item.refundTotal)<0))return null;
+    eventType='return.created';entityType='return';entityId=String(ret.id);
+    eventPayload={saleId,return:{...ret,sale_id:saleId},items};
   }else if(row.entityType==='customer_payment'){
     const payment=payload.payment||{};
     if(!payload.customerId||!payment.id||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)return null;
