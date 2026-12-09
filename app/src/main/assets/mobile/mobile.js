@@ -1013,11 +1013,12 @@ const RELAY_TOKEN_META_ID='mobile-relay-token';
 const RELAY_CURSOR_META_ID='mobile-relay-cursor';
 let relayPullBusy=false;
 
+function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt));}catch{}}
 async function getRelayToken(forceRefresh=false){
   const cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
   const expiresAt=Date.parse(cached?.expiresAt||'')||0;
-  if(!forceRefresh&&cached?.token&&expiresAt>Date.now()&&cached?.relayUrl)return cached;
-  if(!state.online||!activeApiBase||!token())return cached?.token&&expiresAt>Date.now()?cached:null;
+  if(!forceRefresh&&cached?.token&&expiresAt>Date.now()&&cached?.relayUrl){persistNativeRelayCredentials(cached);return cached;}
+  if(!state.online||!activeApiBase||!token()){if(cached?.token&&expiresAt>Date.now())persistNativeRelayCredentials(cached);return cached?.token&&expiresAt>Date.now()?cached:null;}
   let issued;
   try{
     issued=await api('/mobile/relay-token',{
@@ -1031,6 +1032,7 @@ async function getRelayToken(forceRefresh=false){
   const value={id:RELAY_TOKEN_META_ID,token:issued.token,expiresAt:issued.expiresAt,
     relayUrl:issued.relayUrl,storeId:String(issued.storeId||''),deviceId:String(issued.deviceId||'')};
   await put('meta',value);
+  persistNativeRelayCredentials(value);
   return value;
 }
 
