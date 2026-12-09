@@ -1,43 +1,53 @@
-# Android cloud mirror and offline sync — work plan
+# Android cloud mirror and offline sync — verified implementation status
 
-## Existing baseline
+## Authority and identity
 
-The app is a WebView-based Android POS with IndexedDB stores and a relay inbox foundation. The current RelaySyncWorker persists a JSON outbox/inbox in SharedPreferences and periodically sends/pulls relay envelopes when a token is available. The WebView also has its own IndexedDB sync state. These two persistence paths must be reconciled into one authoritative durable queue/cursor contract before production sync is enabled. The relay bearer token, rotating refresh token, URL, expiry, store ID, and device ID are now encrypted together with a device-bound AES-GCM key in Android Keystore. The ciphertext is stored in a separate SharedPreferences file (`bazaar_relay_credentials`), and Android cloud-backup/device-transfer rules exclude that file while preserving the durable event queue. Legacy plaintext token fields from older app versions are purged. A restored device must obtain a fresh credential because its Keystore key is not transferred. The relay Edge Function now has a device-scoped refresh action; Android's WebView and WorkManager can rotate the credential while Windows is offline. Rotation uses a single-use hash and a two-minute idempotent retry window. This code requires the new Supabase migration and Edge Function deployment before it can work against the live project.
+- Windows PostgreSQL remains the canonical business and financial source of truth.
+- Supabase is a relay/mirror, not the canonical financial database or identity provider.
+- Android keeps its local IndexedDB cache for offline UI operation.
+- This phase has one local application user. Do not add employee management or Supabase Auth staff identities.
+- Device identity/authorization is separate from local actor attribution. Never replicate password hashes or local sessions.
 
-## Current identity scope
+## Implemented in the current branch
 
-The current deployment has one local application user and no employees. Do not add employee management, employee accounts, or Supabase Auth staff identities in this phase. Device identity and device authorization remain separate from the local user's business attribution. Keep any actor identifier minimal and never embed local password hashes or signing secrets in the APK.
+- Relay credentials (short-lived access JWT, rotating refresh secret, endpoint, expiry, store ID and device ID) are encrypted together using AES-GCM with an Android Keystore key.
+- The relay credential SharedPreferences file is excluded from cloud backup and device transfer; the durable event queue is not excluded.
+- Legacy plaintext bearer-token preference keys are purged.
+- Relay URLs are pinned to the configured Supabase project host and exact Edge Function path before use.
+- Android requests an access credential from the authenticated Windows API when available. It can rotate the device refresh credential directly through the Supabase Edge Function while Windows is offline.
+- Refresh secrets do not cross the JavaScript bridge; the native Android layer performs the refresh request and persists the rotated credentials.
+- The WebView IndexedDB queue converts supported queued product, customer, sale, customer-payment and return operations into typed relay envelopes with stable operation IDs. It verifies the returned operation/store/event identity before acknowledging the IndexedDB row.
+- A native WorkManager worker retries its durable relay queue/inbox when network connectivity returns. Native and WebView queue paths are still separate persistence owners; stable operation IDs and relay idempotency reduce duplicate effects but do not constitute a unified queue/cursor.
+- Inbound relay envelopes are persisted in IndexedDB before cursor advancement. Supported event application is transactional with inbox status. Unsupported or financially incomplete events remain blocked/conflicted rather than being silently skipped.
+- Android applies the revisioned sale-update contract only after validating before/after sale, stock and customer-ledger state. A new device does not start incremental relay pull without a complete historical bootstrap cursor.
 
-## Target behavior
+## Verified automated checks
 
-- Android local storage is the immediate read/write source for the phone UI and remains usable without internet.
-- Supabase provides cloud availability and a mirror, but the APK never receives direct service-role access.
-- Windows PostgreSQL remains the authoritative source for canonical financial records.
-- The app can pull permitted catalog/customer/business data from the cloud while Windows is offline.
-- Offline operations are durably queued with stable device_id and operation_id before being acknowledged to the UI.
-- Retries, app restarts, reboots, and multiple devices cannot duplicate sales, payments, returns, allocations, or stock movements.
-- Conflict and rejected-operation states are visible; dependent later events do not silently skip an unresolved financial conflict.
+Latest observed GitHub Actions run on this branch:
+- Mobile Sync CI run `48388110775`, commit `38b8077ed80d59845a44c30d05f0ff6a2158e86e`: completed successfully.
+- Node mobile relay contract tests passed.
+- Android Gradle unit-test task `testDebugUnitTest` passed. CI deliberately does not assemble or publish an APK.
 
-## Required implementation work
+Backend branch `feature/supabase-operational-mirror`:
+- PostgreSQL CI run `48386522351`, commit `50bd801a`: completed successfully.
+- Fresh migrations, financial integration tests, sync integration tests, relay/mirror migration security tests, unit/security checks and Edge Function type checks passed in CI's isolated environment.
 
-1. Define one durable queue and cursor contract; avoid split-brain between SharedPreferences and IndexedDB. The credential-file backup exclusion is in place, but it does not solve the queue/cursor split.
-2. Implement full versioned bootstrap from the cloud mirror, including a consistent snapshot cursor and historical baselines for returns, stock movements, and customer-payment allocations.
-3. Implement typed outbound events and schema-version validation. Generic `POST /sync` bodies must not be forwarded as relay envelopes.
-4. Complete sale revision and payment-allocation event contracts; financial changes must not be represented by incomplete snapshots.
-5. Apply inbound events transactionally to local IndexedDB with idempotency, tombstones, and sequence/cursor validation.
-6. Add secure device-token renewal that remains valid when Windows is offline; no shared signing secret or service-role key may ship in the APK. The existing relay JWT lifetime cap of 24 hours is not a durable offline renewal design.
-7. Use WorkManager for durable retry after connectivity returns, app restarts, and device reboots. FCM is only a wake-up hint, not the source of truth. WorkManager now renews short-lived access credentials through the Supabase relay when Windows is offline. Device revocation, permission refresh after a role change, and staging verification remain open.
-8. Test airplane mode, Windows-offline mode, cloud outage, process death, duplicate delivery, out-of-order delivery, multi-device writes, token expiry, interrupted bootstrap, and local restore.
+These CI results verify automated repository tests only. They do not prove live Supabase deployment, a real-device test, or end-to-end multi-device shop operation.
 
-## Release gates
+## Remaining release blockers
 
-Do not report sync as enabled until:
-- the operational mirror schema and RLS are deployed and tested in staging;
-- one durable Android queue/cursor is selected and migration from the existing split state is safe;
-- snapshot bootstrap and historical financial baselines reconcile;
-- token renewal/revocation works without Windows connectivity;
-- all offline, duplicate, out-of-order, multi-device, restart, and restore tests pass.
+1. Select and implement one authoritative durable Android outbox/inbox/cursor owner, including safe migration of pending operations from both existing stores. Do not rely on deduplication as a substitute for queue ownership.
+2. Finish and exercise complete event coverage for every offline operation the UI permits. Events that are unsupported must stay queued and visibly blocked; they must not be dropped as successful.
+3. Complete coordinated first-device snapshot/bootstrap and historical baselines for sales, payments, allocations, returns and stock movements. Do not seed a relay cursor from a partial or timestamp-only snapshot.
+4. Verify device revocation and permission changes, including how existing device refresh credentials are invalidated after a local user permission change.
+5. Run disposable end-to-end tests covering Windows offline, Supabase outage, airplane mode, process death, reboot, duplicate/out-of-order delivery, simultaneous WebView/WorkManager execution, refresh response loss/replay, multi-device conflicts and snapshot interruption.
+6. Run a staging rollout with the exact Supabase migrations, Edge Function and Windows environment configuration. Production data import remains a separate, explicitly approved operation.
 
-## Safety
+## Rollout boundary
 
-Do not report sync as enabled until all release gates pass. Do not build an APK as part of this work unless separately requested.
+- The refresh migration and Edge Function changes are committed but are not deployed to the linked live Supabase project.
+- The operational `app` schema is still a restricted foundation; it does not yet contain the complete operational business mirror or production business rows.
+- The shop PostgreSQL schema has not been modified by these repository changes.
+- No production data has been uploaded.
+- No APK has been built or published.
+- Do not enable production cloud sync until all release blockers above pass in staging and the operator explicitly approves rollout.
