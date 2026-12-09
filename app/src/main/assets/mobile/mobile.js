@@ -1085,7 +1085,7 @@ async function getRelayToken(forceRefresh=false){
       if(!issued?.token||!issued?.relayUrl||!issued?.expiresAt||!issued?.refreshToken)throw new Error('Relay token response is incomplete.');
       return await cacheRelayAccessCredential({id:RELAY_TOKEN_META_ID,...issued});
     }catch(error){
-      if(!source?.refreshToken&&expiresAt<=Date.now())throw error;
+      if(!window.AndroidAuth?.refreshRelayCredentials&&expiresAt<=Date.now())throw error;
     }
   }
   if(source?.token&&source?.relayUrl){
