@@ -1062,11 +1062,12 @@ async function enqueue(entityType,payload){
 const RELAY_TOKEN_META_ID='mobile-relay-token';
 const RELAY_CURSOR_META_ID='mobile-relay-cursor';
 let relayPullBusy=false;
+let relayAccessCredentialMemory=null;
 
 function isTrustedRelayUrl(value){try{const url=new URL(String(value||''));return url.protocol==='https:'&&url.hostname==='sfkexloenuyjkofkrktl.supabase.co'&&url.pathname==='/functions/v1/mobile-sync-relay'&&!url.username&&!url.password&&!url.search&&!url.hash;}catch{return false;}}
 function readNativeRelayCredentials(){try{const raw=window.AndroidAuth?.getRelayCredentials?.();return raw?JSON.parse(raw):null;}catch{return null;}}
 function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&value.refreshToken&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt),String(value.refreshToken),String(value.storeId||''),String(value.deviceId||''));}catch{}}
-async function cacheRelayAccessCredential(value){if(!isTrustedRelayUrl(value?.relayUrl))throw new Error('Relay endpoint is not trusted.');const cached={id:RELAY_TOKEN_META_ID,token:value.token,expiresAt:value.expiresAt,relayUrl:value.relayUrl,storeId:String(value.storeId||''),deviceId:String(value.deviceId||'')};await put('meta',cached);persistNativeRelayCredentials(value);return cached;}
+async function cacheRelayAccessCredential(value){if(!isTrustedRelayUrl(value?.relayUrl))throw new Error('Relay endpoint is not trusted.');const cached={id:RELAY_TOKEN_META_ID,expiresAt:value.expiresAt,relayUrl:value.relayUrl,storeId:String(value.storeId||''),deviceId:String(value.deviceId||'')};await put('meta',cached);persistNativeRelayCredentials(value);relayAccessCredentialMemory={...value};return relayAccessCredentialMemory;}
 async function refreshRelayCredentialOffline(source){
   if(!window.AndroidAuth?.refreshRelayCredentials)return null;
   const raw=window.AndroidAuth.refreshRelayCredentials();
@@ -1075,9 +1076,10 @@ async function refreshRelayCredentialOffline(source){
   return cacheRelayAccessCredential({id:RELAY_TOKEN_META_ID,...issued});
 }
 async function getRelayToken(forceRefresh=false){
-  const cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
+  let cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
+  if(cached?.token){const sanitized={...cached};delete sanitized.token;await put('meta',sanitized);cached=sanitized;}
   const native=readNativeRelayCredentials();
-  const candidate=native?.token?native:cached;
+  const candidate=native?.token?native:(relayAccessCredentialMemory?.token?relayAccessCredentialMemory:cached);
   const source=candidate?.relayUrl&&isTrustedRelayUrl(candidate.relayUrl)?candidate:null;
   const expiresAt=Date.parse(source?.expiresAt||'')||0;
   if(!forceRefresh&&source?.token&&expiresAt>Date.now()&&source?.relayUrl){if(native?.refreshToken)persistNativeRelayCredentials(native);return source;}
