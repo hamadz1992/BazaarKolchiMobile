@@ -715,6 +715,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun takeRelayAcknowledgements(): String {
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                val value = prefs.getString(RelaySyncWorker.KEY_ACKS, "[]") ?: "[]"
+                prefs.edit().putString(RelaySyncWorker.KEY_ACKS, "[]").commit()
+                return value
+            }
+        }
+
+        @JavascriptInterface
         fun acknowledgeRelayEvent(operationId: String) {
             if (operationId.isBlank()) return
             synchronized(RelaySyncWorker.QUEUE_LOCK) {
