@@ -1063,9 +1063,10 @@ const RELAY_TOKEN_META_ID='mobile-relay-token';
 const RELAY_CURSOR_META_ID='mobile-relay-cursor';
 let relayPullBusy=false;
 
+function isTrustedRelayUrl(value){try{const url=new URL(String(value||''));return url.protocol==='https:'&&url.hostname==='sfkexloenuyjkofkrktl.supabase.co'&&url.pathname==='/functions/v1/mobile-sync-relay'&&!url.username&&!url.password&&!url.search&&!url.hash;}catch{return false;}}
 function readNativeRelayCredentials(){try{const raw=window.AndroidAuth?.getRelayCredentials?.();return raw?JSON.parse(raw):null;}catch{return null;}}
 function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&value.refreshToken&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt),String(value.refreshToken),String(value.storeId||''),String(value.deviceId||''));}catch{}}
-async function cacheRelayAccessCredential(value){const cached={id:RELAY_TOKEN_META_ID,token:value.token,expiresAt:value.expiresAt,relayUrl:value.relayUrl,storeId:String(value.storeId||''),deviceId:String(value.deviceId||'')};await put('meta',cached);persistNativeRelayCredentials(value);return cached;}
+async function cacheRelayAccessCredential(value){if(!isTrustedRelayUrl(value?.relayUrl))throw new Error('Relay endpoint is not trusted.');const cached={id:RELAY_TOKEN_META_ID,token:value.token,expiresAt:value.expiresAt,relayUrl:value.relayUrl,storeId:String(value.storeId||''),deviceId:String(value.deviceId||'')};await put('meta',cached);persistNativeRelayCredentials(value);return cached;}
 async function refreshRelayCredentialOffline(source){
   if(!window.AndroidAuth?.refreshRelayCredentials)return null;
   const raw=window.AndroidAuth.refreshRelayCredentials();
