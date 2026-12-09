@@ -2030,7 +2030,6 @@ async function appendRelayQueueRow(row){
   return true;
 }
 async function syncQueue(silent=false){
-  if(!state.online)return 0;
   let totalOk=0;
   const priorities={product:1,customer:1,customer_payment:2,sale:3,expense:4};
   const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
@@ -2071,8 +2070,9 @@ async function syncNow(){
     }
   }
   if(!reachable){
-    // A still-valid relay token lets this phone receive events even while the
-    // shop computer is offline. No new token can be minted until Bazaar API returns.
+    // Use a previously issued relay token to append supported queued creates
+    // and receive cloud events even while the shop computer is offline.
+    await syncQueue(true);
     const received=await pullRelayInbox();
     if(received){renderAll();return setStatus('تم استلام تحديثات جديدة وحفظها محليًا.','ok',{action:true});}
     return setStatus('لا يمكن الوصول إلى خادم نقطة البيع حاليًا.','warn');
@@ -4453,8 +4453,9 @@ async function initMobile(){
     await syncQueue(true);
     await bootstrap(false,true);
   }
-  // If the Windows API is still unavailable, an unexpired relay token can
-  // receive remote events independently of the shop computer.
+  // If the Windows API is still unavailable, the cached relay token can
+  // send supported creates and receive remote events independently.
+  await syncQueue(true);
   await pullRelayInbox();
   renderAll()
 });
@@ -4489,6 +4490,7 @@ async function initMobile(){
           try{
             if(connectionMode()==='auto') await recoverConnection('periodic-route-check');
             const pending=(await all('queue')).length;
+            if(pending>0)await syncQueue(true);
             const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=10000;
             if(fullSnapshotDue && pending===0){
               await bootstrap(true,true);
