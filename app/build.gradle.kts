@@ -41,6 +41,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
     implementation("androidx.webkit:webkit:1.13.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
 
     // Native barcode scanner: CameraX + ZXing-C++.
     // This replaces the WebView BarcodeDetector for Android devices and
