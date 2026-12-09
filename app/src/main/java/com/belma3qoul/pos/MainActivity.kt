@@ -676,11 +676,11 @@ class MainActivity : AppCompatActivity() {
         fun getToken(): String = getSharedPreferences("auth", MODE_PRIVATE).getString("token", "") ?: ""
 
         @JavascriptInterface
-        fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String, storeId: String, deviceId: String) {
-            if (token.isBlank() || token.length > 8192 || expiresAt.isBlank()) return
+        fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String) {
+            if (token.isBlank() || token.length > 8192 || expiresAt.isBlank() || refreshToken.isBlank() || refreshToken.length > 128) return
             val parsed = try { URL(relayUrl) } catch (_: Exception) { return }
             if (parsed.protocol != "https" || parsed.host.isBlank()) return
-            val credentialSaved = RelayCredentialStore.save(this@MainActivity, token, relayUrl, expiresAt)
+            val credentialSaved = RelayCredentialStore.save(this@MainActivity, token, relayUrl, expiresAt, refreshToken)
             if (!credentialSaved) return
             getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
                 .remove("relay_token")
@@ -693,6 +693,9 @@ class MainActivity : AppCompatActivity() {
                 .commit()
             scheduleRelaySync()
         }
+
+        @JavascriptInterface
+        fun getRelayCredentials(): String = RelayCredentialStore.read(this@MainActivity)?.toString() ?: ""
 
         @JavascriptInterface
         fun enqueueRelayEvent(eventJson: String): Boolean {
