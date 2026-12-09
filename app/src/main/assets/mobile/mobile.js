@@ -1005,8 +1005,28 @@ async function bootstrap(force=false,silent=false){
   }finally{bootstrapBusy=false}
 }
 
+async function applyNativeRelayAcknowledgements(){
+  try{
+    if(!window.AndroidAuth?.takeRelayAcknowledgements)return 0;
+    const ids=JSON.parse(window.AndroidAuth.takeRelayAcknowledgements()||'[]');
+    if(!Array.isArray(ids))return 0;
+    let applied=0;
+    for(const id of ids){
+      const row=(await all('queue')).find(item=>String(item.id)===String(id));
+      if(!row)continue;
+      await del('queue',row.id);
+      if(row.entityType==='sale'){
+        const sale=(await all('sales')).find(item=>String(item.id)===String(row.id));
+        if(sale){const updated={...sale,cloud_relayed:true,relay_pending:true,local_pending:true};await put('sales',updated);state.sales=(state.sales||[]).map(item=>String(item.id)===String(updated.id)?updated:item);}
+      }
+      applied++;
+    }
+    return applied;
+  }catch{return 0}
+}
 async function loadLocal(){
   for(const s of CACHE_DATA_STORES)state[s]=await all(s);
+  await applyNativeRelayAcknowledgements();
 }
 
 async function enqueue(entityType,payload){
@@ -2088,6 +2108,7 @@ async function appendRelayQueueRow(row){
   return true;
 }
 async function syncQueue(silent=false){
+  await applyNativeRelayAcknowledgements();
   let totalOk=0;
   const priorities={product:1,customer:1,customer_payment:2,sale:3,expense:4};
   const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
