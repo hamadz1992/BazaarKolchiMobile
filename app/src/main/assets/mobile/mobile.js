@@ -143,7 +143,7 @@ const money=v=>{
   const n=Number(v||0);
   return Number.isFinite(n)?n.toFixed(2):'0.00';
 };
-const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const uid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
 const deviceId=()=>{
   let v=localStorage.getItem(DEVICE_KEY);
   if(!v){v=uid();localStorage.setItem(DEVICE_KEY,v)}
