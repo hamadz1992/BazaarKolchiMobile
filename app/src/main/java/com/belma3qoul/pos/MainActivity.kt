@@ -35,6 +35,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import org.json.JSONObject
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -136,6 +143,7 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // Create the FCM sales channel before Android receives background messages.
         ensureNotificationChannel()
+        scheduleRelaySync()
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         // AUTO is the startup policy. A previously selected Cloud/Local route must
         // never prevent a fresh local discovery when the phone is back on LAN/Wi-Fi.
@@ -157,6 +165,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    private fun scheduleRelaySync(oneTime: Boolean = false) {
+        val manager = WorkManager.getInstance(applicationContext)
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        if (oneTime) {
+            val request = OneTimeWorkRequestBuilder<RelaySyncWorker>().setConstraints(constraints).build()
+            manager.enqueueUniqueWork("bazaar-relay-sync-now", ExistingWorkPolicy.KEEP, request)
+        } else {
+            val request = PeriodicWorkRequestBuilder<RelaySyncWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .build()
+            manager.enqueueUniquePeriodicWork("bazaar-relay-sync-periodic", ExistingPeriodicWorkPolicy.KEEP, request)
+        }
     }
 
     private fun normalizeBase(value: String?): String = value?.trim()?.trimEnd('/') ?: ""
@@ -652,6 +674,61 @@ class MainActivity : AppCompatActivity() {
     private inner class AndroidAuthBridge {
         @JavascriptInterface
         fun getToken(): String = getSharedPreferences("auth", MODE_PRIVATE).getString("token", "") ?: ""
+
+        @JavascriptInterface
+        fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String) {
+            if (token.isBlank() || token.length > 8192 || expiresAt.isBlank()) return
+            val parsed = try { URL(relayUrl) } catch (_: Exception) { return }
+            if (parsed.protocol != "https" || parsed.host.isBlank()) return
+            getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
+                .putString(RelaySyncWorker.KEY_TOKEN, token)
+                .putString(RelaySyncWorker.KEY_URL, relayUrl)
+                .putString(RelaySyncWorker.KEY_EXPIRES, expiresAt)
+                .commit()
+            scheduleRelaySync()
+        }
+
+        @JavascriptInterface
+        fun enqueueRelayEvent(eventJson: String): Boolean {
+            if (eventJson.length > 256_000) return false
+            return try {
+                val event = JSONObject(eventJson)
+                val operationId = event.optString("operation_id")
+                if (operationId.isBlank() || event.optString("store_id").isBlank() ||
+                    event.optString("event_type").isBlank()) return false
+                synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                    val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+                    val queue = org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_QUEUE, "[]"))
+                    for (index in 0 until queue.length()) {
+                        val existing = queue.optJSONObject(index) ?: continue
+                        if (existing.optString("operation_id") == operationId) {
+                            return existing.toString() == event.toString()
+                        }
+                    }
+                    if (queue.length() >= 1000) return false
+                    queue.put(event)
+                    val saved = prefs.edit().putString(RelaySyncWorker.KEY_QUEUE, queue.toString()).commit()
+                    if (saved) scheduleRelaySync(true)
+                    saved
+                }
+            } catch (_: Exception) { false }
+        }
+
+        @JavascriptInterface
+        fun acknowledgeRelayEvent(operationId: String) {
+            if (operationId.isBlank()) return
+            synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+                val queue = try { org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_QUEUE, "[]")) } catch (_: Exception) { org.json.JSONArray() }
+                val remaining = org.json.JSONArray()
+                for (index in 0 until queue.length()) {
+                    val event = queue.optJSONObject(index) ?: continue
+                    if (event.optString("operation_id") != operationId) remaining.put(event)
+                }
+                prefs.edit().putString(RelaySyncWorker.KEY_QUEUE, remaining.toString()).commit()
+            }
+        }
+
 
         @JavascriptInterface
         fun getFcmToken() {
