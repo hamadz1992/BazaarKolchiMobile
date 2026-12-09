@@ -135,7 +135,6 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 }
             }
         }
-        val storeId = prefs.getString(KEY_STORE_ID, "").orEmpty()
         if (storeId.isNotBlank() && prefs.getBoolean(KEY_BOOTSTRAP_READY, false)) {
             var pullConnection: HttpURLConnection? = null
             try {
