@@ -2072,10 +2072,14 @@ async function syncNow(){
   if(!reachable){
     // Use a previously issued relay token to append supported queued creates
     // and receive cloud events even while the shop computer is offline.
-    await syncQueue(true);
+    const sent=await syncQueue(true);
     const received=await pullRelayInbox();
-    if(received){renderAll();return setStatus('تم استلام تحديثات جديدة وحفظها محليًا.','ok',{action:true});}
-    return setStatus('لا يمكن الوصول إلى خادم نقطة البيع حاليًا.','warn');
+    if(received||sent){
+      renderAll();
+      const message=sent&&received?'تم إرسال العمليات واستلام تحديثات سحابية.':sent?'تم إرسال العمليات المتاحة إلى السحابة.':'تم استلام تحديثات جديدة وحفظها محليًا.';
+      return setStatus(message,'ok',{action:true});
+    }
+    return setStatus('لا يمكن الوصول إلى خادم نقطة البيع أو مزامنة السحابة حاليًا.','warn');
   }
   await syncQueue(false);
   await bootstrap(false,true);
