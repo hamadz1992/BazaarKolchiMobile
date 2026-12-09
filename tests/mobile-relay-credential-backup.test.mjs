@@ -15,6 +15,8 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.match(worker, /prefs\.getString\(KEY_QUEUE, "\[\]"\)/);
   assert.match(activity, /RelayCredentialStore\.save\(this@MainActivity, token, relayUrl, expiresAt, refreshToken, storeId, deviceId\)/);
   assert.match(activity, /if \(!credentialSaved\) return/);
+  assert.match(credentialStore, /EXPECTED_RELAY_HOST = "sfkexloenuyjkofkrktl\.supabase\.co"/);
+  assert.match(credentialStore, /parsed\.path == EXPECTED_RELAY_PATH/);
   assert.match(credentialStore, /AndroidKeyStore/);
   assert.match(credentialStore, /AES\/GCM\/NoPadding/);
   assert.match(credentialStore, /GCMParameterSpec/);
