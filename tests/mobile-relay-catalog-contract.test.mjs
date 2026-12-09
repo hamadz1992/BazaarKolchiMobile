@@ -115,6 +115,12 @@ test('customer debt payments retain stable IDs and use the inbound-compatible re
   assert.match(source, /payment:\{id:uid\(\),amount,note:/);
 });
 
+test('Android uses one network sender: WebView enqueues natively and waits for WorkManager acknowledgement', () => {
+  assert.match(source, /if\(window\.AndroidAuth\?\.enqueueRelayEvent\)\{[\s\S]*?accepted=window\.AndroidAuth\.enqueueRelayEvent\(JSON\.stringify\(event\)\)===true[\s\S]*?return false;[\s\S]*?const response=await fetch\(auth\.relayUrl/);
+  assert.match(source, /تعذر حفظ العملية في طابور المزامنة الآمن/);
+  assert.match(source, /async function applyNativeRelayAcknowledgements\(\)[\s\S]*?await del\('queue',row\.id\)/);
+});
+
 test('native WorkManager outbox persists events and acknowledges only confirmed relay appends', async () => {
   const { readFile } = await import('node:fs/promises');
   const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
