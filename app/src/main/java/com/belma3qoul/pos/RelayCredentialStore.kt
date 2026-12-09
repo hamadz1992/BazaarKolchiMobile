@@ -42,8 +42,8 @@ object RelayCredentialStore {
         return generator.generateKey()
     }
 
-    fun save(context: Context, token: String, relayUrl: String, expiresAt: String, refreshToken: String): Boolean {
-        if (token.isBlank() || relayUrl.isBlank() || expiresAt.isBlank() || refreshToken.isBlank()) return false
+    fun save(context: Context, token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String): Boolean {
+        if (token.isBlank() || relayUrl.isBlank() || expiresAt.isBlank() || refreshToken.isBlank() || storeId.isBlank() || deviceId.isBlank()) return false
         return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, secretKey())
@@ -52,6 +52,8 @@ object RelayCredentialStore {
                 .put("relayUrl", relayUrl)
                 .put("expiresAt", expiresAt)
                 .put("refreshToken", refreshToken)
+                .put("storeId", storeId)
+                .put("deviceId", deviceId)
                 .toString()
                 .toByteArray(Charsets.UTF_8)
             val encrypted = cipher.doFinal(cleartext)
@@ -89,7 +91,9 @@ object RelayCredentialStore {
             if (credentials.optString("token").isBlank() ||
                 credentials.optString("relayUrl").isBlank() ||
                 credentials.optString("expiresAt").isBlank() ||
-                credentials.optString("refreshToken").isBlank()) {
+                credentials.optString("refreshToken").isBlank() ||
+                credentials.optString("storeId").isBlank() ||
+                credentials.optString("deviceId").isBlank()) {
                 throw IllegalStateException("Incomplete relay credential")
             }
             credentials
