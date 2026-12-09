@@ -13,12 +13,14 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.match(worker, /remove\("relay_token"\)\.remove\("relay_url"\)\.remove\("relay_expires_at"\)/);
   assert.match(activity, /remove\("relay_token"\)/);
   assert.match(worker, /prefs\.getString\(KEY_QUEUE, "\[\]"\)/);
-  assert.match(activity, /RelayCredentialStore\.save\(this@MainActivity, token, relayUrl, expiresAt, refreshToken\)/);
+  assert.match(activity, /RelayCredentialStore\.save\(this@MainActivity, token, relayUrl, expiresAt, refreshToken, storeId, deviceId\)/);
   assert.match(activity, /if \(!credentialSaved\) return/);
   assert.match(credentialStore, /AndroidKeyStore/);
   assert.match(credentialStore, /AES\/GCM\/NoPadding/);
   assert.match(credentialStore, /GCMParameterSpec/);
   assert.match(credentialStore, /refreshToken/);
+  assert.match(credentialStore, /put\("storeId", storeId\)/);
+  assert.match(credentialStore, /put\("deviceId", deviceId\)/);
   assert.match(activity, /fun getRelayCredentials\(\): String/);
   assert.match(activity, /refreshToken: String/);
   assert.match(worker, /"action", "refresh"/);
