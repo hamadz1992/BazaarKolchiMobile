@@ -94,7 +94,7 @@ object RelayCredentialStore {
         if (!isAllowedRelayUrl(relayUrl)) return null
         var connection: HttpURLConnection? = null
         return try {
-            connection = (parsed.openConnection() as HttpURLConnection).apply {
+            connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 12000
                 readTimeout = 20000
