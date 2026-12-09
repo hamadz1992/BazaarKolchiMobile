@@ -52,3 +52,10 @@ test('explicit Cloud mode routes API requests to the saved cloud endpoint', () =
   assert.match(source, /if\(mode==='cloud'\) return uniqueCandidates\(\[cloud\]\)/);
   assert.match(source, /\}else if\(mode==='cloud'\)\{[\s\S]*?if\(cloud\)candidates\.push\(cloud\)/);
 });
+
+
+test('offline product and customer creates keep a stable UUID across local cache and server sync', () => {
+  assert.match(source, /const payload=\{\s*id:uid\(\),name,barcode:/);
+  assert.match(source, /const temp=\{\.\.\.payload,current_stock:payload\.stock/);
+  assert.match(source, /const payload=\{id:uid\(\),name,phone,address:null,note:null\};[\s\S]*?const localId=payload\.id;/);
+});
