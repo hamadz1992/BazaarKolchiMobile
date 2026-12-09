@@ -33,11 +33,11 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         if (expiryMillis <= System.currentTimeMillis()) return@withContext Result.retry()
 
         synchronized(QUEUE_LOCK) {
-            val queue = try { JSONArray(prefs.getString(KEY_QUEUE, "[]")) } catch (_: Exception) { JSONArray() }
-            for (index in 0 until queue.length()) {
-                val event = queue.optJSONObject(index) ?: continue
+            var queue = try { JSONArray(prefs.getString(KEY_QUEUE, "[]")) } catch (_: Exception) { JSONArray() }
+            while (queue.length() > 0) {
+                val event = queue.optJSONObject(0) ?: return@withContext Result.failure()
                 val operationId = event.optString("operation_id")
-                if (operationId.isBlank()) continue
+                if (operationId.isBlank()) return@withContext Result.failure()
                 var connection: HttpURLConnection? = null
                 try {
                     connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
@@ -71,7 +71,8 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     if ((0 until acknowledgements.length()).none { acknowledgements.optString(it) == operationId }) {
                         acknowledgements.put(operationId)
                     }
-                    prefs.edit().putString(KEY_QUEUE, remaining.toString())
+                    queue = remaining
+                    prefs.edit().putString(KEY_QUEUE, queue.toString())
                         .putString(KEY_ACKS, acknowledgements.toString()).commit()
                 } catch (_: Exception) {
                     return@withContext Result.retry()
