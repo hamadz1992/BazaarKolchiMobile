@@ -695,7 +695,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun getRelayCredentials(): String = RelayCredentialStore.read(this@MainActivity)?.toString() ?: ""
+        fun getRelayCredentials(): String {
+            val credentials = RelayCredentialStore.read(this@MainActivity) ?: return ""
+            credentials.remove("refreshToken")
+            return credentials.toString()
+        }
+
+        @JavascriptInterface
+        fun refreshRelayCredentials(): String = RelayCredentialStore.refresh(this@MainActivity)?.toString() ?: ""
 
         @JavascriptInterface
         fun enqueueRelayEvent(eventJson: String): Boolean {
