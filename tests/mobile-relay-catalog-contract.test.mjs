@@ -79,3 +79,9 @@ test('relay product creates carry a stable opening-stock movement identifier', (
 test('mobile-generated identifiers remain UUID-compatible on WebViews without randomUUID', () => {
   assert.match(source, /const uid=\(\)=>crypto\.randomUUID\?crypto\.randomUUID\(\):'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'/);
 });
+
+
+test('manual sync reports successful cloud queue delivery while Windows is unreachable', () => {
+  assert.match(source, /const sent=await syncQueue\(true\);[\s\S]*?if\(received\|\|sent\)/);
+  assert.match(source, /تم إرسال العمليات المتاحة إلى السحابة/);
+});
