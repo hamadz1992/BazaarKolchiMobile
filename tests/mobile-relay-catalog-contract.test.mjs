@@ -91,3 +91,10 @@ test('bootstrap prefetches a relay token while Windows is reachable even without
   assert.match(source, /if\(activeApiBase\)await getRelayToken\(\)\.catch\(/);
   assert.match(source, /Outbound offline creates can then be appended even if a complete inbound/);
 });
+
+
+test('product-created relay snapshots preserve opening stock history on other phones', () => {
+  assert.match(source, /openingStockMovement=\{\.\.\.movement,id:String\(movement\.id\),product_id:String\(row\.id\),type:'OPENING',quantity\}/);
+  assert.match(source, /movementStore\.put\(\{\.\.\.movement,appliedAt:new Date\(\)\.toISOString\(\)\}\)/);
+  assert.match(source, /Opening stock movement ID already exists with different data/);
+});
