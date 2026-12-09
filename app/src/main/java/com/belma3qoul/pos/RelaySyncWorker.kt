@@ -67,7 +67,8 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 }
                 refreshed.put("relayUrl", relayUrl)
                 if (!RelayCredentialStore.save(applicationContext, refreshed.optString("token"), relayUrl,
-                        refreshed.optString("expiresAt"), refreshed.optString("refreshToken"))) {
+                        refreshed.optString("expiresAt"), refreshed.optString("refreshToken"),
+                        refreshed.optString("storeId"), refreshed.optString("deviceId"))) {
                     return@withContext Result.retry()
                 }
                 credentials = refreshed
