@@ -25,7 +25,13 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         var token = credentials.optString("token")
         val relayUrl = credentials.optString("relayUrl")
         var expiresAt = credentials.optString("expiresAt")
+        val storeId = prefs.getString(KEY_STORE_ID, "").orEmpty()
+        val deviceId = prefs.getString(KEY_DEVICE_ID, "").orEmpty()
         if (token.isBlank() || relayUrl.isBlank()) return@withContext Result.success()
+        if (storeId.isBlank() || deviceId.isBlank() ||
+            credentials.optString("storeId") != storeId || credentials.optString("deviceId") != deviceId) {
+            return@withContext Result.retry()
+        }
         val expiryMillis = try {
             val formats = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX")
             var parsed: Long? = null
@@ -61,8 +67,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 if (status !in 200..299) return@withContext Result.retry()
                 val refreshed = JSONObject(responseText)
                 if (refreshed.optString("token").isBlank() || refreshed.optString("refreshToken").isBlank() ||
-                    refreshed.optString("storeId") != prefs.getString(KEY_STORE_ID, "").orEmpty() ||
-                    refreshed.optString("deviceId") != prefs.getString(KEY_DEVICE_ID, "").orEmpty()) {
+                    refreshed.optString("storeId") != storeId || refreshed.optString("deviceId") != deviceId) {
                     return@withContext Result.retry()
                 }
                 refreshed.put("relayUrl", relayUrl)
