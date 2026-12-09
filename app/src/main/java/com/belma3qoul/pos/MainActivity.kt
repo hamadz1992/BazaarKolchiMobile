@@ -678,8 +678,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String) {
             if (token.isBlank() || token.length > 8192 || expiresAt.isBlank() || refreshToken.isBlank() || refreshToken.length > 128) return
-            val parsed = try { URL(relayUrl) } catch (_: Exception) { return }
-            if (parsed.protocol != "https" || parsed.host.isBlank()) return
+            if (!RelayCredentialStore.isAllowedRelayUrl(relayUrl)) return
             val credentialSaved = RelayCredentialStore.save(this@MainActivity, token, relayUrl, expiresAt, refreshToken, storeId, deviceId)
             if (!credentialSaved) return
             getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
