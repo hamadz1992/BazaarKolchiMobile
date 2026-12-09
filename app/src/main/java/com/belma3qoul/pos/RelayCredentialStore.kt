@@ -6,6 +6,8 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.json.JSONObject
 import java.nio.ByteBuffer
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -69,6 +71,58 @@ object RelayCredentialStore {
                 .commit()
         } catch (_: Exception) {
             false
+        }
+    }
+
+
+    /**
+     * Rotates credentials natively so the refresh secret never crosses the
+     * JavaScript bridge. Only the short-lived access token is returned.
+     */
+    fun refresh(context: Context): JSONObject? {
+        val credentials = read(context) ?: return null
+        val relayUrl = credentials.optString("relayUrl")
+        val parsed = try { URL(relayUrl) } catch (_: Exception) { return null }
+        if (parsed.protocol != "https" || parsed.host.isBlank()) return null
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (parsed.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 12000
+                readTimeout = 20000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            val body = JSONObject()
+                .put("action", "refresh")
+                .put("storeId", credentials.optString("storeId"))
+                .put("deviceId", credentials.optString("deviceId"))
+                .put("refreshToken", credentials.optString("refreshToken"))
+                .toString()
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() } ?: return null
+            if (status !in 200..299) return null
+            val refreshed = JSONObject(response)
+            if (refreshed.optString("token").isBlank() ||
+                refreshed.optString("refreshToken").isBlank() ||
+                refreshed.optString("storeId") != credentials.optString("storeId") ||
+                refreshed.optString("deviceId") != credentials.optString("deviceId") ||
+                refreshed.optString("expiresAt").isBlank()) return null
+            if (!save(context, refreshed.optString("token"), relayUrl,
+                    refreshed.optString("expiresAt"), refreshed.optString("refreshToken"),
+                    credentials.optString("storeId"), credentials.optString("deviceId"))) return null
+            JSONObject()
+                .put("token", refreshed.optString("token"))
+                .put("relayUrl", relayUrl)
+                .put("expiresAt", refreshed.optString("expiresAt"))
+                .put("storeId", credentials.optString("storeId"))
+                .put("deviceId", credentials.optString("deviceId"))
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
         }
     }
 
