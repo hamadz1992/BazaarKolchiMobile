@@ -2,7 +2,7 @@
 
 ## Existing baseline
 
-The app is a WebView-based Android POS with IndexedDB stores and a relay inbox foundation. The current RelaySyncWorker persists a JSON outbox/inbox in SharedPreferences and periodically sends/pulls relay envelopes when a token is available. The WebView also has its own IndexedDB sync state. These two persistence paths must be reconciled into one authoritative durable queue/cursor contract before production sync is enabled. The relay bearer token, URL, and expiry are now stored in a separate SharedPreferences file (`bazaar_relay_credentials`), and Android cloud-backup/device-transfer rules exclude that credential file while preserving the event queue. This is backup isolation, not encryption at rest; a restored device must obtain a fresh credential.
+The app is a WebView-based Android POS with IndexedDB stores and a relay inbox foundation. The current RelaySyncWorker persists a JSON outbox/inbox in SharedPreferences and periodically sends/pulls relay envelopes when a token is available. The WebView also has its own IndexedDB sync state. These two persistence paths must be reconciled into one authoritative durable queue/cursor contract before production sync is enabled. The relay bearer token, URL, and expiry are now encrypted with a device-bound AES-GCM key in Android Keystore. The ciphertext is stored in a separate SharedPreferences file (`bazaar_relay_credentials`), and Android cloud-backup/device-transfer rules exclude that file while preserving the durable event queue. Legacy plaintext token fields from older app versions are purged. A restored device must obtain a fresh credential because its Keystore key is not transferred.
 
 ## Current identity scope
 
@@ -26,7 +26,7 @@ The current deployment has one local application user and no employees. Do not a
 4. Complete sale revision and payment-allocation event contracts; financial changes must not be represented by incomplete snapshots.
 5. Apply inbound events transactionally to local IndexedDB with idempotency, tombstones, and sequence/cursor validation.
 6. Add secure device-token renewal that remains valid when Windows is offline; no shared signing secret or service-role key may ship in the APK. The existing relay JWT lifetime cap of 24 hours is not a durable offline renewal design.
-7. Use WorkManager for durable retry after connectivity returns, app restarts, and device reboots. FCM is only a wake-up hint, not the source of truth.
+7. Use WorkManager for durable retry after connectivity returns, app restarts, and device reboots. FCM is only a wake-up hint, not the source of truth. Relay credentials are now device-bound encrypted and excluded from backup; credential renewal and revocation independent of Windows remain open.
 8. Test airplane mode, Windows-offline mode, cloud outage, process death, duplicate delivery, out-of-order delivery, multi-device writes, token expiry, interrupted bootstrap, and local restore.
 
 ## Release gates
