@@ -6,15 +6,15 @@ plugins {
 android {
     namespace = "com.belma3qoul.pos"
     compileSdk {
-        version = release(37)
+        version = release(36)
     }
 
     defaultConfig {
         applicationId = "com.belma3qoul.pos"
         minSdk = 24
-        targetSdk = 37
-        versionCode = 5
-        versionName = "2.0-clean"
+        targetSdk = 36
+        versionCode = 6
+        versionName = "2.1-sync-test"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
