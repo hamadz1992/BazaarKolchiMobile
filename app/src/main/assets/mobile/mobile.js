@@ -2909,10 +2909,9 @@ async function createSale(){
     carts[activeCart]=[];cart=[];editingSaleId=null;renderCart();renderAll();
     setStatus(wasEditing?'تم تعديل الفاتورة.':'تم البيع — محفوظ محليًا.','ok',{action:true});
     notifyNative(wasEditing?'تعديل فاتورة':'تم البيع', `${wasEditing?'تم تعديل':'تم تسجيل'} العملية بقيمة ${money(Math.max(0,saleTotal))} دج.`);
-    if(!wasEditing && bazaarConnected()){
+    if(!wasEditing){
       await syncQueue(true);
-      await incrementalRefresh(true);
-      renderAll();
+      if(bazaarConnected()){await incrementalRefresh(true);renderAll();}
     }
   }catch(e){setStatus(e.message||'تعذر إتمام البيع.','error')}
   finally{saleSubmitting=false;if(confirmBtn)confirmBtn.disabled=false;}
@@ -2931,7 +2930,8 @@ async function addCustomer(){
   setStatus('تمت إضافة العميل محليًا. ستتم مزامنته تلقائيًا.','ok',{action:true});
   notifyNative('عميل جديد', `تمت إضافة ${name}.`);
   customerDirectoryLoaded=false;
-  if(bazaarConnected()){await syncQueue(true);await bootstrap(true,true);renderAll();await loadCustomerDirectoryMobile();}
+  await syncQueue(true);
+  if(bazaarConnected()){await bootstrap(true,true);renderAll();await loadCustomerDirectoryMobile();}
   else renderCustomers();
 }
 async function payDebt(){
@@ -2943,7 +2943,8 @@ async function payDebt(){
   $('paymentAmount').value='';$('paymentNote').value='';
   setStatus('تم تسجيل الدفع محليًا. ستتم المزامنة تلقائيًا.','ok',{action:true});
   notifyNative('دفعة دين', `تم تسجيل دفعة بقيمة ${money(amount)} دج.`);
-  if(bazaarConnected()){await syncQueue(true);await bootstrap(true,true);}
+  await syncQueue(true);
+  if(bazaarConnected())await bootstrap(true,true);
   customerDirectoryLoaded=false;
   renderAll();
   if($('customersScreen')&&!$('customersScreen').hidden)await loadCustomerDirectoryMobile();
@@ -2958,7 +2959,8 @@ async function addExpense(){
   $('expenseAmount').value='';$('expenseDescription').value='';
   setStatus('تم تسجيل المصروف محليًا. ستتم المزامنة تلقائيًا.','ok',{action:true});
   notifyNative('مصروف جديد', `تم تسجيل مصروف بقيمة ${money(amount)} دج.`);
-  if(bazaarConnected()){await syncQueue(true);await bootstrap(true,true);}
+  await syncQueue(true);
+  if(bazaarConnected())await bootstrap(true,true);
   renderAll();
 }
 let productEditId=null;
