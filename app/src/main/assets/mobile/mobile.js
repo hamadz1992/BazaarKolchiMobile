@@ -2102,7 +2102,7 @@ function relayEventForQueueRow(row,auth){
     const sale=(state.sales||[]).find(item=>String(item.id)===saleId);
     const items=Array.isArray(payload.items)?payload.items:[];
     if(!sale?.cloud_relayed||!ret?.id||!saleId||!items.length)return null;
-    if(items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||!Number.isFinite(Number(item.refundTotal))||Number(item.refundTotal)<0))return null;
+    if(!Number.isFinite(Number(ret.total))||Number(ret.total)<0||items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||!Number.isFinite(Number(item.unitPrice))||Number(item.unitPrice)<0||!Number.isFinite(Number(item.lineTotal))||Number(item.lineTotal)<0||!Number.isFinite(Number(item.refundTotal))||Number(item.refundTotal)<0)||Math.round(items.reduce((sum,item)=>sum+Number(item.refundTotal),0)*100)!==Math.round(Number(ret.total)*100))return null;
     eventType='return.created';entityType='return';entityId=String(ret.id);
     eventPayload={saleId,return:{...ret,sale_id:saleId},items};
   }else if(row.entityType==='customer_payment'){
