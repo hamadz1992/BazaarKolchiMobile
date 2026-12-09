@@ -680,10 +680,13 @@ class MainActivity : AppCompatActivity() {
             if (token.isBlank() || token.length > 8192 || expiresAt.isBlank()) return
             val parsed = try { URL(relayUrl) } catch (_: Exception) { return }
             if (parsed.protocol != "https" || parsed.host.isBlank()) return
-            getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
+            val credentialSaved = getSharedPreferences(RelaySyncWorker.CREDENTIALS_PREFS, MODE_PRIVATE).edit()
                 .putString(RelaySyncWorker.KEY_TOKEN, token)
                 .putString(RelaySyncWorker.KEY_URL, relayUrl)
                 .putString(RelaySyncWorker.KEY_EXPIRES, expiresAt)
+                .commit()
+            if (!credentialSaved) return
+            getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
                 .putString(RelaySyncWorker.KEY_STORE_ID, storeId)
                 .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
                 .commit()
