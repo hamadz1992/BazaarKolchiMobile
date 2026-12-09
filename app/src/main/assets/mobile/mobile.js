@@ -3371,26 +3371,68 @@ async function editSaleMobile(id){
 }
 
 async function returnSaleMobile(id){
-  const s=(state.sales||[]).find(x=>String(x.id)===String(id));if(!s)return;
-  if(!saleStatusMetaMobile(s).canReturn)return setStatus('لا يمكن إرجاع فاتورة ملغاة أو مرتجعة بالكامل.','warn');
-  if(!bazaarConnected())return setStatus('المرتجع يحتاج اتصالًا بالخادم.','warn');
-  let full=s;
-  try{
-    const rows=await api(`/sales?limit=500&search=${encodeURIComponent(s.invoice_number||s.id)}`);
-    full=(rows||[]).find(x=>String(x.id)===String(id))||s;
-    state.sales=(state.sales||[]).map(x=>String(x.id)===String(id)?full:x);
-  }catch{}
+  const sale=(state.sales||[]).find(x=>String(x.id)===String(id));if(!sale)return;
+  if(!saleStatusMetaMobile(sale).canReturn)return setStatus('لا يمكن إرجاع فاتورة ملغاة أو مرتجعة بالكامل.','warn');
+  const connected=bazaarConnected();
+  if(!connected&&!sale.cloud_relayed)return setStatus('لا يمكن تسجيل مرتجع دون اتصال إلا بعد تأكيد وصول الفاتورة إلى السحابة.','warn');
+  let full=sale;
+  if(connected){
+    try{
+      const rows=await api('/sales?limit=500&search='+encodeURIComponent(sale.invoice_number||sale.id));
+      full=(rows||[]).find(x=>String(x.id)===String(id))||sale;
+      state.sales=(state.sales||[]).map(x=>String(x.id)===String(id)?full:x);
+    }catch{}
+  }
   if(!saleStatusMetaMobile(full).canReturn)return setStatus('حالة الفاتورة لا تسمح بتسجيل مرتجع جديد.','warn');
   const items=Array.isArray(full.items)?full.items:[];
   if(!items.length)return setStatus('لا توجد تفاصيل للمرتجع في الفاتورة.','error');
-  const text=items.map((x,i)=>`${i+1}. ${x.name||'سلعة'} — الكمية ${x.quantity}`).join('\n');
-  const raw=prompt(`أدخل كميات المرتجع بنفس ترتيب المنتجات، مفصولة بفواصل.\n\n${text}`,'0'.repeat(items.length).split('').join(','));
+  const promptText=items.map((x,i)=>(i+1)+'. '+(x.name||x.product_name||'سلعة')+' — الكمية '+x.quantity).join('\n');
+  const raw=prompt('أدخل كميات المرتجع بنفس ترتيب المنتجات، مفصولة بفواصل.\n\n'+promptText,'0'.repeat(items.length).split('').join(','));
   if(raw===null)return;
-  const qtys=raw.split(',').map(v=>Math.max(0,Math.floor(Number(v.trim()||0))));
-  const ret=items.map((it,i)=>({saleItemId:it.id,quantity:Math.min(qtys[i]||0,Number(it.quantity||0))})).filter(x=>x.quantity>0);
-  if(!ret.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
-  try{await api(`/sales/${encodeURIComponent(id)}/return`,{method:'POST',body:JSON.stringify({items:ret,reason:'مرتجع من تطبيق Android'})});setStatus('تم تسجيل المرتجع وإعادة الكمية للمخزون','ok',{action:true});await bootstrap(true,true);renderAll();renderSalesManagement();}
-  catch(e){setStatus(e.message,'error')}
+  const quantities=raw.split(',').map(value=>Math.max(0,Math.floor(Number(value.trim()||0))));
+  const selected=items.map((item,index)=>({item,quantity:Math.min(quantities[index]||0,Number(item.quantity||0))})).filter(row=>row.quantity>0);
+  if(!selected.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
+  if(!connected){
+    const subtotal=Number(full.subtotal||0),saleTotal=Number(full.total||0);
+    const discountFactor=subtotal>0?Math.max(0,Math.min(1,saleTotal/subtotal)):0;
+    const returnItems=selected.map(({item,quantity})=>{
+      const saleItemId=String(item.saleItemId||item.sale_item_id||item.id||'');
+      const productId=String(item.productId||item.product_id||'');
+      const unitPrice=Number(item.unitPrice??item.unit_price??item.price);
+      const lineTotal=Number((unitPrice*quantity).toFixed(2));
+      const refundTotal=Number((lineTotal*discountFactor).toFixed(2));
+      if(!saleItemId||!productId||productId.startsWith('local-')||!Number.isFinite(unitPrice)||unitPrice<0)return null;
+      return {saleItemId,productId,quantity,unitPrice,lineTotal,refundTotal};
+    });
+    if(returnItems.some(item=>!item))return setStatus('بيانات الفاتورة المحلية غير مكتملة؛ لم نسجل المرتجع لتجنب تغيير المخزون خطأً.','error');
+    const total=Number(returnItems.reduce((sum,item)=>sum+item.refundTotal,0).toFixed(2));
+    const returnId=uid(),reason='مرتجع من تطبيق Android';
+    const ret={id:returnId,sale_id:String(full.id),total,reason,created_at:new Date().toISOString()};
+    const operation=await enqueue('return',{saleId:String(full.id),return:ret,items:returnItems});
+    const returnedByItem=new Map();
+    for(const prior of state.returns||[])for(const row of prior.items||[])if(String(prior.sale_id||prior.saleId)===String(full.id))returnedByItem.set(String(row.saleItemId||row.sale_item_id),(returnedByItem.get(String(row.saleItemId||row.sale_item_id))||0)+Number(row.quantity||0));
+    for(const item of returnItems){
+      returnedByItem.set(item.saleItemId,(returnedByItem.get(item.saleItemId)||0)+item.quantity);
+      const product=(state.products||[]).find(row=>String(row.id)===item.productId);
+      if(product){product.current_stock=Number(product.current_stock||0)+item.quantity;await put('products',product);}
+    }
+    const productItems=items.filter(item=>item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId));
+    const complete=productItems.length>0&&productItems.every(item=>(returnedByItem.get(String(item.saleItemId||item.sale_item_id||item.id))||0)>=Number(item.quantity||0));
+    const updatedSale={...full,status:complete?'returned':'partially_returned',local_pending:true};
+    state.sales=(state.sales||[]).map(row=>String(row.id)===String(full.id)?updatedSale:row);
+    await put('sales',updatedSale);
+    const cachedReturn={...ret,items:returnItems,local_pending:true,operation_id:operation.id};
+    state.returns=[cachedReturn,...(state.returns||[])];await put('returns',cachedReturn);
+    await syncQueue(true);
+    renderAll();renderSalesManagement();
+    setStatus('تم حفظ المرتجع محليًا وسيُرسل إلى السحابة عند توفر الإنترنت.','ok',{action:true});
+    return;
+  }
+  try{
+    await api('/sales/'+encodeURIComponent(id)+'/return',{method:'POST',body:JSON.stringify({items:selected.map(({item,quantity})=>({saleItemId:item.id,quantity})),reason:'مرتجع من تطبيق Android'})});
+    setStatus('تم تسجيل المرتجع وإعادة الكمية للمخزون','ok',{action:true});
+    await bootstrap(true,true);renderAll();renderSalesManagement();
+  }catch(error){setStatus(error.message,'error')}
 }
 async function deleteCustomerMobile(id){
   const c=(state.customers||[]).find(x=>String(x.id)===String(id)); if(!c)return;
