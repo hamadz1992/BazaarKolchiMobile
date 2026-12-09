@@ -1011,7 +1011,7 @@ async function importNativeRelayInbox(){
     if(!window.AndroidAuth?.takeRelayInbox)return 0;
     const batch=JSON.parse(window.AndroidAuth.takeRelayInbox()||'{}');
     const storeId=String(batch.storeId||''),sequence=Number(batch.sequence);
-    if(!storeId||!Number.isSafeInteger(sequence)||sequence<0||!Array.isArray(batch.events))return 0;
+    if(batch.ready!==true||!storeId||!Number.isSafeInteger(sequence)||sequence<0||!Array.isArray(batch.events))return 0;
     const current=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
     if(current?.storeId&&String(current.storeId)!==storeId)return 0;
     const existing=await all('relayInbox');
