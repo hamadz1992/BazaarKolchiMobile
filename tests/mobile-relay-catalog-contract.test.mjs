@@ -47,3 +47,8 @@ test('mobile relay preserves sequence order by stopping at the first unresolved 
 test('relay cursor persistence retains the store identity for subsequent pull validation', () => {
   assert.match(source, /put\('meta',\{id:RELAY_CURSOR_META_ID,sequence:nextCursor,storeId:String\(auth\.storeId\),updatedAt:new Date\(\)\.toISOString\(\)\}\)/);
 });
+
+test('explicit Cloud mode routes API requests to the saved cloud endpoint', () => {
+  assert.match(source, /if\(mode==='cloud'\) return uniqueCandidates\(\[cloud\]\)/);
+  assert.match(source, /\}else if\(mode==='cloud'\)\{[\s\S]*?if\(cloud\)candidates\.push\(cloud\)/);
+});
