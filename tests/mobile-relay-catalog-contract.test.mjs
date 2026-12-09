@@ -72,5 +72,10 @@ test('offline product and customer queue rows append typed events to Supabase re
 
 test('relay product creates carry a stable opening-stock movement identifier', () => {
   assert.match(source, /openingStockMovementId:Number\(\$\('productStock'\)\.value\|\|0\)>0\?uid\(\):null/);
-  assert.match(source, /openingStockMovement:\{id:movementId,quantity:stock,type:'OPENING'/);
+  assert.match(source, /eventPayload\.openingStockMovement=\{id:movementId,quantity:stock,type:'OPENING'/);
+});
+
+
+test('mobile-generated identifiers remain UUID-compatible on WebViews without randomUUID', () => {
+  assert.match(source, /const uid=\(\)=>crypto\.randomUUID\?crypto\.randomUUID\(\):'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'/);
 });
