@@ -683,6 +683,11 @@ class MainActivity : AppCompatActivity() {
             val credentialSaved = RelayCredentialStore.save(this@MainActivity, token, relayUrl, expiresAt)
             if (!credentialSaved) return
             getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
+                .remove("relay_token")
+                .remove("relay_url")
+                .remove("relay_expires_at")
+                .commit()
+            getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
                 .putString(RelaySyncWorker.KEY_STORE_ID, storeId)
                 .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
                 .commit()
