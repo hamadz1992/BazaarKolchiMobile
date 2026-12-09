@@ -2,7 +2,7 @@
 
 ## Existing baseline
 
-The app is a WebView-based Android POS with IndexedDB stores and a relay inbox foundation. The current RelaySyncWorker persists a JSON outbox/inbox in SharedPreferences and periodically sends/pulls relay envelopes when a token is available. The WebView also has its own IndexedDB sync state. These two persistence paths must be reconciled into one authoritative durable queue/cursor contract before production sync is enabled.
+The app is a WebView-based Android POS with IndexedDB stores and a relay inbox foundation. The current RelaySyncWorker persists a JSON outbox/inbox in SharedPreferences and periodically sends/pulls relay envelopes when a token is available. The WebView also has its own IndexedDB sync state. These two persistence paths must be reconciled into one authoritative durable queue/cursor contract before production sync is enabled. The relay bearer token, URL, and expiry are now stored in a separate SharedPreferences file (`bazaar_relay_credentials`), and Android cloud-backup/device-transfer rules exclude that credential file while preserving the event queue. This is backup isolation, not encryption at rest; a restored device must obtain a fresh credential.
 
 ## Current identity scope
 
@@ -20,7 +20,7 @@ The current deployment has one local application user and no employees. Do not a
 
 ## Required implementation work
 
-1. Define one durable queue and cursor contract; avoid split-brain between SharedPreferences and IndexedDB.
+1. Define one durable queue and cursor contract; avoid split-brain between SharedPreferences and IndexedDB. The credential-file backup exclusion is in place, but it does not solve the queue/cursor split.
 2. Implement full versioned bootstrap from the cloud mirror, including a consistent snapshot cursor and historical baselines for returns, stock movements, and customer-payment allocations.
 3. Implement typed outbound events and schema-version validation. Generic `POST /sync` bodies must not be forwarded as relay envelopes.
 4. Complete sale revision and payment-allocation event contracts; financial changes must not be represented by incomplete snapshots.
