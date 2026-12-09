@@ -2091,7 +2091,7 @@ function relayEventForQueueRow(row,auth){
     const discount=Number(payload.discount||0),total=Math.max(0,subtotal-discount),paid=Number(payload.paid||0);
     if(!Number.isFinite(subtotal)||!Number.isFinite(discount)||discount<0||discount>subtotal||!Number.isFinite(paid)||paid<0||(!payload.customerId&&paid<total)||(payload.customerId&&paid>total))return null;
     const saleId=String(row.id);
-    const normalizedItems=items.map(item=>{const quantity=Number(item.quantity),price=Number(item.price||0);if(!item.productId||!item.saleItemId||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(price)||price<0)return null;return {saleItemId:String(item.saleItemId),productId:String(item.productId),name:String(item.productName||'سلعة'),barcode:item.productBarcode||null,unitPrice:price,purchasePrice:0,quantity,lineTotal:Math.round(price*quantity*100)/100,itemType:'product'};});
+    const normalizedItems=items.map(item=>{const quantity=Number(item.quantity),price=Number(item.price||0);if(!item.productId||!item.saleItemId||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(price)||price<0)return null;return {saleItemId:String(item.saleItemId),productId:String(item.productId),name:String(item.productName||'سلعة'),barcode:item.productBarcode||null,unitPrice:price,purchasePrice:Number(item.productPurchasePrice||0),quantity,lineTotal:Math.round(price*quantity*100)/100,itemType:'product'};});
     if(normalizedItems.some(item=>!item)||normalizedItems.some(item=>item.productId.startsWith('local-')))return null;
     const paymentRows=payload.payments.map(payment=>({id:String(payment.id),sale_id:saleId,method:String(payment.method||payload.paymentMethod||'cash'),amount:Number(payment.amount),created_at:row.createdAt}));
     if(paymentRows.some(payment=>!payment.id||!Number.isFinite(payment.amount)||payment.amount<0)||Math.round(paymentRows.reduce((sum,payment)=>sum+payment.amount,0)*100)!==Math.round(paid*100))return null;
@@ -2882,7 +2882,7 @@ async function createSale(){
   const confirmBtn=$('confirmSaleBtn'); if(confirmBtn)confirmBtn.disabled=true;
   try{
     const customerId=$('saleCustomer').value||null, paid=Number($('salePaid').value||0);
-    const saleCustomer=customerId?state.customers.find(c=>String(c.id)===String(customerId)):null; const payload={customerId,customerName:saleCustomer?.name||'زبون',customerPhone:saleCustomer?.phone||null,invoiceType:customerId?'customer':'guest',items:cart.map(x=>{const p=state.products.find(v=>String(v.id)===String(x.productId));return {productId:x.productId,productBarcode:p?.barcode||null,productName:p?.name||x.name||'سلعة',quantity:x.quantity,price:x.price}}),discount:Number($('saleDiscount').value||0),paid,paymentMethod:$('saleMethod').value||'cash'};
+    const saleCustomer=customerId?state.customers.find(c=>String(c.id)===String(customerId)):null; const payload={customerId,customerName:saleCustomer?.name||'زبون',customerPhone:saleCustomer?.phone||null,invoiceType:customerId?'customer':'guest',items:cart.map(x=>{const p=state.products.find(v=>String(v.id)===String(x.productId));return {productId:x.productId,productBarcode:p?.barcode||null,productName:p?.name||x.name||'سلعة',productPurchasePrice:Number(p?.purchase_price||0),quantity:x.quantity,price:x.price}}),discount:Number($('saleDiscount').value||0),paid,paymentMethod:$('saleMethod').value||'cash'};
     const wasEditing=!!editingSaleId;
     if(wasEditing){
       if(!bazaarConnected())throw new Error('تعديل الفاتورة يحتاج اتصالًا بالخادم.');
