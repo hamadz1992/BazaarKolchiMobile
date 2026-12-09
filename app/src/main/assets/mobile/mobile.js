@@ -3442,7 +3442,9 @@ async function returnSaleMobile(id){
   const raw=prompt('أدخل كميات المرتجع بنفس ترتيب المنتجات، مفصولة بفواصل.\n\n'+promptText,'0'.repeat(items.length).split('').join(','));
   if(raw===null)return;
   const quantities=raw.split(',').map(value=>Math.max(0,Math.floor(Number(value.trim()||0))));
-  const selected=items.map((item,index)=>({item,quantity:Math.min(quantities[index]||0,Number(item.quantity||0))})).filter(row=>row.quantity>0);
+  const alreadyReturned=new Map();
+  for(const prior of state.returns||[])if(String(prior.sale_id||prior.saleId)===String(full.id))for(const row of prior.items||[]){const key=String(row.saleItemId||row.sale_item_id);alreadyReturned.set(key,(alreadyReturned.get(key)||0)+Number(row.quantity||0));}
+  const selected=items.map((item,index)=>{const key=String(item.saleItemId||item.sale_item_id||item.id);const remaining=Math.max(0,Number(item.quantity||0)-(alreadyReturned.get(key)||0));return {item,quantity:Math.min(quantities[index]||0,remaining)}}).filter(row=>row.quantity>0);
   if(!selected.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
   if(!connected){
     const subtotal=Number(full.subtotal||0),saleTotal=Number(full.total||0);
