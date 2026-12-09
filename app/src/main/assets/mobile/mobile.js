@@ -2762,8 +2762,9 @@ async function createSale(){
 async function addCustomer(){
   const name=$('newCustomerName').value.trim();if(!name)return;
   const phone=$('newCustomerPhone').value.trim()||null;
-  const op=await enqueue('customer',{name,phone,address:null,note:null});
-  const localId=`local-${op.id}`;
+  const payload={id:uid(),name,phone,address:null,note:null};
+  const op=await enqueue('customer',payload);
+  const localId=payload.id;
   const customer={id:localId,name,phone,address:null,note:null,active:true,local_pending:true};
   state.customers=[customer,...(state.customers||[])];
   await put('customers',customer);
@@ -2844,7 +2845,7 @@ async function saveProduct(){
   const name=$('productName').value.trim();
   if(!name)return setStatus('أدخل اسم السلعة.','error');
   const payload={
-    name,barcode:$('productBarcode').value.trim()||null,
+    id:uid(),name,barcode:$('productBarcode').value.trim()||null,
     barcodes:[...new Set([$('productBarcode').value.trim(),...String($('productBarcodesExtra')?.value||'').split(/[\n,;]+/).map(x=>x.trim())].filter(Boolean))],
     categoryId:$('productCategory').value||null,unitId:$('productUnit').value||null,
     purchasePrice:Number($('productPurchase').value||0),salePrice:Number($('productSale').value||0),
@@ -2861,7 +2862,7 @@ async function saveProduct(){
       notifyNative('تعديل سلعة', `تم تعديل ${name}.`);
     }else{
       const op=await enqueue('product',payload);
-      const temp={id:`local-${op.id}`,...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,category:'',unit:'',active:true};
+      const temp={...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,category:'',unit:'',active:true};
       state.products=[temp,...state.products];await put('products',temp);
       setStatus('تم','ok',{action:true});
       if(bazaarConnected())await syncQueue(true);
