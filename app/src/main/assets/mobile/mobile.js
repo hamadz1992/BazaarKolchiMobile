@@ -2084,7 +2084,7 @@ async function appendRelayQueueRow(row){
   await del('queue',row.id);
   try{window.AndroidAuth?.acknowledgeRelayEvent?.(String(row.id))}catch{}
   const store=row.entityType==='product'?'products':row.entityType==='customer'?'customers':row.entityType==='sale'?'sales':null;
-  if(store){const local=(await all(store)).find(item=>String(item.id)===String(event.entity_id));if(local)await put(store,{...local,relay_pending:true,cloud_relayed:row.entityType==='sale'?true:local.cloud_relayed,local_pending:true});}
+  if(store){const local=(await all(store)).find(item=>String(item.id)===String(event.entity_id));if(local){const updated={...local,relay_pending:true,cloud_relayed:row.entityType==='sale'?true:local.cloud_relayed,local_pending:true};await put(store,updated);if(row.entityType==='sale')state.sales=(state.sales||[]).map(item=>String(item.id)===String(updated.id)?updated:item);}}
   return true;
 }
 async function syncQueue(silent=false){
