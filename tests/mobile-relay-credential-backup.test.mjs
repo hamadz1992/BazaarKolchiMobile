@@ -18,6 +18,13 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.match(credentialStore, /AndroidKeyStore/);
   assert.match(credentialStore, /AES\/GCM\/NoPadding/);
   assert.match(credentialStore, /GCMParameterSpec/);
+  assert.match(credentialStore, /refreshToken/);
+  assert.match(activity, /fun getRelayCredentials\(\): String/);
+  assert.match(activity, /refreshToken: String/);
+  assert.match(worker, /"action", "refresh"/);
+  assert.match(worker, /RelayCredentialStore\.save\(applicationContext, refreshed/);
+  assert.match(await read('app/src/main/assets/mobile/mobile.js'), /refreshRelayCredentialOffline/);
+  assert.match(await read('app/src/main/assets/mobile/mobile.js'), /action:'refresh'/);
   assert.doesNotMatch(worker + activity, /putString\(KEY_TOKEN|putString\(RelaySyncWorker\.KEY_TOKEN/);
 });
 
