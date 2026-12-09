@@ -676,7 +676,7 @@ class MainActivity : AppCompatActivity() {
         fun getToken(): String = getSharedPreferences("auth", MODE_PRIVATE).getString("token", "") ?: ""
 
         @JavascriptInterface
-        fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String) {
+        fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String, storeId: String, deviceId: String) {
             if (token.isBlank() || token.length > 8192 || expiresAt.isBlank()) return
             val parsed = try { URL(relayUrl) } catch (_: Exception) { return }
             if (parsed.protocol != "https" || parsed.host.isBlank()) return
@@ -684,6 +684,8 @@ class MainActivity : AppCompatActivity() {
                 .putString(RelaySyncWorker.KEY_TOKEN, token)
                 .putString(RelaySyncWorker.KEY_URL, relayUrl)
                 .putString(RelaySyncWorker.KEY_EXPIRES, expiresAt)
+                .putString(RelaySyncWorker.KEY_STORE_ID, storeId)
+                .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
                 .commit()
             scheduleRelaySync()
         }
@@ -712,6 +714,29 @@ class MainActivity : AppCompatActivity() {
                     saved
                 }
             } catch (_: Exception) { false }
+        }
+
+        @JavascriptInterface
+        fun saveRelayCursor(storeId: String, sequence: Long) {
+            if (storeId.isBlank() || sequence < 0) return
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            val existingStore = prefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
+            if (existingStore.isNotBlank() && existingStore != storeId) return
+            val current = prefs.getLong(RelaySyncWorker.KEY_CURSOR, 0L)
+            if (sequence > current) prefs.edit().putLong(RelaySyncWorker.KEY_CURSOR, sequence).commit()
+        }
+
+        @JavascriptInterface
+        fun takeRelayInbox(): String {
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                val events = prefs.getString(RelaySyncWorker.KEY_INBOX, "[]") ?: "[]"
+                val cursor = prefs.getLong(RelaySyncWorker.KEY_CURSOR, 0L)
+                val storeId = prefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
+                prefs.edit().putString(RelaySyncWorker.KEY_INBOX, "[]").commit()
+                return JSONObject().put("events", org.json.JSONArray(events))
+                    .put("sequence", cursor).put("storeId", storeId).toString()
+            }
         }
 
         @JavascriptInterface
