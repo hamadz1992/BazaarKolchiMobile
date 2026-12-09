@@ -35,9 +35,9 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         synchronized(QUEUE_LOCK) {
             var queue = try { JSONArray(prefs.getString(KEY_QUEUE, "[]")) } catch (_: Exception) { JSONArray() }
             while (queue.length() > 0) {
-                val event = queue.optJSONObject(0) ?: return@withContext Result.failure()
+                val event = queue.optJSONObject(0) ?: return@withContext Result.retry()
                 val operationId = event.optString("operation_id")
-                if (operationId.isBlank()) return@withContext Result.failure()
+                if (operationId.isBlank()) return@withContext Result.retry()
                 var connection: HttpURLConnection? = null
                 try {
                     connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
@@ -54,7 +54,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                     val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                     if (status !in 200..299) {
-                        return@withContext if (status == 409 || status == 400) Result.failure() else Result.retry()
+                        return@withContext Result.retry()
                     }
                     val confirmed = JSONObject(responseText).optJSONObject("event")
                     if (confirmed == null || confirmed.optString("operation_id") != operationId ||
