@@ -50,8 +50,8 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 }
                 val body = JSONObject()
                     .put("action", "refresh")
-                    .put("storeId", prefs.getString(KEY_STORE_ID, "").orEmpty())
-                    .put("deviceId", prefs.getString(KEY_DEVICE_ID, "").orEmpty())
+                    .put("storeId", storeId)
+                    .put("deviceId", deviceId)
                     .put("refreshToken", refreshToken)
                     .toString()
                 refreshConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
