@@ -1056,9 +1056,9 @@ async function enqueue(entityType,payload){
   await put('queue',row);return row;
 }
 
-// Direct relay pull is deliberately inbox-only at this stage. Raw events are
-// durably recorded before advancing the monotonic cursor; applying business
-// mutations remains disabled until typed, transactional entity handlers exist.
+// Relay pulls are first persisted as typed inbox envelopes. Only event families
+// with explicit transactional cache handlers are applied; unresolved events
+// remain blocked in sequence rather than being skipped or force-applied.
 const RELAY_TOKEN_META_ID='mobile-relay-token';
 const RELAY_CURSOR_META_ID='mobile-relay-cursor';
 let relayPullBusy=false;
@@ -1161,10 +1161,10 @@ async function pullRelayInbox(){
   }finally{relayPullBusy=false}
 }
 
-// Apply only event families whose complete snapshot and local cache semantics
-// are currently understood. Each cache mutation and inbox status transition
-// commits in one IndexedDB transaction. Financial and stock events remain
-// explicitly conflicted until dedicated transactional handlers are available.
+// Apply only event families whose complete snapshots and local cache semantics
+// are validated. Each cache mutation and inbox status transition commits in one
+// IndexedDB transaction. Missing dependencies or unsafe financial/stock deltas
+// remain conflicted until an operator reconciles the source records.
 const RELAY_APPLIER_STORES=['relayInbox','products','customers','expenses','sales','inventoryMovements','customerPayments','returns','debtors','catalog'];
 let relayApplyBusy=false;
 
