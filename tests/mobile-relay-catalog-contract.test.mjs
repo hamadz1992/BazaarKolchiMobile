@@ -154,3 +154,16 @@ test('background relay inbox is not enabled until a coordinated snapshot cursor 
 test('mobile JavaScript parses without syntax errors', () => {
   assert.doesNotThrow(() => new Script(source));
 });
+
+test('background worker removes acknowledged events one at a time without restoring prior queue entries', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
+  assert.match(worker, /var queue = try \{ JSONArray\(prefs\.getString\(KEY_QUEUE, "\[\]"\)\)/);
+  assert.match(worker, /while \(queue\.length\(\) > 0\)/);
+  assert.match(worker, /queue = remaining[\s\S]*?putString\(KEY_QUEUE, queue\.toString\(\)\)/);
+  assert.match(worker, /Result\.retry\(\)/);
+});
+
+test('offline relay refuses customer overpayments and guest debt without a customer ledger', () => {
+  assert.match(source, /\(!payload\.customerId&&paid<total\)\|\|\(payload\.customerId&&paid>total\)/);
+});
