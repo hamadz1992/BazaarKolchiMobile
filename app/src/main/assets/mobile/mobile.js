@@ -1077,7 +1077,8 @@ async function refreshRelayCredentialOffline(source){
 async function getRelayToken(forceRefresh=false){
   const cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
   const native=readNativeRelayCredentials();
-  const source=native?.token?native:cached;
+  const candidate=native?.token?native:cached;
+  const source=candidate?.relayUrl&&isTrustedRelayUrl(candidate.relayUrl)?candidate:null;
   const expiresAt=Date.parse(source?.expiresAt||'')||0;
   if(!forceRefresh&&source?.token&&expiresAt>Date.now()&&source?.relayUrl){if(native?.refreshToken)persistNativeRelayCredentials(native);return source;}
   if(state.online&&activeApiBase&&token()){
