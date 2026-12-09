@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/supabase-mobile-sync
+      - feature/supabase-mobile-cloud-mirror
   pull_request:
     branches:
       - main
