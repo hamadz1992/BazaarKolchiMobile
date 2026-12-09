@@ -98,3 +98,37 @@ test('product-created relay snapshots preserve opening stock history on other ph
   assert.match(source, /movementStore\.put\(\{\.\.\.movement,appliedAt:new Date\(\)\.toISOString\(\)\}\)/);
   assert.match(source, /Opening stock movement ID already exists with different data/);
 });
+
+test('offline sales are emitted only with stable sale, sale-item and payment identifiers', () => {
+  assert.match(source, /eventType='sale\.created';entityType='sale';entityId=saleId/);
+  assert.match(source, /saleItemId:String\(item\.saleItemId\)/);
+  assert.match(source, /generatedCustomerPayments:\[\],paymentAllocations:\[\]/);
+  assert.match(source, /paymentRows\.reduce\(\(sum,payment\)=>sum\+payment\.amount,0\)/);
+  assert.match(source, /payload\.invoiceNumber='M-'/);
+  assert.match(source, /payload\.items=payload\.items\.map\(item=>\(\{\.\.\.item,saleItemId:uid\(\)\}\)\)/);
+});
+
+test('customer debt payments retain stable IDs and use the inbound-compatible relay contract', () => {
+  assert.match(source, /eventType='customer_payment\.created';entityType='customer_payment'/);
+  assert.match(source, /payment:\{id:String\(payment\.id\),amount:Number\(payment\.amount\)/);
+  assert.match(source, /payment:\{id:uid\(\),amount,note:/);
+});
+
+test('native WorkManager outbox persists events and acknowledges only confirmed relay appends', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
+  const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
+  assert.match(worker, /KEY_QUEUE/);
+  assert.match(worker, /confirmed\.optString\("operation_id"\) != operationId/);
+  assert.match(worker, /Result\.retry\(\)/);
+  assert.match(activity, /enqueueRelayEvent\(eventJson: String\)/);
+  assert.match(activity, /saveRelayCredentials\(token: String/);
+  assert.match(activity, /enqueueUniquePeriodicWork\("bazaar-relay-sync-periodic"/);
+});
+
+test('mobile sync CI does not assemble or upload an APK', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const workflow = await readFile(new URL('../.github/workflows/mobile-sync-ci.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /testDebugUnitTest/);
+  assert.doesNotMatch(workflow, /assembleDebug|upload-artifact|app-debug\.apk/);
+});
