@@ -133,7 +133,7 @@ const apiCandidates=()=>{
   const local=configuredLocalApi();
   const wifi=configuredWifiApi();
   const cloud=configuredCloudApi();
-  if(mode==='cloud') return uniqueCandidates([]);
+  if(mode==='cloud') return uniqueCandidates([cloud]);
   if(mode==='local') return uniqueCandidates([local]);
   if(mode==='wifi') return uniqueCandidates([wifi,local]);
   return uniqueCandidates([currentHostApi(),currentOriginApi(),local,wifi]);
@@ -863,6 +863,11 @@ async function api(path,options={}){
     // A Cloud endpoint that worked previously never outranks a fresh LAN route.
     candidates.push(...apiCandidates().filter(v=>normalizeApi(v)!==cloud));
     if(activeApiBase && normalizeApi(activeApiBase)!==cloud)candidates.push(activeApiBase);
+    if(cloud)candidates.push(cloud);
+  }else if(mode==='cloud'){
+    // Explicit Cloud mode must use the saved cloud API endpoint. Previously
+    // apiCandidates() returned an empty list here, so Cloud mode could never
+    // reach the configured server unless an unrelated stale base was active.
     if(cloud)candidates.push(cloud);
   }else{
     if(activeApiBase)candidates.push(activeApiBase);
