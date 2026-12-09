@@ -723,7 +723,7 @@ class MainActivity : AppCompatActivity() {
             val existingStore = prefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
             if (existingStore.isNotBlank() && existingStore != storeId) return
             val current = prefs.getLong(RelaySyncWorker.KEY_CURSOR, 0L)
-            if (sequence > current) prefs.edit().putLong(RelaySyncWorker.KEY_CURSOR, sequence).putBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, true).commit()
+            if (sequence > current || !prefs.getBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, false)) prefs.edit().putLong(RelaySyncWorker.KEY_CURSOR, maxOf(sequence, current)).putBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, true).commit()
         }
 
         @JavascriptInterface
@@ -734,7 +734,7 @@ class MainActivity : AppCompatActivity() {
                 val cursor = prefs.getLong(RelaySyncWorker.KEY_CURSOR, 0L)
                 val storeId = prefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
                 return JSONObject().put("events", org.json.JSONArray(events))
-                    .put("sequence", cursor).put("storeId", storeId).toString()
+                    .put("sequence", cursor).put("storeId", storeId).put("ready", prefs.getBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, false)).toString()
             }
         }
 
