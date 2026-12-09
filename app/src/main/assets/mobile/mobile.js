@@ -978,6 +978,7 @@ async function bootstrap(force=false,silent=false){
     if(!existingRelayCursor && completeRelaySnapshot){
       await put('meta',{id:RELAY_CURSOR_META_ID,sequence:relaySnapshot.sequence,
         storeId:relaySnapshot.storeId,source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()});
+      try{window.AndroidAuth?.saveRelayCursor?.(String(relaySnapshot.storeId),Number(relaySnapshot.sequence))}catch{}
       await put('meta',{id:'mobile-relay-bootstrap',version:1,storeId:relaySnapshot.storeId,
         sequence:relaySnapshot.sequence,completedAt:new Date().toISOString()});
     }
@@ -1005,6 +1006,33 @@ async function bootstrap(force=false,silent=false){
   }finally{bootstrapBusy=false}
 }
 
+async function importNativeRelayInbox(){
+  try{
+    if(!window.AndroidAuth?.takeRelayInbox)return 0;
+    const batch=JSON.parse(window.AndroidAuth.takeRelayInbox()||'{}');
+    const storeId=String(batch.storeId||''),sequence=Number(batch.sequence);
+    if(!storeId||!Number.isSafeInteger(sequence)||sequence<0||!Array.isArray(batch.events))return 0;
+    const current=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
+    if(current?.storeId&&String(current.storeId)!==storeId)return 0;
+    const existing=await all('relayInbox');
+    const known=new Set(existing.map(row=>String(row.id)));
+    let saved=0;
+    for(const event of batch.events){
+      const eventSequence=Number(event?.sequence);
+      if(String(event?.store_id||'')!==storeId||!String(event?.operation_id||'')||
+        !Number.isSafeInteger(eventSequence)||eventSequence<=0||eventSequence>sequence||
+        !event?.payload||typeof event.payload!=='object'||Array.isArray(event.payload))return 0;
+      const id=storeId+':'+event.operation_id;
+      if(known.has(id))continue;
+      await put('relayInbox',{...event,id,receivedAt:new Date().toISOString(),applyStatus:'pending'});
+      known.add(id);saved++;
+    }
+    await put('meta',{id:RELAY_CURSOR_META_ID,sequence,storeId,updatedAt:new Date().toISOString(),source:'android-background'});
+    try{window.AndroidAuth.acknowledgeRelayInbox?.(sequence)}catch{}
+    await applyPendingRelayInbox(200);
+    return saved;
+  }catch{return 0}
+}
 async function applyNativeRelayAcknowledgements(){
   try{
     if(!window.AndroidAuth?.takeRelayAcknowledgements)return 0;
@@ -1027,6 +1055,7 @@ async function applyNativeRelayAcknowledgements(){
 async function loadLocal(){
   for(const s of CACHE_DATA_STORES)state[s]=await all(s);
   await applyNativeRelayAcknowledgements();
+  await importNativeRelayInbox();
 }
 
 async function enqueue(entityType,payload){
@@ -1041,7 +1070,7 @@ const RELAY_TOKEN_META_ID='mobile-relay-token';
 const RELAY_CURSOR_META_ID='mobile-relay-cursor';
 let relayPullBusy=false;
 
-function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt));}catch{}}
+function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt),String(value.storeId||''),String(value.deviceId||''));}catch{}}
 async function getRelayToken(forceRefresh=false){
   const cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
   const expiresAt=Date.parse(cached?.expiresAt||'')||0;
@@ -1116,6 +1145,7 @@ async function pullRelayInbox(){
       if(events.length&&maxSequence>nextCursor)throw new Error('Relay cursor precedes an event sequence.');
       if(events.length===100&&nextCursor<=cursor)throw new Error('Relay cursor did not advance.');
       await put('meta',{id:RELAY_CURSOR_META_ID,sequence:nextCursor,storeId:String(auth.storeId),updatedAt:new Date().toISOString()});
+      try{window.AndroidAuth?.saveRelayCursor?.(String(auth.storeId),Number(nextCursor))}catch{}
       cursor=nextCursor;
       if(events.length<100)break;
     }
