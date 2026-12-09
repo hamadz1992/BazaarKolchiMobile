@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Script } from 'node:vm';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../app/src/main/assets/mobile/mobile.js', import.meta.url), 'utf8');
@@ -148,4 +149,8 @@ test('background relay inbox is not enabled until a coordinated snapshot cursor 
   assert.match(worker, /putString\(KEY_INBOX, existing\.toString\(\)\)/);
   assert.match(activity, /acknowledgeRelayInbox\(sequence: Long\)/);
   assert.match(activity, /KEY_BOOTSTRAP_READY, true/);
+});
+
+test('mobile JavaScript parses without syntax errors', () => {
+  assert.doesNotThrow(() => new Script(source));
 });
