@@ -973,6 +973,10 @@ async function bootstrap(force=false,silent=false){
       await put('meta',{id:'mobile-relay-bootstrap',version:1,storeId:relaySnapshot.storeId,
         sequence:relaySnapshot.sequence,completedAt:new Date().toISOString()});
     }
+    // Cache a device/store-scoped relay token while Windows is reachable.
+    // Outbound offline creates can then be appended even if a complete inbound
+    // bootstrap cursor is not yet available on this device.
+    if(activeApiBase)await getRelayToken().catch(error=>console.warn('[BAZAAR-RELAY] Token prefetch deferred:',error?.message||error));
     for(const row of await all('queue')){
       if(row.entityType==='sale'){
         const sale=localSaleFromPayload(row,row.payload||{});
