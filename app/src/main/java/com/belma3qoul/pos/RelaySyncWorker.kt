@@ -9,7 +9,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.time.Instant
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -18,8 +20,17 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val relayUrl = prefs.getString(KEY_URL, "").orEmpty()
         val expiresAt = prefs.getString(KEY_EXPIRES, "").orEmpty()
         if (token.isBlank() || relayUrl.isBlank()) return@withContext Result.success()
-        val expiry = try { Instant.parse(expiresAt) } catch (_: Exception) { Instant.EPOCH }
-        if (!expiry.isAfter(Instant.now())) return@withContext Result.retry()
+        val expiryMillis = try {
+            val formats = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX")
+            var parsed: Long? = null
+            for (pattern in formats) {
+                val formatter = SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+                parsed = try { formatter.parse(expiresAt)?.time } catch (_: Exception) { null }
+                if (parsed != null) break
+            }
+            parsed ?: 0L
+        } catch (_: Exception) { 0L }
+        if (expiryMillis <= System.currentTimeMillis()) return@withContext Result.retry()
 
         synchronized(QUEUE_LOCK) {
             val queue = try { JSONArray(prefs.getString(KEY_QUEUE, "[]")) } catch (_: Exception) { JSONArray() }
@@ -46,7 +57,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         return@withContext if (status == 409 || status == 400) Result.failure() else Result.retry()
                     }
                     val confirmed = JSONObject(responseText).optJSONObject("event")
-                    if (confirmed?.optString("operation_id") != operationId ||
+                    if (confirmed == null || confirmed.optString("operation_id") != operationId ||
                         confirmed.optString("store_id") != event.optString("store_id") ||
                         confirmed.optString("event_type") != event.optString("event_type")) {
                         return@withContext Result.retry()
