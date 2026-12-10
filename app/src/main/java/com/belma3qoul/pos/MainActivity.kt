@@ -450,7 +450,7 @@ class MainActivity : AppCompatActivity() {
         btn.setOnClickListener {
             val username = user.text?.toString()?.trim() ?: ""
             val password = pass.text?.toString() ?: ""
-            if (username.isBlank() || !Regex("^\\\\d{2,6}$").matches(password)) {
+            if (username.isBlank() || !Regex("^\\d{2,6}$").matches(password)) {
                 showStatus("أدخل اسم المستخدم وكلمة المرور الرقمية")
                 return@setOnClickListener
             }
