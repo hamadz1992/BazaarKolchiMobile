@@ -275,5 +275,8 @@ test('manual cloud sync displays native relay queue and HTTP diagnostics instead
   assert.match(source, /function nativeRelayDiagnosticSuffix\(\)/);
   assert.match(source, /getRelaySyncStatus/);
   assert.match(source, /runRelaySyncNow/);
+  assert.match(source, /lastRelayQueueRows=rows\.length/);
+  assert.match(source, /lastRelayQueueDiagnostic='auth_missing'/);
+  assert.match(source, /Local queue:/);
   assert.match(source, /اكتملت محاولة المزامنة السحابية/);
 });
