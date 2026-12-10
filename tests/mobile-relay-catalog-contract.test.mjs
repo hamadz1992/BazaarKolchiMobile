@@ -206,6 +206,13 @@ test('background relay inbox is not enabled until a coordinated snapshot cursor 
   assert.match(activity, /KEY_BOOTSTRAP_READY, true/);
 });
 
+test('local relay queue events are rebound to the authenticated device identity', () => {
+  assert.match(source, /const authenticatedDeviceId=String\(auth\.deviceId\)/);
+  assert.match(source, /lastRelayQueueInvalidReason='device_id_rebound'/);
+  assert.doesNotMatch(source, /if\(String\(row\.deviceId\)!==String\(auth\.deviceId\)\)return invalid\('device_mismatch'\)/);
+  assert.match(source, /device_id:String\(auth\.deviceId\)/);
+});
+
 test('mobile JavaScript parses without syntax errors', () => {
   assert.doesNotThrow(() => new Script(source));
 });
