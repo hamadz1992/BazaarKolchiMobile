@@ -1117,6 +1117,31 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
 
+                // The native login is authoritative. Ensure its session reaches the
+                // WebView origin after the page has loaded; the JS bridge can be
+                // unavailable during the first document-start initialization.
+                val nativeToken = getSharedPreferences("auth", MODE_PRIVATE)
+                    .getString("token", "")?.trim().orEmpty()
+                if (nativeToken.isNotBlank()) {
+                    val escapedToken = JSONObject.quote(nativeToken)
+                    view?.evaluateJavascript(
+                        """
+                        (function () {
+                            try {
+                                var nativeToken = $escapedToken;
+                                if (localStorage.getItem('bazaar_api_token') !== nativeToken) {
+                                    localStorage.setItem('bazaar_api_token', nativeToken);
+                                    window.location.reload();
+                                }
+                            } catch (error) {
+                                console.error('[BAZAAR-AUTH] Native session handoff failed:', error);
+                            }
+                        })();
+                        """.trimIndent(),
+                        null
+                    )
+                }
+
                 // Keep WebView connection storage synchronized with native mode.
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                 val mode = prefs.getString(CONNECTION_MODE_KEY, "") ?: ""
