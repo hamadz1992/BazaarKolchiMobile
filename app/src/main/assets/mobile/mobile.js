@@ -639,6 +639,11 @@ async function replaceCacheRows(store,rows){
   await clear(store);
   for(const row of rows)if(row&&row.id!=null)await put(store,{...row,id:row.id});
 }
+function bootstrapRowIsNewerOrEqual(serverRow,localRow){
+  const serverAt=Date.parse(serverRow?.updated_at||serverRow?.updatedAt||serverRow?.created_at||'');
+  const localAt=Date.parse(localRow?.updated_at||localRow?.updatedAt||localRow?.created_at||'');
+  return Number.isFinite(serverAt)&&Number.isFinite(localAt)&&serverAt>=localAt;
+}
 async function mergeBootstrapWithPendingLocalRows(data){
   const merged={...data};
   for(const store of CACHE_DATA_STORES){
@@ -648,11 +653,19 @@ async function mergeBootstrapWithPendingLocalRows(data){
       .filter(row=>row&&row.id!=null&&(row.local_pending===true||row.relay_pending===true))
       .map(row=>[String(row.id),row]));
     if(!pending.size)continue;
-    const rows=data[store].map(row=>{
-      const local=pending.get(String(row?.id));
-      if(!local)return row;
-      pending.delete(String(row.id));
-      return {...row,...local};
+    const rows=data[store].map(serverRow=>{
+      const local=pending.get(String(serverRow?.id));
+      if(!local)return serverRow;
+      pending.delete(String(serverRow.id));
+      // Once the Windows snapshot carries an equal/newer update timestamp,
+      // it has incorporated the cloud event; clear the local pending markers.
+      if(bootstrapRowIsNewerOrEqual(serverRow,local)){
+        const confirmed={...serverRow};
+        delete confirmed.local_pending;
+        delete confirmed.relay_pending;
+        return confirmed;
+      }
+      return {...serverRow,...local};
     });
     for(const row of pending.values())rows.push(row);
     merged[store]=rows;
@@ -1105,6 +1118,14 @@ async function applyNativeRelayAcknowledgements(){
       if(row.entityType==='sale'){
         const sale=(await all('sales')).find(item=>String(item.id)===String(row.id));
         if(sale){const updated={...sale,cloud_relayed:true,relay_pending:true,local_pending:true};await put('sales',updated);state.sales=(state.sales||[]).map(item=>String(item.id)===String(updated.id)?updated:item);}
+      }else if(row.entityType==='product_update'||row.entityType==='customer_update'){
+        const store=row.entityType==='product_update'?'products':'customers';
+        const entity=(await all(store)).find(item=>String(item.id)===String(row.payload?.id));
+        if(entity){
+          const updated={...entity,relay_pending:false,local_pending:true};
+          await put(store,updated);
+          state[store]=(state[store]||[]).map(item=>String(item.id)===String(updated.id)?updated:item);
+        }
       }
       applied++;
     }
