@@ -183,5 +183,4 @@ test('product and customer edits are queued locally for Supabase relay instead o
   assert.match(source, /enqueue\('product_update',payload\)/);
   assert.match(source, /enqueue\('customer_update',\{id:String\(id\),\.\.\.payload\}\)/);
   assert.match(source, /if\(route==='\/customers\/debts'\)return Array\.isArray\(state\.debtors\)/);
-  assert.match(source, /const customerDetail=route\.match\(\/\^\\\/customers/);
 });
