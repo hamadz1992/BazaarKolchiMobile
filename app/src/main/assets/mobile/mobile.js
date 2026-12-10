@@ -2016,16 +2016,21 @@ function relayClaims(tokenValue){
 }
 function relayEventForQueueRow(row,auth){
   const payload=row?.payload||{},userId=String(auth?.userId||auth?.user?.id||'');
-  if(!userId||!auth?.storeId||!auth?.deviceId||String(row.deviceId)!==String(auth.deviceId))return null;
+  const invalid=reason=>{lastRelayQueueInvalidReason=reason;return null;};
+  lastRelayQueueInvalidReason='';
+  if(!userId)return invalid('missing_user');
+  if(!auth?.storeId)return invalid('missing_store');
+  if(!auth?.deviceId)return invalid('missing_device');
+  if(String(row.deviceId)!==String(auth.deviceId))return invalid('device_mismatch');
   let eventType='',entityType='',entityId='',eventPayload={};
   if(row.entityType==='customer' || row.entityType==='customer_update'){
-    if(!payload.id||!String(payload.name||'').trim())return null;
+    if(!payload.id||!String(payload.name||'').trim())return invalid('customer_fields');
     eventType=row.entityType==='customer_update'?'customer.updated':'customer.created';entityType='customer';entityId=String(payload.id);
     const existing=(state.customers||[]).find(item=>String(item.id)===entityId)||{};
     eventPayload={customer:{id:String(payload.id),name:String(payload.name).trim(),phone:payload.phone||null,address:payload.address||null,note:payload.note||null,is_default:Boolean(existing.is_default),active:existing.active!==false,created_at:existing.created_at||row.createdAt,updated_at:row.createdAt}};
   }else if(row.entityType==='sale'){
     const items=Array.isArray(payload.items)?payload.items:[];
-    if(!items.length||!payload.invoiceNumber||!Array.isArray(payload.payments)||!payload.payments.length)return null;
+    if(!items.length||!payload.invoiceNumber||!Array.isArray(payload.payments)||!payload.payments.length)return invalid('sale_fields');
     const subtotal=items.reduce((sum,item)=>sum+Number(item.price||0)*Number(item.quantity||0),0);
     const discount=Number(payload.discount||0),total=Math.max(0,subtotal-discount),paid=Number(payload.paid||0);
     if(!Number.isFinite(subtotal)||!Number.isFinite(discount)||discount<0||discount>subtotal||!Number.isFinite(paid)||paid<0||(!payload.customerId&&paid<total)||(payload.customerId&&paid>total))return null;
@@ -2046,29 +2051,32 @@ function relayEventForQueueRow(row,auth){
     eventPayload={saleId,return:{...ret,sale_id:saleId},items};
   }else if(row.entityType==='customer_payment'){
     const payment=payload.payment||{};
-    if(!payload.customerId||!payment.id||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)return null;
+    if(!payload.customerId||!payment.id||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)return invalid('payment_fields');
     eventType='customer_payment.created';entityType='customer_payment';entityId=String(payment.id);
     eventPayload={customerId:String(payload.customerId),payment:{id:String(payment.id),amount:Number(payment.amount),note:payment.note||null,user_id:null,created_at:row.createdAt}};
   }else if(row.entityType==='product' || row.entityType==='product_update'){
     const stock=Number(payload.stock??payload.current_stock??0);
-    if(!payload.id||!String(payload.name||'').trim()||!Number.isFinite(stock)||stock<0)return null;
+    if(!payload.id)return invalid('product_id_missing');
+     if(!String(payload.name||'').trim())return invalid('product_name_missing');
+     if(!Number.isFinite(stock)||stock<0)return invalid('product_stock_invalid');
     eventType=row.entityType==='product_update'?'product.updated':'product.created';entityType='product';entityId=String(payload.id);
     const barcode=payload.barcode||null;
     const barcodes=[...new Set([barcode,...(Array.isArray(payload.barcodes)?payload.barcodes:[])].map(x=>String(x||'').trim()).filter(Boolean))];
     eventPayload={product:{id:String(payload.id),barcode,name:String(payload.name).trim(),category_id:payload.categoryId||null,unit_id:payload.unitId||null,purchase_price:Number(payload.purchasePrice||0),sale_price:Number(payload.salePrice||0),current_stock:stock,minimum_stock:Number(payload.minimumStock||0),active:payload.active!==false,created_at:row.createdAt,updated_at:row.createdAt},barcodes};
     if(row.entityType==='product'&&stock>0){
-      const movementId=String(payload.openingStockMovementId||'');if(!movementId)return null;
+      const movementId=String(payload.openingStockMovementId||'');if(!movementId)return invalid('opening_stock_id_missing');
       eventPayload.openingStockMovement={id:movementId,quantity:stock,type:'OPENING',note:'رصيد افتتاحي',created_at:row.createdAt};
     }
-  }else return null;
+  }else return invalid('unsupported_entity');
   return {store_id:String(auth.storeId),device_id:String(auth.deviceId),operation_id:String(row.id),entity_type:entityType,entity_id:entityId,event_type:eventType,schema_version:1,aggregate_version:null,payload:eventPayload,actor_user_id:userId,created_at:row.createdAt};
 }
 let lastRelayQueueDiagnostic='not_checked';
 let lastRelayQueueRows=0;
+let lastRelayQueueInvalidReason='';
 async function appendRelayQueueRow(row){
   if(!['product','product_update','customer','customer_update','sale','customer_payment','return'].includes(row?.entityType)){lastRelayQueueDiagnostic='unsupported_type';return false;}
   const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl){lastRelayQueueDiagnostic='auth_missing';return false;}
-  const event=relayEventForQueueRow(row,auth);if(!event){lastRelayQueueDiagnostic='event_invalid';return false;}
+  const event=relayEventForQueueRow(row,auth);if(!event){lastRelayQueueDiagnostic='event_invalid:'+lastRelayQueueInvalidReason;return false;}
   // On Android, the native WorkManager outbox is the sole network sender.
   // Keep the IndexedDB operation pending until its durable native ACK returns;
   // never race a WebView POST against the background worker.
