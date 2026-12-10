@@ -4506,7 +4506,7 @@ async function initMobile(){
       }catch{}
     }
     if(token()){
-      $('loginView').hidden=true;$('appView').hidden=false;
+      $('appView').hidden=false;
       try{
         if(connectionMode()==='cloud'){
           state.online=true;
