@@ -1066,8 +1066,8 @@ let relayAccessCredentialMemory=null;
 
 function isTrustedRelayUrl(value){try{const url=new URL(String(value||''));return url.protocol==='https:'&&url.hostname==='sfkexloenuyjkofkrktl.supabase.co'&&url.pathname==='/functions/v1/mobile-sync-relay'&&!url.username&&!url.password&&!url.search&&!url.hash;}catch{return false;}}
 function readNativeRelayCredentials(){try{const raw=window.AndroidAuth?.getRelayCredentials?.();return raw?JSON.parse(raw):null;}catch{return null;}}
-function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&value.refreshToken&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt),String(value.refreshToken),String(value.storeId||''),String(value.deviceId||''));}catch{}}
-async function cacheRelayAccessCredential(value){if(!isTrustedRelayUrl(value?.relayUrl))throw new Error('Relay endpoint is not trusted.');const cached={id:RELAY_TOKEN_META_ID,expiresAt:value.expiresAt,relayUrl:value.relayUrl,storeId:String(value.storeId||''),deviceId:String(value.deviceId||'')};await put('meta',cached);persistNativeRelayCredentials(value);relayAccessCredentialMemory={...value};return relayAccessCredentialMemory;}
+function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&value.refreshToken&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt),String(value.refreshToken),String(value.storeId||''),String(value.deviceId||''),String(value.userId||value.user?.id||''));}catch{}}
+async function cacheRelayAccessCredential(value){if(!isTrustedRelayUrl(value?.relayUrl))throw new Error('Relay endpoint is not trusted.');const cached={id:RELAY_TOKEN_META_ID,expiresAt:value.expiresAt,relayUrl:value.relayUrl,storeId:String(value.storeId||''),deviceId:String(value.deviceId||''),userId:String(value.userId||value.user?.id||'')};await put('meta',cached);persistNativeRelayCredentials(value);relayAccessCredentialMemory={...value};return relayAccessCredentialMemory;}
 async function refreshRelayCredentialOffline(source){
   if(!window.AndroidAuth?.refreshRelayCredentials)return null;
   const raw=window.AndroidAuth.refreshRelayCredentials();
@@ -2091,8 +2091,8 @@ function relayClaims(tokenValue){
   try{const part=String(tokenValue||'').split('.')[1];if(!part)return null;const value=part.replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(atob(value+'='.repeat((4-value.length%4)%4)))}catch{return null}
 }
 function relayEventForQueueRow(row,auth){
-  const payload=row?.payload||{},claims=relayClaims(auth?.token);
-  if(!claims?.sub||!auth?.storeId||!auth?.deviceId||String(row.deviceId)!==String(auth.deviceId))return null;
+  const payload=row?.payload||{},userId=String(auth?.userId||auth?.user?.id||'');
+  if(!userId||!auth?.storeId||!auth?.deviceId||String(row.deviceId)!==String(auth.deviceId))return null;
   let eventType='',entityType='',entityId='',eventPayload={};
   if(row.entityType==='customer'){
     if(!payload.id||!String(payload.name||'').trim())return null;
@@ -2136,7 +2136,7 @@ function relayEventForQueueRow(row,auth){
       eventPayload.openingStockMovement={id:movementId,quantity:stock,type:'OPENING',note:'رصيد افتتاحي',created_at:row.createdAt};
     }
   }else return null;
-  return {store_id:String(auth.storeId),device_id:String(auth.deviceId),operation_id:String(row.id),entity_type:entityType,entity_id:entityId,event_type:eventType,schema_version:1,aggregate_version:null,payload:eventPayload,actor_user_id:String(claims.sub),created_at:row.createdAt};
+  return {store_id:String(auth.storeId),device_id:String(auth.deviceId),operation_id:String(row.id),entity_type:entityType,entity_id:entityId,event_type:eventType,schema_version:1,aggregate_version:null,payload:eventPayload,actor_user_id:userId,created_at:row.createdAt};
 }
 async function appendRelayQueueRow(row){
   if(!['product','customer','sale','customer_payment','return'].includes(row?.entityType))return false;

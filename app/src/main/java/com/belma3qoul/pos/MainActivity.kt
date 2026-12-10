@@ -497,8 +497,9 @@ class MainActivity : AppCompatActivity() {
                         val expiresAt = data.optString("expiresAt")
                         val storeId = data.optString("storeId")
                         val relayUrl = data.optString("relayUrl", CLOUD_RELAY_URL)
-                        if (successToken.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() ||
-                            !RelayCredentialStore.save(this@MainActivity, successToken, relayUrl, expiresAt, refreshToken, storeId, deviceId)) {
+                        val userId = data.optJSONObject("user")?.optString("id").orEmpty()
+                        if (successToken.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() || userId.isBlank() ||
+                            !RelayCredentialStore.save(this@MainActivity, successToken, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId)) {
                             successToken = ""
                             errorMessage = "تم التحقق من الحساب لكن تعذر حفظ جلسة الهاتف الآمنة."
                         } else {
@@ -617,10 +618,10 @@ class MainActivity : AppCompatActivity() {
         fun getToken(): String = getSharedPreferences("auth", MODE_PRIVATE).getString("token", "") ?: ""
 
         @JavascriptInterface
-        fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String) {
+        fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String, userId: String) {
             if (token.isBlank() || token.length > 8192 || expiresAt.isBlank() || refreshToken.isBlank() || refreshToken.length > 128) return
             if (!RelayCredentialStore.isAllowedRelayUrl(relayUrl)) return
-            val credentialSaved = RelayCredentialStore.save(this@MainActivity, token, relayUrl, expiresAt, refreshToken, storeId, deviceId)
+            val credentialSaved = RelayCredentialStore.save(this@MainActivity, token, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId)
             if (!credentialSaved) return
             getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
                 .remove("relay_token")

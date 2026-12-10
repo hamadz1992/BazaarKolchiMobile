@@ -53,8 +53,8 @@ object RelayCredentialStore {
         return generator.generateKey()
     }
 
-    fun save(context: Context, token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String): Boolean {
-        if (token.isBlank() || !isAllowedRelayUrl(relayUrl) || expiresAt.isBlank() || refreshToken.isBlank() || storeId.isBlank() || deviceId.isBlank()) return false
+    fun save(context: Context, token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String, userId: String): Boolean {
+        if (token.isBlank() || !isAllowedRelayUrl(relayUrl) || expiresAt.isBlank() || refreshToken.isBlank() || storeId.isBlank() || deviceId.isBlank() || userId.isBlank()) return false
         return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, secretKey())
@@ -65,6 +65,7 @@ object RelayCredentialStore {
                 .put("refreshToken", refreshToken)
                 .put("storeId", storeId)
                 .put("deviceId", deviceId)
+                .put("userId", userId)
                 .toString()
                 .toByteArray(Charsets.UTF_8)
             val encrypted = cipher.doFinal(cleartext)
@@ -105,6 +106,7 @@ object RelayCredentialStore {
                 .put("action", "refresh")
                 .put("storeId", credentials.optString("storeId"))
                 .put("deviceId", credentials.optString("deviceId"))
+                .put("userId", credentials.optString("userId"))
                 .put("refreshToken", credentials.optString("refreshToken"))
                 .toString()
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
@@ -121,7 +123,7 @@ object RelayCredentialStore {
                 refreshed.optString("expiresAt").isBlank()) return null
             if (!save(context, refreshed.optString("token"), relayUrl,
                     refreshed.optString("expiresAt"), refreshed.optString("refreshToken"),
-                    credentials.optString("storeId"), credentials.optString("deviceId"))) return null
+                    credentials.optString("storeId"), credentials.optString("deviceId"), credentials.optString("userId"))) return null
             JSONObject()
                 .put("token", refreshed.optString("token"))
                 .put("relayUrl", relayUrl)
