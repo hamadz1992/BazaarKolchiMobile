@@ -4306,6 +4306,19 @@ async function initMobile(){
     localStorage.removeItem(LOCAL_API_KEY);
     localStorage.removeItem(WIFI_API_KEY);
     localStorage.removeItem(API_KEY);
+    // Transfer the native authenticated session before any network await.
+    // Otherwise the WebView can remain on its secondary login screen while
+    // startup-cloud recovery is waiting for Supabase.
+    if(window.AndroidAuth?.getToken){
+      try{
+        const nativeToken=String(window.AndroidAuth.getToken()||'').trim();
+        if(nativeToken)localStorage.setItem(TOKEN_KEY,nativeToken);
+      }catch(error){console.warn('[BAZAAR-AUTH] Native session transfer deferred:',error?.message||error)}
+    }
+    if(token()){
+      $('loginView').hidden=true;
+      $('appView').hidden=false;
+    }
     const cloud=configuredCloudApi();
     if(window.AndroidAuth?.setConnectionMode){try{window.AndroidAuth.setConnectionMode('cloud')}catch{}}
     activeApiBase=cloud;
