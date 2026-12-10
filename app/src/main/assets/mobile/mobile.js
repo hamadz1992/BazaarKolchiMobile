@@ -639,6 +639,22 @@ async function replaceCacheRows(store,rows){
   await clear(store);
   for(const row of rows)if(row&&row.id!=null)await put(store,{...row,id:row.id});
 }
+function bootstrapRowMatchesPendingEdit(store,serverRow,localRow){
+  const fields=store==='products'
+    ? ['name','barcode','category_id','unit_id','purchase_price','sale_price','current_stock','minimum_stock','active']
+    : store==='customers' ? ['name','phone','address','note'] : [];
+  if(!fields.length||!fields.every(field=>{
+    const a=serverRow?.[field],b=localRow?.[field];
+    if(['purchase_price','sale_price','current_stock','minimum_stock'].includes(field))return Number(a||0)===Number(b||0);
+    if(field==='active')return (a!==false)===(b!==false);
+    return String(a??'')===String(b??'');
+  }))return false;
+  if(store==='products'&&Array.isArray(serverRow?.barcodes)&&Array.isArray(localRow?.barcodes)){
+    const a=[...serverRow.barcodes].map(String).sort(),b=[...localRow.barcodes].map(String).sort();
+    if(JSON.stringify(a)!==JSON.stringify(b))return false;
+  }
+  return true;
+}
 function bootstrapRowIsNewerOrEqual(serverRow,localRow){
   const serverAt=Date.parse(serverRow?.updated_at||serverRow?.updatedAt||serverRow?.created_at||'');
   const localAt=Date.parse(localRow?.updated_at||localRow?.updatedAt||localRow?.created_at||'');
@@ -659,7 +675,7 @@ async function mergeBootstrapWithPendingLocalRows(data){
       pending.delete(String(serverRow.id));
       // Once the Windows snapshot carries an equal/newer update timestamp,
       // it has incorporated the cloud event; clear the local pending markers.
-      if(bootstrapRowIsNewerOrEqual(serverRow,local)){
+      if(bootstrapRowIsNewerOrEqual(serverRow,local)||bootstrapRowMatchesPendingEdit(store,serverRow,local)){
         const confirmed={...serverRow};
         delete confirmed.local_pending;
         delete confirmed.relay_pending;
