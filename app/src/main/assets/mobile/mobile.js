@@ -137,7 +137,7 @@ const apiCandidates=()=>{
   if(mode==='cloud') return uniqueCandidates([cloud]);
   if(mode==='local') return uniqueCandidates([local]);
   if(mode==='wifi') return uniqueCandidates([wifi,local]);
-  return uniqueCandidates([currentHostApi(),currentOriginApi(),local,wifi]);
+  return uniqueCandidates([currentHostApi(),currentOriginApi(),local,wifi,cloud]);
 };
 
 const money=v=>{
@@ -825,14 +825,19 @@ async function recoverConnection(reason='connection-recovery'){
         return local;
       }
     }
-    if(mode==='cloud' && cloud){
+    if((mode==='cloud'||mode==='auto') && cloud){
       try{
         const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
-        const response=await fetch(`${cloud}/health`,{cache:'no-store',signal:controller.signal});
-        clearTimeout(timer);
-        const data=await response.json().catch(()=>({}));
-        if(response.ok&&data?.ok===true&&data?.service==='bazaar-cloud'){
-          activeApiBase=cloud;noteConnectionSuccess();setConnection('سحابي',true,reason);return cloud;
+        let response;
+        try{response=await fetch(`${cloud}/health`,{cache:'no-store',signal:controller.signal});}
+        finally{clearTimeout(timer);}
+        const health=await response.json().catch(()=>({}));
+        const service=health?.service||health?.data?.service;
+        if(response.ok&&health?.ok===true&&service==='bazaar-cloud'){
+          activeApiBase=cloud;
+          noteConnectionSuccess();
+          setConnection('سحابي',true,reason==='connection-recovery'?'cloud-fallback':reason);
+          return cloud;
         }
       }catch{}
     }
