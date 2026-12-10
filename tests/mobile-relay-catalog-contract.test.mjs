@@ -14,6 +14,13 @@ test('WebView uses the native Android login only and has no secondary login form
   assert.match(activity, /fun showNativeLogin\(\)[\s\S]*?showLogin\(\)/);
 });
 
+test('mobile renders its home screen before awaiting cloud startup recovery', () => {
+  const init = source.slice(source.indexOf('async function initMobile(){'));
+  assert.ok(init.indexOf("homeScreen") < init.indexOf("await recoverConnection('startup-cloud')"));
+  assert.match(init, /document\.querySelectorAll\('\.screen'\)\.forEach\(screen=>\{screen\.hidden=screen\.id!==initialScreen;\}\)/);
+  assert.match(init, /catch\(e\)\{[\s\S]*?\$\('appView'\)\.hidden=false;[\s\S]*?home\.hidden=false/);
+});
+
 test('Android recognizes all category and unit relay event variants', () => {
   assert.match(source, /type\.startsWith\('category\.'\)\|\|type\.startsWith\('unit\.'\)/);
   assert.match(source, /const allowed=\[kind\+'\.created',kind\+'\.updated',kind\+'\.deactivated'\]/);
