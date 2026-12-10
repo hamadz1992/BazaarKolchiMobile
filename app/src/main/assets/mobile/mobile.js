@@ -2021,7 +2021,11 @@ function relayEventForQueueRow(row,auth){
   if(!userId)return invalid('missing_user');
   if(!auth?.storeId)return invalid('missing_store');
   if(!auth?.deviceId)return invalid('missing_device');
-  if(String(row.deviceId)!==String(auth.deviceId))return invalid('device_mismatch');
+  const queuedDeviceId=String(row.deviceId||'');
+  const authenticatedDeviceId=String(auth.deviceId);
+  // IndexedDB rows are installation-local. If the persisted device identity rotated,
+  // bind the queued event to the currently authenticated device instead of dropping it.
+  if(queuedDeviceId&&queuedDeviceId!==authenticatedDeviceId)lastRelayQueueInvalidReason='device_id_rebound';
   let eventType='',entityType='',entityId='',eventPayload={};
   if(row.entityType==='customer' || row.entityType==='customer_update'){
     if(!payload.id||!String(payload.name||'').trim())return invalid('customer_fields');
