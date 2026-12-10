@@ -13,7 +13,7 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.match(worker, /remove\("relay_token"\)\.remove\("relay_url"\)\.remove\("relay_expires_at"\)/);
   assert.match(activity, /remove\("relay_token"\)/);
   assert.match(worker, /prefs\.getString\(KEY_QUEUE, "\[\]"\)/);
-  assert.match(activity, /RelayCredentialStore\.save\(this@MainActivity, token, relayUrl, expiresAt, refreshToken, storeId, deviceId\)/);
+  assert.match(activity, /RelayCredentialStore\.save\(this@MainActivity, successToken, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId\)/);
   assert.match(activity, /if \(!credentialSaved\) return/);
   assert.match(credentialStore, /EXPECTED_RELAY_HOST = "sfkexloenuyjkofkrktl\.supabase\.co"/);
   assert.match(credentialStore, /parsed\.path == EXPECTED_RELAY_PATH/);
@@ -56,4 +56,14 @@ test('mobile sync CI runs on the active mirror branch without producing an APK',
   assert.match(workflow, /node --test tests\/\*\.test\.mjs/);
   assert.match(workflow, /testDebugUnitTest/);
   assert.doesNotMatch(workflow, /assembleDebug|upload-artifact|app-debug\.apk/);
+});
+
+test('Android cloud settings are pinned to Supabase and ignore legacy tunnel URLs', async () => {
+  const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
+  const html = await read('app/src/main/assets/mobile/index.html');
+  const mobile = await read('app/src/main/assets/mobile/mobile.js');
+  assert.match(activity, /return "\$CLOUD_RELAY_URL\/api"/);
+  assert.match(activity, /remove\(CLOUD_API_URL_KEY\)/);
+  assert.match(mobile, /SUPABASE_RELAY_API_BASE='https:\/\/sfkexloenuyjkofkrktl\.supabase\.co\/functions\/v1\/mobile-sync-relay\/api'/);
+  assert.doesNotMatch(html, /id="cloudApiInput"/);
 });
