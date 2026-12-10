@@ -21,6 +21,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.net.Uri
 import android.util.Base64
+import android.util.Log
 import androidx.core.content.FileProvider
 import java.io.File
 import android.net.ConnectivityManager
@@ -1040,6 +1041,11 @@ class MainActivity : AppCompatActivity() {
         webView.settings.allowContentAccess = true
         webView.addJavascriptInterface(AndroidAuthBridge(), "AndroidAuth")
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                Log.e("BAZAAR-WEBVIEW", "console ${message.messageLevel()}: ${message.message()} (${message.sourceId()}:${message.lineNumber()})")
+                return true
+            }
+
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread { handleWebViewCameraRequest(request) }
             }
@@ -1119,8 +1125,21 @@ class MainActivity : AppCompatActivity() {
             override fun shouldInterceptRequest(view: WebView?, url: String?): android.webkit.WebResourceResponse? {
                 return url?.let { assetLoader.shouldInterceptRequest(Uri.parse(it)) }
             }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    Log.e("BAZAAR-WEBVIEW", "main-frame load failed: ${error?.errorCode} ${error?.description} url=${request.url}")
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                Log.i("BAZAAR-WEBVIEW", "page finished: ${url ?: "(null)"}")
 
                 // The native login is authoritative. Ensure its session reaches the
                 // WebView origin after the page has loaded; the JS bridge can be
