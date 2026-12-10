@@ -25,7 +25,8 @@ const apiBase=value=>{
   return v && v.endsWith('/api') ? v : (v ? `${v}/api` : '');
 };
 const connectionMode=()=>localStorage.getItem(CONNECTION_MODE_KEY)||'auto';
-const configuredCloudApi=()=>apiBase(localStorage.getItem(CLOUD_API_KEY)||MOBILE_CONFIG.cloudApiUrl||'');
+const SUPABASE_RELAY_API_BASE='https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/mobile-sync-relay/api';
+const configuredCloudApi=()=>SUPABASE_RELAY_API_BASE;
 const configuredLocalApi=()=>apiBase(localStorage.getItem(LOCAL_API_KEY)||'');
 const configuredWifiApi=()=>apiBase(localStorage.getItem(WIFI_API_KEY)||'');
 const uniqueCandidates=list=>[...new Set((list||[]).map(apiBase).filter(Boolean))];
@@ -4374,16 +4375,14 @@ async function autoDiscoverComputer(){
 
 function renderConnectionModes(){
   const mode=connectionMode();
-  // Android login is native, so keep the cloud endpoint in native storage too.
-  const savedCloud=configuredCloudApi();
-  if(savedCloud&&window.AndroidAuth?.saveCloudApi){
-    try{window.AndroidAuth.saveCloudApi(savedCloud)}catch{}
-  }
+  // Discard any legacy cloud URL saved by older Android builds. Cloud is pinned
+  // to the Supabase relay; only local/Wi-Fi endpoints remain user-configurable.
+  localStorage.removeItem(CLOUD_API_KEY);
+  if(window.AndroidAuth?.saveCloudApi){try{window.AndroidAuth.saveCloudApi('')}catch{}}
   document.querySelectorAll('.connectionModeBtn').forEach(b=>b.classList.toggle('active',b.dataset.connectionMode===mode));
-  const li=$('localApiInput'), wi=$('wifiApiInput'), cl=$('cloudApiInput');
+  const li=$('localApiInput'), wi=$('wifiApiInput');
   if(li)li.value=configuredLocalApi();
   if(wi)wi.value=configuredWifiApi();
-  if(cl)cl.value=configuredCloudApi();
   if($('connectionModeLabel'))$('connectionModeLabel').textContent=`الوضع: ${mode==='auto'?'تلقائي':mode==='local'?'محلي':mode==='wifi'?'Wi-Fi':'سحابي'}`;
 }
 function initConnectionModes(){
@@ -4419,18 +4418,12 @@ function initConnectionModes(){
   };
   const save=$('saveConnectionBtn');
   if(save)save.onclick=()=>{
-    const li=$('localApiInput'),wi=$('wifiApiInput'),cl=$('cloudApiInput');
+    const li=$('localApiInput'),wi=$('wifiApiInput');
     if(li)localStorage.setItem(LOCAL_API_KEY,normalizeApi(li.value));
     if(wi)localStorage.setItem(WIFI_API_KEY,normalizeApi(wi.value));
-    if(cl){
-      const cloudValue=normalizeApi(cl.value);
-      localStorage.setItem(CLOUD_API_KEY,cloudValue);
-      if(window.AndroidAuth?.saveCloudApi){
-        try{window.AndroidAuth.saveCloudApi(cloudValue)}catch{}
-      }
-    }
+    localStorage.removeItem(CLOUD_API_KEY);
     renderConnectionModes();
-    setStatus('تم حفظ إعدادات الاتصال.','ok',{action:true});
+    setStatus('تم حفظ إعدادات الاتصال المحلي. الاتصال السحابي مرتبط بـ Supabase تلقائيًا.','ok',{action:true});
   };
 }
 
