@@ -187,3 +187,12 @@ test('product and customer edits are queued locally for Supabase relay instead o
   assert.match(source, /enqueue\('customer_update',\{id:String\(id\),\.\.\.payload\}\)/);
   assert.match(source, /if\(route==='\/customers\/debts'\)return Array\.isArray\(state\.debtors\)/);
 });
+
+test('bootstrap snapshots preserve pending local product and customer edits until relay confirmation', () => {
+  assert.match(source, /async function mergeBootstrapWithPendingLocalRows\(data\)[\\s\\S]*?row\.local_pending===true\\|\\|row\.relay_pending===true[\\s\\S]*?merged\\[store\\]=rows/);
+  assert.match(source, /const mergedData=await mergeBootstrapWithPendingLocalRows\(data\);[\\s\\S]*?state=\\{\\.\\.\.state,\\.\\.\.mergedData\\};[\\s\\S]*?await cacheBootstrapData\(mergedData\)/);
+});
+
+test('confirmed relay entity snapshots clear local pending markers', () => {
+  assert.match(source, /let next=\\{\\.\\.\.\(existing\\|\\|\\{\\}\\),\\.\\.\.row,id:row\.id,local_pending:false,relay_pending:false\\}/);
+});
