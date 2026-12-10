@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/supabase-mobile-cloud-mirror
   workflow_dispatch:
 
 jobs:
