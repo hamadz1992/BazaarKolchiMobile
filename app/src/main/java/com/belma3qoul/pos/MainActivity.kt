@@ -511,7 +511,7 @@ class MainActivity : AppCompatActivity() {
                                 .remove(API_URL_KEY)
                                 .remove(CLOUD_API_URL_KEY)
                                 .commit()
-                            apiUrl = ""
+                            apiUrl = CLOUD_RELAY_URL
                         }
                     }
                 } catch (error: Exception) {
