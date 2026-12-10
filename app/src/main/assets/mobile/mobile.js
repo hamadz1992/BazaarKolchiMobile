@@ -2269,9 +2269,14 @@ async function syncQueue(silent=false){
   let totalOk=0;
   const priorities={product:1,product_update:1,customer:1,customer_update:1,customer_payment:2,sale:3,expense:4};
   const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
+  // The desktop REST API is only a LAN transport. The Supabase Cloud route
+  // accepts relay actions, not /api/sync; sending REST operations there yields
+  // 400s and can mask the durable native relay outbox.
+  const cloudRoute=connectionMode()==='cloud' ||
+    (activeApiBase && normalizeApi(activeApiBase)===normalizeApi(configuredCloudApi()));
   for(const row of rows){
     let applied=false;
-    if(activeApiBase){
+    if(activeApiBase && !cloudRoute){
       try{const result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload}),preserveConnection:true});if(result?.applied||result?.duplicate)applied=true}catch{}
     }
     if(!applied){try{applied=await appendRelayQueueRow(row)}catch(error){console.warn('[BAZAAR-RELAY] Outbound queue item deferred:',error?.message||error)}}
