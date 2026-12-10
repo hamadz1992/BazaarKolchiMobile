@@ -66,6 +66,12 @@ test('offline product and customer creates keep a stable UUID across local cache
 });
 
 
+test('Cloud mode never sends desktop REST /api/sync requests to the Supabase relay endpoint', () => {
+  assert.match(source, /const cloudRoute=connectionMode\(\)==='cloud' \|\|[\s\S]*?normalizeApi\(activeApiBase\)===normalizeApi\(configuredCloudApi\(\)\)/);
+  assert.match(source, /if\(activeApiBase && !cloudRoute\)[\s\S]*?api\('\/sync'/);
+  assert.match(source, /if\(!applied\)[\s\S]*?appendRelayQueueRow\(row\)/);
+});
+
 test('offline product and customer queue rows append typed events to Supabase relay', () => {
   assert.match(source, /function relayEventForQueueRow\(row,auth\)/);
   assert.match(source, /eventType=row\.entityType==='customer_update'\?'customer\.updated':'customer\.created';entityType='customer'/);
