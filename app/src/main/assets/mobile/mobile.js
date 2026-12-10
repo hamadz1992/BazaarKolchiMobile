@@ -24,121 +24,14 @@ const apiBase=value=>{
   const v=normalizeApi(value);
   return v && v.endsWith('/api') ? v : (v ? `${v}/api` : '');
 };
-const connectionMode=()=>localStorage.getItem(CONNECTION_MODE_KEY)||'auto';
+const connectionMode=()=>'cloud';
 const SUPABASE_RELAY_API_BASE='https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/mobile-sync-relay/api';
 const configuredCloudApi=()=>SUPABASE_RELAY_API_BASE;
-const configuredLocalApi=()=>apiBase(localStorage.getItem(LOCAL_API_KEY)||'');
-const configuredWifiApi=()=>apiBase(localStorage.getItem(WIFI_API_KEY)||'');
 const uniqueCandidates=list=>[...new Set((list||[]).map(apiBase).filter(Boolean))];
 
-const isPrivateHost=host=>{
-  const p=String(host||'').split('.').map(Number);
-  if(p.length!==4 || p.some(n=>!Number.isInteger(n)||n<0||n>255)) return false;
-  return p[0]===10 || (p[0]===192&&p[1]===168) ||
-    (p[0]===172&&p[1]>=16&&p[1]<=31) || (p[0]===100&&p[1]>=64&&p[1]<=127);
-};
-const hostApi=host=>isPrivateHost(host)?`http://${host}:8787/api`:'';
-const currentHostApi=()=>hostApi(location.hostname);
-const isAndroidAssetHost=()=>location.hostname==='appassets.androidplatform.net';
-const currentOriginApi=()=>isAndroidAssetHost()?'':(location.port==='4174'||['localhost','127.0.0.1','::1'].includes(location.hostname)?'/api':apiBase(location.origin));
-
-const nativeLocalConnectionLabel=()=>{
-  try{return String(window.AndroidAuth?.getLocalConnectionLabel?.()||'').trim()}catch{return ''}
-};
-const nativeStartupMode=()=>{
-  try{return String(window.AndroidAuth?.getConnectionMode?.()||'').trim()}catch{return ''}
-};
-const nativeStartupCloudApi=()=>{
-  try{return apiBase(window.AndroidAuth?.getCloudApi?.()||'')}catch{return ''}
-};
-
-const nativeDiscoverComputer=()=>{
-  try{
-    const fn=window.AndroidAuth?.discoverComputer;
-    if(typeof fn!=='function') return '';
-    const base=apiBase(fn());
-    if(!base) return '';
-    localStorage.setItem(LOCAL_API_KEY,base);
-    localStorage.setItem(WIFI_API_KEY,base);
-    return base;
-  }catch{return ''}
-};
-
-let discoveryBusy=false;
-async function probeApiHealth(base,timeoutMs=6500){
-  const normalized=apiBase(base);
-  if(!normalized)return false;
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),timeoutMs);
-  try{
-    const response=await fetch(`${normalized}/health`,{
-      method:'GET',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal
-    });
-    if(!response.ok)return false;
-    const data=await response.json().catch(()=>null);
-    return data?.ok===true && data?.service==='bazaar-api';
-  }catch{return false}
-  finally{clearTimeout(timer)}
-}
-// Remote discovery via Cloudflare/remote.json is intentionally disabled.
-// Remote computers are configured with their stable Tailscale address by the user.
-async function discoverCloudRendezvous(){ return ''; }
-
-async function discoverComputer(){
-  if(discoveryBusy) return null;
-  discoveryBusy=true;
-  try{
-    // First verify the address explicitly entered by the user. The old button
-    // called native subnet discovery only, so it reported failure even when
-    // the saved LAN address was reachable from Chrome on the same phone.
-    const configured=uniqueCandidates([configuredWifiApi(),configuredLocalApi()]);
-    for(const base of configured){
-      if(await probeApiHealth(base)){
-        localStorage.setItem(WIFI_API_KEY,base);
-        localStorage.setItem(LOCAL_API_KEY,base);
-        activeApiBase=base;
-        noteConnectionSuccess();
-        const label=base===configuredCloudApi()?'سحابي':(base===configuredWifiApi()?'Wi-Fi':'محلي');
-        setConnection(label,true,'configured-lan-health-check');
-        return base;
-      }
-    }
-    // If the saved address is unavailable, ask Android to discover the LAN
-    // computer through UDP/TCP subnet scanning.
-    const native=nativeDiscoverComputer();
-    if(native && await probeApiHealth(native)){
-      activeApiBase=native;
-      noteConnectionSuccess();
-      setConnection(localLabel(native),true,'native-lan-discovery');
-      return native;
-    }
-    return null;
-  }finally{discoveryBusy=false}
-}
-
-const localLabel=base=>{
-  const native=nativeLocalConnectionLabel();
-  if(native) return native;
-  if(normalizeApi(base)===configuredWifiApi()) return 'Wi-Fi';
-  return 'محلي';
-};
-const connectionLabel=base=>{
-  const n=normalizeApi(base);
-  if(!n) return 'غير متصل';
-  if(n===configuredCloudApi()) return 'سحابي';
-  return localLabel(n);
-};
-
-const apiCandidates=()=>{
-  const mode=connectionMode();
-  const local=configuredLocalApi();
-  const wifi=configuredWifiApi();
-  const cloud=configuredCloudApi();
-  if(mode==='cloud') return uniqueCandidates([cloud]);
-  if(mode==='local') return uniqueCandidates([local]);
-  if(mode==='wifi') return uniqueCandidates([wifi,local]);
-  return uniqueCandidates([currentHostApi(),currentOriginApi(),local,wifi,cloud]);
-};
+const connectionLabel=base=>normalizeApi(base)===configuredCloudApi()?'سحابي':'غير متصل';
+const localLabel=()=> 'سحابي';
+const apiCandidates=()=>uniqueCandidates([configuredCloudApi()]);
 
 const money=v=>{
   const n=Number(v||0);
@@ -863,59 +756,19 @@ async function reconcileLocalReferences(){
 async function recoverConnection(reason='connection-recovery'){
   if(recoveryBusy)return recoveryBusy;
   recoveryBusy=(async()=>{
-    const mode=connectionMode();
     const cloud=configuredCloudApi();
-    if(mode!=='cloud'){
-      const local=await discoverComputer();
-      if(local){
-        activeApiBase=local;
-        noteConnectionSuccess();
-        setConnection(localLabel(local),true,reason);
-        return local;
+    try{
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+      let response;
+      try{response=await fetch(`${cloud}/health`,{cache:'no-store',signal:controller.signal});}
+      finally{clearTimeout(timer);}
+      const health=await response.json().catch(()=>({}));
+      const service=health?.service||health?.data?.service;
+      if(response.ok&&health?.ok===true&&service==='bazaar-cloud'){
+        activeApiBase=cloud;noteConnectionSuccess();setConnection('سحابي',true,reason);return cloud;
       }
-    }
-    if((mode==='cloud'||mode==='auto') && cloud){
-      try{
-        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
-        let response;
-        try{response=await fetch(`${cloud}/health`,{cache:'no-store',signal:controller.signal});}
-        finally{clearTimeout(timer);}
-        const health=await response.json().catch(()=>({}));
-        const service=health?.service||health?.data?.service;
-        if(response.ok&&health?.ok===true&&service==='bazaar-cloud'){
-          activeApiBase=cloud;
-          noteConnectionSuccess();
-          setConnection('سحابي',true,reason==='connection-recovery'?'cloud-fallback':reason);
-          return cloud;
-        }
-      }catch{}
-    }
-    if(mode==='auto'||mode==='cloud'){
-      const rendezvous=await discoverCloudRendezvous();
-      if(rendezvous){
-        activeApiBase=rendezvous;
-        noteConnectionSuccess();
-        setConnection('سحابي',true,'cloud-rendezvous-refresh');
-        return rendezvous;
-      }
-    }
-    const candidates=mode==='cloud'?[]:mode==='local'?[configuredLocalApi()]:mode==='wifi'?[configuredWifiApi(),configuredLocalApi()]:[configuredLocalApi(),configuredWifiApi()];
-    for(const base of uniqueCandidates(candidates)){
-      try{
-        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
-        const r=await fetch(`${base}/health`,{cache:'no-store',signal:controller.signal});
-        clearTimeout(timer);
-        if(!r.ok)continue;
-        const data=await r.json().catch(()=>({}));
-        if(data?.ok!==true||data?.service!=='bazaar-api')continue;
-        activeApiBase=base;
-        noteConnectionSuccess();
-        setConnection(connectionLabel(base),true,reason);
-        return base;
-      }catch{}
-    }
-    noteConnectionFailure(reason);
-    return '';
+    }catch{}
+    activeApiBase='';noteConnectionFailure(reason);return '';
   })().finally(()=>{recoveryBusy=null});
   return recoveryBusy;
 }
@@ -926,20 +779,7 @@ async function api(path,options={}){
   const mode=connectionMode();
   let candidates=[];
   const cloud=configuredCloudApi();
-  if(mode==='auto'){
-    // A Cloud endpoint that worked previously never outranks a fresh LAN route.
-    candidates.push(...apiCandidates().filter(v=>normalizeApi(v)!==cloud));
-    if(activeApiBase && normalizeApi(activeApiBase)!==cloud)candidates.push(activeApiBase);
-    if(cloud)candidates.push(cloud);
-  }else if(mode==='cloud'){
-    // Explicit Cloud mode must use the saved cloud API endpoint. Previously
-    // apiCandidates() returned an empty list here, so Cloud mode could never
-    // reach the configured server unless an unrelated stale base was active.
-    if(cloud)candidates.push(cloud);
-  }else{
-    if(activeApiBase)candidates.push(activeApiBase);
-    candidates.push(...apiCandidates());
-  }
+  if(cloud)candidates.push(cloud);
   candidates=uniqueCandidates(candidates);
   let lastError=null;
 
@@ -2287,47 +2127,17 @@ async function syncQueue(silent=false){
 }
 
 async function syncNow(){
-  // Manual sync: prefer the Android-native LAN endpoint. This avoids
-  // WebView Internet/mixed-content state from blocking a valid hotspot LAN.
-  let reachable=activeApiBase&&state.online ? activeApiBase : '';
+  const reachable=await recoverConnection('manual-sync');
+  const sent=await syncQueue(true);
   if(!reachable){
-    const native=nativeDiscoverComputer();
-    if(native){
-      reachable=normalizeApi(native);
-      activeApiBase=reachable;
-      noteConnectionSuccess();
-      setConnection(localLabel(reachable),true,'manual-sync-native');
-    }
-  }
-  if(!reachable)reachable=await recoverConnection('manual-sync');
-  if(!reachable){
-    // A configured local endpoint is still preferable to falsely reporting
-    // the server as unreachable when the UI is already in Local mode.
-    const local=configuredLocalApi()||configuredWifiApi();
-    if(local){
-      reachable=local;
-      activeApiBase=local;
-      setConnection(localLabel(local),true,'manual-sync-configured-local');
-    }
-  }
-  if(!reachable){
-    // Use a previously issued relay token to append supported queued creates
-    // and receive cloud events even while the shop computer is offline.
-    const sent=await syncQueue(true);
     const received=await pullRelayInbox();
-    if(received||sent){
-      renderAll();
-      const message=sent&&received?'تم إرسال العمليات واستلام تحديثات سحابية.':sent?'تم إرسال العمليات المتاحة إلى السحابة.':'تم استلام تحديثات جديدة وحفظها محليًا.';
-      return setStatus(message,'ok',{action:true});
-    }
-    return setStatus('لا يمكن الوصول إلى خادم نقطة البيع أو مزامنة السحابة حاليًا.','warn');
+    if(received||sent){renderAll();return setStatus(sent?'تم إرسال العمليات المتاحة إلى السحابة.':'تم استلام تحديثات جديدة وحفظها محليًا.','ok',{action:true});}
+    return setStatus('لا يمكن الوصول إلى Supabase حاليًا. ستبقى العمليات محفوظة محليًا حتى عودة الاتصال.','warn');
   }
-  await syncQueue(false);
   await bootstrap(false,true);
-  // Pull, durably persist, and apply supported inbound events.
   const received=await pullRelayInbox();
   renderAll();
-  setStatus(received?'تم استلام وتطبيق التحديثات المتاحة.':'تمت المزامنة',{action:true});
+  setStatus(received?'تم استلام وتطبيق التحديثات المتاحة.':'تمت المزامنة السحابية',{action:true});
 }
 function renderAll(){
   // Preserve the debt-payment form while background sync refreshes the data.
@@ -2374,7 +2184,7 @@ function renderOnline(){
     : 'غير متصل';
   $('online').textContent=label;
   $('online').className=`pill topConnection ${state.online?'ok':'warn'}`;
-  if($('connectionModeLabel')) $('connectionModeLabel').textContent=`الوضع: ${connectionMode()==='auto'?'تلقائي':connectionMode()==='local'?'محلي':connectionMode()==='wifi'?'Wi-Fi':'سحابي'}`;
+  if($('connectionModeLabel')) $('connectionModeLabel').textContent='الاتصال السحابي عبر Supabase فقط';
 }
 async function renderQueue(){const el=$('queueCount');if(el)el.textContent=String((await all('queue')).length)}
 function favoriteIds(){return new Set((state.favorites||[]).map(x=>String(x.product_id??x.productId??x.id)));}
@@ -4479,98 +4289,29 @@ async function autoDiscoverComputer(){
 }
 
 function renderConnectionModes(){
-  const mode=connectionMode();
-  // Discard any legacy cloud URL saved by older Android builds. Cloud is pinned
-  // to the Supabase relay; only local/Wi-Fi endpoints remain user-configurable.
+  localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
+  localStorage.removeItem(LOCAL_API_KEY);
+  localStorage.removeItem(WIFI_API_KEY);
+  localStorage.removeItem(API_KEY);
   localStorage.removeItem(CLOUD_API_KEY);
-  if(window.AndroidAuth?.saveCloudApi){try{window.AndroidAuth.saveCloudApi('')}catch{}}
-  document.querySelectorAll('.connectionModeBtn').forEach(b=>b.classList.toggle('active',b.dataset.connectionMode===mode));
-  const li=$('localApiInput'), wi=$('wifiApiInput');
-  if(li)li.value=configuredLocalApi();
-  if(wi)wi.value=configuredWifiApi();
-  if($('connectionModeLabel'))$('connectionModeLabel').textContent=`الوضع: ${mode==='auto'?'تلقائي':mode==='local'?'محلي':mode==='wifi'?'Wi-Fi':'سحابي'}`;
+  if(window.AndroidAuth?.setConnectionMode){try{window.AndroidAuth.setConnectionMode('cloud')}catch{}}
+  document.querySelectorAll('.connectionModeBtn').forEach(b=>b.classList.toggle('active',b.dataset.connectionMode==='cloud'));
+  if($('connectionModeLabel'))$('connectionModeLabel').textContent='الاتصال السحابي عبر Supabase فقط';
 }
-function initConnectionModes(){
-  const adb=$('autoDiscoverBtn'); if(adb) adb.onclick=autoDiscoverComputer;
-  renderConnectionModes();
-  document.addEventListener('click',e=>{
-    const b=e.target.closest('.connectionModeBtn');
-    if(!b)return;
-    const nextMode=b.dataset.connectionMode;
-    localStorage.setItem(CONNECTION_MODE_KEY,nextMode);
-    if(window.AndroidAuth?.setConnectionMode){
-      try{window.AndroidAuth.setConnectionMode(nextMode)}catch{}
-    }
-    activeApiBase='';
-    renderConnectionModes();
-    setStatus('جاري تبديل الاتصال…','info',{action:true});
-    void recoverConnection('manual-mode-change').then(async found=>{
-      if(found){ await syncQueue(true); await bootstrap(true,true); renderAll(); setStatus(`تم الاتصال عبر ${connectionLabel(found)}`,'ok',{action:true}); }
-      else { renderOnline(); setStatus('تعذر الاتصال بالمسار المحدد.','warn',{action:true}); }
-    });
-  });
-  const discover=$('discoverComputerBtn');
-  if(discover)discover.onclick=async()=>{
-    discover.disabled=true;
-    setStatus('جاري اختبار عنوان الكمبيوتر المحلي…','info',{action:true});
-    const found=await discoverComputer();
-    discover.disabled=false;
-    if(found){
-      renderConnectionModes();
-      setStatus(`نجح الاتصال بالخادم المحلي: ${found}`,'ok',{action:true});
-      try{await syncQueue(true);await bootstrap(true,true);renderAll()}catch(e){setStatus(`تم الاتصال لكن تعذر تحديث البيانات: ${e.message}`,'warn')}
-    }else setStatus('تعذر الوصول إلى العنوان المحلي. تحقق من عنوان IP والمنفذ 8787 ومن تشغيل خادم الكمبيوتر.','warn',{action:true});
-  };
-  const save=$('saveConnectionBtn');
-  if(save)save.onclick=()=>{
-    const li=$('localApiInput'),wi=$('wifiApiInput');
-    if(li)localStorage.setItem(LOCAL_API_KEY,normalizeApi(li.value));
-    if(wi)localStorage.setItem(WIFI_API_KEY,normalizeApi(wi.value));
-    localStorage.removeItem(CLOUD_API_KEY);
-    renderConnectionModes();
-    setStatus('تم حفظ إعدادات الاتصال المحلي. الاتصال السحابي مرتبط بـ Supabase تلقائيًا.','ok',{action:true});
-  };
-}
+function initConnectionModes(){renderConnectionModes();}
 
 async function initMobile(){
-  let nativeCloudSession=false;
   try{
-    // Preserve a successful native Cloud login. The Android login screen already
-    // authenticated against Cloud, so WebView must not immediately overwrite the
-    // native "cloud" mode with "auto" and then render the dashboard as offline.
-    try{
-      const nativeMode=nativeStartupMode();
-      const nativeCloud=nativeStartupCloudApi();
-      if(nativeCloud){
-        localStorage.setItem(CLOUD_API_KEY,nativeCloud);
-      }
-      if(nativeMode==='cloud' && nativeCloud){
-        nativeCloudSession=true;
-        localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
-        activeApiBase=normalizeApi(nativeCloud);
-        noteConnectionSuccess();
-        setConnection('سحابي',true,'native-cloud-login');
-      }else{
-        localStorage.setItem(CONNECTION_MODE_KEY,'auto');
-        window.AndroidAuth?.setConnectionMode?.('auto');
-      }
-    }catch{}
+    localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
+    localStorage.removeItem(LOCAL_API_KEY);
+    localStorage.removeItem(WIFI_API_KEY);
+    localStorage.removeItem(API_KEY);
+    const cloud=configuredCloudApi();
+    if(window.AndroidAuth?.setConnectionMode){try{window.AndroidAuth.setConnectionMode('cloud')}catch{}}
+    activeApiBase=cloud;
     initConnectionModes();
-    // A native Cloud token must stay paired with the Cloud API that issued it.
-    const discovered=nativeCloudSession?null:await discoverComputer();
-    if(discovered){
-      activeApiBase=normalizeApi(discovered);
-      const isCloud=normalizeApi(discovered)===normalizeApi(configuredCloudApi());
-      if(!isCloud){
-        // A working LAN discovery always wins over a previously saved Cloud mode.
-        // Keep the mode automatic so future requests continue preferring LAN.
-        localStorage.setItem(CONNECTION_MODE_KEY,'auto');
-        window.AndroidAuth?.setConnectionMode?.('auto');
-      }
-      state.online=true;
-      state.connection=isCloud?'سحابي':localLabel(discovered);
-      renderConnectionModes();
-    }
+    await recoverConnection('startup-cloud');
+  }catch(error){console.warn('[BAZAAR-CLOUD] Startup verification deferred:',error?.message||error)}
      fixScannerInput('productSearch');
      installScannerKeyNormalization();
     fixScannerInput('productBarcode');
