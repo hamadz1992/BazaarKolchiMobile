@@ -49,14 +49,16 @@ test('relay cursor persistence retains the store identity for subsequent pull va
   assert.match(source, /put\('meta',\{id:RELAY_CURSOR_META_ID,sequence:nextCursor,storeId:String\(auth\.storeId\),updatedAt:new Date\(\)\.toISOString\(\)\}\)/);
 });
 
-test('explicit Cloud mode routes API requests to the saved cloud endpoint', () => {
+test('Cloud mode is pinned to the Supabase Edge Function, not a saved tunnel URL', () => {
+  assert.match(source, /SUPABASE_RELAY_API_BASE='https:\/\/sfkexloenuyjkofkrktl\.supabase\.co\/functions\/v1\/mobile-sync-relay\/api'/);
   assert.match(source, /if\(mode==='cloud'\) return uniqueCandidates\(\[cloud\]\)/);
-  assert.match(source, /\}else if\(mode==='cloud'\)\{[\s\S]*?if\(cloud\)candidates\.push\(cloud\)/);
+  assert.match(source, /if\(mode==='cloud' && cloud\)[\s\S]*?data\?\.service==='bazaar-cloud'/);
+  assert.doesNotMatch(source, /localStorage\.getItem\(CLOUD_API_KEY\)/);
 });
 
 
 test('offline product and customer creates keep a stable UUID across local cache and server sync', () => {
-  assert.match(source, /const payload=\{\s*id:uid\(\),name,barcode:/);
+  assert.match(source, /const payload=\{\s*id:productEditId\|\|uid\(\),name,barcode:/);
   assert.match(source, /const temp=\{\.\.\.payload,current_stock:payload\.stock/);
   assert.match(source, /const payload=\{id:uid\(\),name,phone,address:null,note:null\};[\s\S]*?const localId=payload\.id;/);
 });
@@ -66,6 +68,9 @@ test('offline product and customer queue rows append typed events to Supabase re
   assert.match(source, /function relayEventForQueueRow\(row,auth\)/);
   assert.match(source, /eventType='customer\.created';entityType='customer'/);
   assert.match(source, /eventType='product\.created';entityType='product'/);
+  assert.match(source, /eventType=row\.entityType==='customer_update'\?'customer\.updated':'customer\.created'/);
+  assert.match(source, /eventType=row\.entityType==='product_update'\?'product\.updated':'product\.created'/);
+  assert.match(source, /'product_update','customer_update'/);
   assert.match(source, /body:JSON\.stringify\(\{action:'append',event\}\)/);
   assert.match(source, /async function syncQueue\(silent=false\)\{[\s\S]*?appendRelayQueueRow\(row\)/);
   assert.match(source, /if\(pending>0\)await syncQueue\(true\)/);
@@ -172,4 +177,11 @@ test('background worker removes acknowledged events one at a time without restor
 
 test('offline relay refuses customer overpayments and guest debt without a customer ledger', () => {
   assert.match(source, /\(!payload\.customerId&&paid<total\)\|\|\(payload\.customerId&&paid>total\)/);
+});
+
+test('product and customer edits are queued locally for Supabase relay instead of requiring Windows', () => {
+  assert.match(source, /enqueue\('product_update',payload\)/);
+  assert.match(source, /enqueue\('customer_update',\{id:String\(id\),\.\.\.payload\}\)/);
+  assert.match(source, /if\(route==='\/customers\/debts'\)return Array\.isArray\(state\.debtors\)/);
+  assert.match(source, /const customerDetail=route\.match\(\/\^\\\/customers/);
 });
