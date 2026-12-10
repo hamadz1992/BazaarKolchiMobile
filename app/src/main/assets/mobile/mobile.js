@@ -877,6 +877,22 @@ async function api(path,options={}){
   let lastError=null;
 
   for(const base of candidates){
+    // The Supabase relay intentionally exposes one authenticated read endpoint
+    // (/mobile/bootstrap), not the Windows REST resource routes. Reuse the
+    // already synchronized snapshot for cloud list reads instead of issuing
+    // unsupported GET /products, /customers, and /catalog/* requests.
+    const requestMethod=String(requestOptions.method||'GET').toUpperCase();
+    if(base===cloud && requestMethod==='GET'){
+      const route=String(path).split('?')[0].replace(/\\/+$/,'');
+      if(route==='/products')return (state.products||[]).filter(row=>row&&row.active!==false);
+      if(route==='/customers'){
+        const status=new URLSearchParams(String(path).split('?')[1]||'').get('status')||'active';
+        return (state.customers||[]).filter(row=>status==='inactive'?row.active===false:row.active!==false);
+      }
+      if(route==='/customers/debts')return Array.isArray(state.debtors)?state.debtors:[];
+      if(route==='/catalog/categories')return Array.isArray(state.categories)?state.categories:[];
+      if(route==='/catalog/units')return Array.isArray(state.units)?state.units:[];
+    }
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
     try{
       const headers={'Content-Type':'application/json',...(requestOptions.headers||{})};
