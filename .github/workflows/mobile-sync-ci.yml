@@ -5,9 +5,11 @@ on:
     branches:
       - feature/supabase-mobile-sync
       - feature/supabase-mobile-cloud-mirror
+      - feature/supabase-first-android-auth
   pull_request:
     branches:
       - main
+      - feature/supabase-mobile-cloud-mirror
   workflow_dispatch:
 
 jobs:
