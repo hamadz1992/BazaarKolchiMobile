@@ -1,13 +1,6 @@
 name: Android Test APK
 
 on:
-  push:
-    branches:
-      - feature/supabase-mobile-cloud-mirror
-      - feature/supabase-first-android-auth
-  pull_request:
-    branches:
-      - feature/supabase-mobile-cloud-mirror
   workflow_dispatch:
 
 permissions:
