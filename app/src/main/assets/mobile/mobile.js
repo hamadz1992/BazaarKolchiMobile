@@ -815,6 +815,7 @@ async function recoverConnection(reason='connection-recovery'){
   if(recoveryBusy)return recoveryBusy;
   recoveryBusy=(async()=>{
     const mode=connectionMode();
+    const cloud=configuredCloudApi();
     if(mode!=='cloud'){
       const local=await discoverComputer();
       if(local){
@@ -901,7 +902,7 @@ async function api(path,options={}){
         const status=new URLSearchParams(String(path).split('?')[1]||'').get('status')||'active';
         return (state.customers||[]).filter(row=>status==='inactive'?row.active===false:row.active!==false);
       }
-      const customerDetail=route.match(/^\\/customers\\/([^/]+)$/);
+      const customerDetail=route.match(/^\/customers\/([^/]+)$/);
       if(customerDetail){
         const id=decodeURIComponent(customerDetail[1]);
         const customer=(state.customers||[]).find(row=>String(row.id)===id);
