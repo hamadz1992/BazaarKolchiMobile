@@ -72,9 +72,13 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     return@withContext Result.retry()
                 }
                 refreshed.put("relayUrl", relayUrl)
+                val userId = refreshed.optJSONObject("user")?.optString("id")
+                    ?.takeIf { it.isNotBlank() } ?: credentials.optString("userId")
+                if (userId.isBlank()) return@withContext Result.retry()
+                refreshed.put("userId", userId)
                 if (!RelayCredentialStore.save(applicationContext, refreshed.optString("token"), relayUrl,
                         refreshed.optString("expiresAt"), refreshed.optString("refreshToken"),
-                        refreshed.optString("storeId"), refreshed.optString("deviceId"))) {
+                        refreshed.optString("storeId"), refreshed.optString("deviceId"), userId)) {
                     return@withContext Result.retry()
                 }
                 credentials = refreshed
