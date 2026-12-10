@@ -146,6 +146,8 @@ class MainActivity : AppCompatActivity() {
         // Create the FCM sales channel before Android receives background messages.
         ensureNotificationChannel()
         scheduleRelaySync()
+        // Drain any durable outbox entries left pending before the app was closed.
+        scheduleRelaySync(true)
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         // Android now has one supported transport: Supabase Cloud.
         // Clear legacy LAN/tunnel endpoints so older settings cannot re-enable them.
