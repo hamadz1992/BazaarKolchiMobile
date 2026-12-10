@@ -16,20 +16,30 @@ import java.util.TimeZone
 class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        fun record(stage: String, httpStatus: Int = 0, detail: String = "") {
+            prefs.edit().putString(KEY_LAST_STAGE, stage).putInt(KEY_LAST_HTTP_STATUS, httpStatus)
+                .putString(KEY_LAST_DETAIL, detail.take(80))
+                .putLong(KEY_LAST_AT, System.currentTimeMillis()).commit()
+        }
+        record("started")
         // Remove tokens written by pre-encryption versions before any backup or retry.
         prefs.edit().remove("relay_token").remove("relay_url").remove("relay_expires_at").commit()
         // Credentials are isolated from the durable event queue so Android backup
         // and device-transfer rules can exclude bearer tokens without losing events.
         var credentials = RelayCredentialStore.read(applicationContext)
-            ?: return@withContext Result.success()
+            ?: run { record("credentials_missing"); return@withContext Result.success() }
         var token = credentials.optString("token")
         val relayUrl = credentials.optString("relayUrl")
         var expiresAt = credentials.optString("expiresAt")
         val storeId = prefs.getString(KEY_STORE_ID, "").orEmpty()
         val deviceId = prefs.getString(KEY_DEVICE_ID, "").orEmpty()
-        if (token.isBlank() || relayUrl.isBlank()) return@withContext Result.success()
+        if (token.isBlank() || relayUrl.isBlank()) {
+            record("credentials_incomplete")
+            return@withContext Result.success()
+        }
         if (storeId.isBlank() || deviceId.isBlank() ||
             credentials.optString("storeId") != storeId || credentials.optString("deviceId") != deviceId) {
+            record("credential_identity_mismatch")
             return@withContext Result.retry()
         }
         val expiryMillis = try {
@@ -64,7 +74,10 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 val status = refreshConnection.responseCode
                 val stream = if (status in 200..299) refreshConnection.inputStream else refreshConnection.errorStream
                 val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (status !in 200..299) return@withContext Result.retry()
+                if (status !in 200..299) {
+                    record("refresh_http_error", status)
+                    return@withContext Result.retry()
+                }
                 val envelope = JSONObject(responseText)
                 val refreshed = envelope.optJSONObject("data") ?: envelope
                 if (refreshed.optString("token").isBlank() || refreshed.optString("refreshToken").isBlank() ||
@@ -85,6 +98,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 token = credentials.optString("token")
                 expiresAt = credentials.optString("expiresAt")
             } catch (_: Exception) {
+                record("refresh_exception")
                 return@withContext Result.retry()
             } finally {
                 refreshConnection?.disconnect()
@@ -93,6 +107,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
         synchronized(QUEUE_LOCK) {
             var queue = try { JSONArray(prefs.getString(KEY_QUEUE, "[]")) } catch (_: Exception) { JSONArray() }
+            record("queue_loaded", 0, "count=" + queue.length())
             while (queue.length() > 0) {
                 val event = queue.optJSONObject(0) ?: return@withContext Result.retry()
                 val operationId = event.optString("operation_id")
@@ -113,12 +128,14 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                     val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                     if (status !in 200..299) {
+                        record("append_http_error", status)
                         return@withContext Result.retry()
                     }
                     val confirmed = JSONObject(responseText).optJSONObject("event")
                     if (confirmed == null || confirmed.optString("operation_id") != operationId ||
                         confirmed.optString("store_id") != event.optString("store_id") ||
                         confirmed.optString("event_type") != event.optString("event_type")) {
+                        record("append_ack_mismatch", status)
                         return@withContext Result.retry()
                     }
                     val remaining = JSONArray()
@@ -133,7 +150,9 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     queue = remaining
                     prefs.edit().putString(KEY_QUEUE, queue.toString())
                         .putString(KEY_ACKS, acknowledgements.toString()).commit()
+                    record("append_acknowledged", status, "event=" + event.optString("event_type"))
                 } catch (_: Exception) {
+                    record("append_exception")
                     return@withContext Result.retry()
                 } finally {
                     connection?.disconnect()
@@ -197,6 +216,10 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val KEY_CURSOR = "relay_cursor"
         const val KEY_INBOX = "relay_inbox"
         const val KEY_BOOTSTRAP_READY = "relay_bootstrap_ready"
+        const val KEY_LAST_STAGE = "relay_last_stage"
+        const val KEY_LAST_HTTP_STATUS = "relay_last_http_status"
+        const val KEY_LAST_DETAIL = "relay_last_detail"
+        const val KEY_LAST_AT = "relay_last_at"
         val QUEUE_LOCK = Any()
     }
 }
