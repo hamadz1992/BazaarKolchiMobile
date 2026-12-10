@@ -209,3 +209,10 @@ test('bootstrap clears pending markers only when the Windows row is at least as 
   assert.ok(source.includes('function bootstrapRowMatchesPendingEdit(store,serverRow,localRow)'));
   assert.match(source, /if\(bootstrapRowIsNewerOrEqual\(serverRow,local\)\|\|bootstrapRowMatchesPendingEdit\(store,serverRow,local\)\)[\s\S]*?delete confirmed\.local_pending[\s\S]*?return \{\.\.\.serverRow,\.\.\.local\}/);
 });
+
+
+test('foreground Android relay sync polls every 5 seconds and refreshes full snapshots every 30 seconds', () => {
+  assert.match(source, /setInterval\(async\(\)=>\{[\s\S]*?lastFullSnapshotAt>=30000/);
+  assert.match(source, /lastRelayPullAt>=5000/);
+  assert.match(source, /\},2000\)/);
+});
