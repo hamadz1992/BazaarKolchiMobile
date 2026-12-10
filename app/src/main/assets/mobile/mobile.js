@@ -4785,7 +4785,7 @@ async function initMobile(){
             if(connectionMode()==='auto') await recoverConnection('periodic-route-check');
             const pending=(await all('queue')).length;
             if(pending>0)await syncQueue(true);
-            const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=10000;
+            const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=30000;
             if(fullSnapshotDue && pending===0){
               await bootstrap(true,true);
               await refreshActiveScreenMobile();
@@ -4793,7 +4793,7 @@ async function initMobile(){
             }else{
               await incrementalRefresh(true);
             }
-            if(Date.now()-lastRelayPullAt>=10000){
+            if(Date.now()-lastRelayPullAt>=5000){
               await pullRelayInbox();
               lastRelayPullAt=Date.now();
             }
