@@ -44,7 +44,6 @@ const deviceId=()=>{
   return v;
 };
 
-const startupCloudMode=nativeStartupMode()==='cloud';
 let state={
   products:[],customers:[],sales:[],debtors:[],expenses:[],favorites:[],
   permissions:[],cash:null,user:null,
