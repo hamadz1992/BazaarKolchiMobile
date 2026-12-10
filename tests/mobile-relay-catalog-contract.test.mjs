@@ -66,8 +66,8 @@ test('offline product and customer creates keep a stable UUID across local cache
 
 test('offline product and customer queue rows append typed events to Supabase relay', () => {
   assert.match(source, /function relayEventForQueueRow\(row,auth\)/);
-  assert.match(source, /eventType='customer\.created';entityType='customer'/);
-  assert.match(source, /eventType='product\.created';entityType='product'/);
+  assert.match(source, /eventType=row\.entityType==='customer_update'\?'customer\.updated':'customer\.created';entityType='customer'/);
+  assert.match(source, /eventType=row\.entityType==='product_update'\?'product\.updated':'product\.created';entityType='product'/);
   assert.match(source, /eventType=row\.entityType==='customer_update'\?'customer\.updated':'customer\.created'/);
   assert.match(source, /eventType=row\.entityType==='product_update'\?'product\.updated':'product\.created'/);
   assert.match(source, /'product_update','customer_update'/);
@@ -77,7 +77,7 @@ test('offline product and customer queue rows append typed events to Supabase re
 });
 
 test('relay product creates carry a stable opening-stock movement identifier', () => {
-  assert.match(source, /openingStockMovementId:Number\(\$\('productStock'\)\.value\|\|0\)>0\?uid\(\):null/);
+  assert.match(source, /openingStockMovementId:productEditId\?null:\(Number\(\$\('productStock'\)\.value\|\|0\)>0\?uid\(\):null\)/);
   assert.match(source, /eventPayload\.openingStockMovement=\{id:movementId,quantity:stock,type:'OPENING'/);
 });
 
