@@ -100,7 +100,7 @@ function requestFcmRegistration(){
   try { if(window.AndroidAuth?.getFcmToken) window.AndroidAuth.getFcmToken(); } catch(error){ console.warn('[BAZAAR-FCM] Token request failed:',error); }
 }
 function setStatus(msg,kind='info',options={}){
-  const el=$('status')||$('loginStatus'); if(!el)return;
+  const el=$('status'); if(!el)return;
   clearTimeout(statusTimer);
   el.textContent=msg;
   el.dataset.kind=kind;
@@ -844,24 +844,6 @@ async function api(path,options={}){
   throw new Error(lastError?.message||'تعذر الاتصال بالخادم.');
 }
 
-async function login(){
-  const username=$('username').value.trim(),password=$('password').value;
-  if(!username||!password)return setStatus('أدخل اسم المستخدم وكلمة المرور.','error');
-  try{
-    const data=await api('/auth/login',{method:'POST',body:JSON.stringify({username,password})});
-    if(!data?.token)throw new Error('لم يتم استلام جلسة صالحة من الخادم.');
-    localStorage.setItem(TOKEN_KEY,data.token);
-    state.user=data.user;
-    requestFcmRegistration();
-    $('loginView').hidden=true;$('appView').hidden=false;
-    setConnection(connectionLabel(activeApiBase),true,'login-success');
-    setStatus('تم تسجيل الدخول. جارٍ تحميل البيانات…','ok');
-    await bootstrap(true);
-    await pullRelayInbox();
-    renderAll();
-    await loadShopHeader();
-  }catch(e){setStatus(e.message,'error')}
-}
 
 async function bootstrap(force=false,silent=false){
   if(!token()||bootstrapBusy)return;
@@ -4585,8 +4567,9 @@ async function initMobile(){
       });
     }
     else {
-      // Native Android activity handles authentication. The WebView must never show its old login screen.
-      $('loginView').hidden=true;$('appView').hidden=true;
+      // If the native session expires during startup, return to Android's login activity.
+      if(window.AndroidAuth?.showNativeLogin)window.AndroidAuth.showNativeLogin();
+      return;
     }
     if(token()) setStatus('تم تسجيل الدخول. جارٍ تحميل البيانات…','ok');
   }catch(e){console.error(e);setStatus(`خطأ في تشغيل التطبيق: ${e.message}`,'error')}
