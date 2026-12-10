@@ -14,6 +14,11 @@ test('WebView uses the native Android login only and has no secondary login form
   assert.match(activity, /fun showNativeLogin\(\)[\s\S]*?showLogin\(\)/);
 });
 
+test('cloud-only startup does not reference an undefined native startup mode', () => {
+  assert.doesNotMatch(source, /nativeStartupMode/);
+  assert.doesNotMatch(source, /startupCloudMode/);
+});
+
 test('mobile renders its home screen before awaiting cloud startup recovery', () => {
   const init = source.slice(source.indexOf('async function initMobile(){'));
   assert.ok(init.indexOf("homeScreen") < init.indexOf("await recoverConnection('startup-cloud')"));
