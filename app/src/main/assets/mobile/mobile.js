@@ -883,7 +883,7 @@ async function api(path,options={}){
     // unsupported GET /products, /customers, and /catalog/* requests.
     const requestMethod=String(requestOptions.method||'GET').toUpperCase();
     if(base===cloud && requestMethod==='GET'){
-      const route=String(path).split('?')[0].replace(/\\/+$/,'');
+      const route=String(path).split('?')[0].replace(/\/+$/,'');
       if(route==='/products')return (state.products||[]).filter(row=>row&&row.active!==false);
       if(route==='/customers'){
         const status=new URLSearchParams(String(path).split('?')[1]||'').get('status')||'active';
