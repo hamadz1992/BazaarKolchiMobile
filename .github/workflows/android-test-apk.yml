@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - feature/supabase-mobile-cloud-mirror
+      - feature/supabase-first-android-auth
+  pull_request:
+    branches:
+      - feature/supabase-mobile-cloud-mirror
   workflow_dispatch:
 
 permissions:
@@ -25,6 +29,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
 
       - name: Install Android 36 platform
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
