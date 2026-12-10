@@ -2063,23 +2063,28 @@ function relayEventForQueueRow(row,auth){
   }else return null;
   return {store_id:String(auth.storeId),device_id:String(auth.deviceId),operation_id:String(row.id),entity_type:entityType,entity_id:entityId,event_type:eventType,schema_version:1,aggregate_version:null,payload:eventPayload,actor_user_id:userId,created_at:row.createdAt};
 }
+let lastRelayQueueDiagnostic='not_checked';
+let lastRelayQueueRows=0;
 async function appendRelayQueueRow(row){
-  if(!['product','product_update','customer','customer_update','sale','customer_payment','return'].includes(row?.entityType))return false;
-  const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl)return false;
-  const event=relayEventForQueueRow(row,auth);if(!event)return false;
+  if(!['product','product_update','customer','customer_update','sale','customer_payment','return'].includes(row?.entityType)){lastRelayQueueDiagnostic='unsupported_type';return false;}
+  const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl){lastRelayQueueDiagnostic='auth_missing';return false;}
+  const event=relayEventForQueueRow(row,auth);if(!event){lastRelayQueueDiagnostic='event_invalid';return false;}
   // On Android, the native WorkManager outbox is the sole network sender.
   // Keep the IndexedDB operation pending until its durable native ACK returns;
   // never race a WebView POST against the background worker.
   if(window.AndroidAuth?.enqueueRelayEvent){
     let accepted=false;
     try{accepted=window.AndroidAuth.enqueueRelayEvent(JSON.stringify(event))===true}catch{}
-    if(!accepted)throw new Error('تعذر حفظ العملية في طابور المزامنة الآمن؛ ستبقى محفوظة محليًا.');
+    if(!accepted){lastRelayQueueDiagnostic='native_rejected';throw new Error('تعذر حفظ العملية في طابور المزامنة الآمن؛ ستبقى محفوظة محليًا.');}
+    lastRelayQueueDiagnostic='native_enqueued';
     return false;
   }
+  lastRelayQueueDiagnostic='webview_post';
   const response=await fetch(auth.relayUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},body:JSON.stringify({action:'append',event})});
   const result=await response.json().catch(()=>null);
   if(!response.ok||String(result?.event?.operation_id||'')!==String(row.id)||String(result?.event?.event_type||'')!==event.event_type||String(result?.event?.store_id||'')!==String(auth.storeId))throw new Error(result?.error||'Cloud relay did not confirm the queued operation.');
   await del('queue',row.id);
+  lastRelayQueueDiagnostic='relay_ack';
   try{window.AndroidAuth?.acknowledgeRelayEvent?.(String(row.id))}catch{}
   const store=row.entityType==='product'?'products':row.entityType==='customer'?'customers':row.entityType==='sale'?'sales':null;
   if(store){const local=(await all(store)).find(item=>String(item.id)===String(event.entity_id));if(local){const updated={...local,relay_pending:true,cloud_relayed:row.entityType==='sale'?true:local.cloud_relayed,local_pending:true};await put(store,updated);if(row.entityType==='sale')state.sales=(state.sales||[]).map(item=>String(item.id)===String(updated.id)?updated:item);}}
@@ -2090,6 +2095,8 @@ async function syncQueue(silent=false){
   let totalOk=0;
   const priorities={product:1,product_update:1,customer:1,customer_update:1,customer_payment:2,sale:3,expense:4};
   const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
+  lastRelayQueueRows=rows.length;
+  lastRelayQueueDiagnostic=rows.length?'processing':'indexeddb_empty';
   // The desktop REST API is only a LAN transport. The Supabase Cloud route
   // accepts relay actions, not /api/sync; sending REST operations there yields
   // 400s and can mask the durable native relay outbox.
@@ -2114,7 +2121,7 @@ function nativeRelayDiagnosticSuffix(){
     const stage=String(d.stage||'not_run');
     const status=Number(d.httpStatus||0);
     const queued=Number(d.queuedEvents??-1);
-    return ` | Relay: ${stage}${status?' / HTTP '+status:''}${queued>=0?' / queue '+queued:''}`;
+    return ` | Relay: ${stage}${status?' / HTTP '+status:''}${queued>=0?' / queue '+queued:''} | Local queue: ${lastRelayQueueRows} / ${lastRelayQueueDiagnostic}`;
   }catch{return ''}
 }
 async function syncNow(){
