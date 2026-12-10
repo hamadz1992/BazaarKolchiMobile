@@ -5,6 +5,11 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../app/src/main/assets/mobile/mobile.js', import.meta.url), 'utf8');
 
+test('login feedback is rendered in the actual WebView login status element', () => {
+  assert.match(source, /const el=\$\('status'\)\|\|\$\('loginStatus'\);/);
+  assert.match(source, /id="loginStatus"/);
+});
+
 test('WebView fallback login button is wired before cloud startup recovery', () => {
   const init = source.slice(source.indexOf('async function initMobile(){'));
   assert.match(init, /if\(\$\('loginBtn'\)\)\$\('loginBtn'\)\.onclick=login;/);
