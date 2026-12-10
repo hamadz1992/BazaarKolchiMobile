@@ -52,7 +52,9 @@ test('relay cursor persistence retains the store identity for subsequent pull va
 test('Cloud mode is pinned to the Supabase Edge Function, not a saved tunnel URL', () => {
   assert.match(source, /SUPABASE_RELAY_API_BASE='https:\/\/sfkexloenuyjkofkrktl\.supabase\.co\/functions\/v1\/mobile-sync-relay\/api'/);
   assert.match(source, /if\(mode==='cloud'\) return uniqueCandidates\(\[cloud\]\)/);
-  assert.match(source, /if\(mode==='cloud' && cloud\)[\s\S]*?data\?\.service==='bazaar-cloud'/);
+  assert.match(source, /if\(\(mode==='cloud'\|\|mode==='auto'\) && cloud\)[\s\S]*?health\?\.service\|\|health\?\.data\?\.service/);
+  assert.match(source, /service==='bazaar-cloud'/);
+  assert.match(source, /return uniqueCandidates\(\[currentHostApi\(\),currentOriginApi\(\),local,wifi,cloud\]\)/);
   assert.doesNotMatch(source, /localStorage\.getItem\(CLOUD_API_KEY\)/);
 });
 
