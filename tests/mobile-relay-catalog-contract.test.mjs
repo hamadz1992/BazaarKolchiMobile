@@ -199,3 +199,12 @@ test('bootstrap snapshots preserve pending local product and customer edits unti
 test('confirmed relay entity snapshots clear local pending markers', () => {
   assert.ok(source.includes('local_pending:false,relay_pending:false'));
 });
+
+test('native acknowledgements retain edited product and customer rows until Windows confirms them', () => {
+  assert.match(source, /row\.entityType==='product_update'\|\|row\.entityType==='customer_update'[\s\S]*?relay_pending:false,local_pending:true/);
+});
+
+test('bootstrap clears pending markers only when the Windows row is at least as recent', () => {
+  assert.ok(source.includes('function bootstrapRowIsNewerOrEqual(serverRow,localRow)'));
+  assert.match(source, /if\(bootstrapRowIsNewerOrEqual\(serverRow,local\)\)[\s\S]*?delete confirmed\.local_pending[\s\S]*?return \{\.\.\.serverRow,\.\.\.local\}/);
+});
