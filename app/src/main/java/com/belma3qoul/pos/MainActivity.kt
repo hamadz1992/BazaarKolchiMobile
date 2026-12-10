@@ -650,6 +650,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun getRelaySyncStatus(): String {
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            val queued = try {
+                org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_QUEUE, "[]")).length()
+            } catch (_: Exception) { -1 }
+            return org.json.JSONObject()
+                .put("stage", prefs.getString(RelaySyncWorker.KEY_LAST_STAGE, "not_run"))
+                .put("httpStatus", prefs.getInt(RelaySyncWorker.KEY_LAST_HTTP_STATUS, 0))
+                .put("detail", prefs.getString(RelaySyncWorker.KEY_LAST_DETAIL, ""))
+                .put("at", prefs.getLong(RelaySyncWorker.KEY_LAST_AT, 0L))
+                .put("queuedEvents", queued)
+                .toString()
+        }
+
+        @JavascriptInterface
         fun refreshRelayCredentials(): String = RelayCredentialStore.refresh(this@MainActivity)?.toString() ?: ""
 
         @JavascriptInterface
