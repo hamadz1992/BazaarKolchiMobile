@@ -5,6 +5,12 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../app/src/main/assets/mobile/mobile.js', import.meta.url), 'utf8');
 
+test('WebView fallback login button is wired before cloud startup recovery', () => {
+  const init = source.slice(source.indexOf('async function initMobile(){'));
+  assert.match(init, /if\(\$\('loginBtn'\)\)\$\('loginBtn'\)\.onclick=login;/);
+  assert.ok(init.indexOf("$('loginBtn').onclick=login") < init.indexOf("await recoverConnection('startup-cloud')"));
+});
+
 test('Android recognizes all category and unit relay event variants', () => {
   assert.match(source, /type\.startsWith\('category\.'\)\|\|type\.startsWith\('unit\.'\)/);
   assert.match(source, /const allowed=\[kind\+'\.created',kind\+'\.updated',kind\+'\.deactivated'\]/);
