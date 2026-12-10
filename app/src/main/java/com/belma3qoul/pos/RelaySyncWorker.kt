@@ -65,15 +65,20 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 val stream = if (status in 200..299) refreshConnection.inputStream else refreshConnection.errorStream
                 val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (status !in 200..299) return@withContext Result.retry()
-                val refreshed = JSONObject(responseText)
+                val envelope = JSONObject(responseText)
+                val refreshed = envelope.optJSONObject("data") ?: envelope
                 if (refreshed.optString("token").isBlank() || refreshed.optString("refreshToken").isBlank() ||
                     refreshed.optString("storeId") != storeId || refreshed.optString("deviceId") != deviceId) {
                     return@withContext Result.retry()
                 }
                 refreshed.put("relayUrl", relayUrl)
+                val userId = refreshed.optJSONObject("user")?.optString("id")
+                    ?.takeIf { it.isNotBlank() } ?: credentials.optString("userId")
+                if (userId.isBlank()) return@withContext Result.retry()
+                refreshed.put("userId", userId)
                 if (!RelayCredentialStore.save(applicationContext, refreshed.optString("token"), relayUrl,
                         refreshed.optString("expiresAt"), refreshed.optString("refreshToken"),
-                        refreshed.optString("storeId"), refreshed.optString("deviceId"))) {
+                        refreshed.optString("storeId"), refreshed.optString("deviceId"), userId)) {
                     return@withContext Result.retry()
                 }
                 credentials = refreshed

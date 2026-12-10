@@ -53,8 +53,8 @@ object RelayCredentialStore {
         return generator.generateKey()
     }
 
-    fun save(context: Context, token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String): Boolean {
-        if (token.isBlank() || !isAllowedRelayUrl(relayUrl) || expiresAt.isBlank() || refreshToken.isBlank() || storeId.isBlank() || deviceId.isBlank()) return false
+    fun save(context: Context, token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String, userId: String): Boolean {
+        if (token.isBlank() || !isAllowedRelayUrl(relayUrl) || expiresAt.isBlank() || refreshToken.isBlank() || storeId.isBlank() || deviceId.isBlank() || userId.isBlank()) return false
         return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, secretKey())
@@ -65,6 +65,7 @@ object RelayCredentialStore {
                 .put("refreshToken", refreshToken)
                 .put("storeId", storeId)
                 .put("deviceId", deviceId)
+                .put("userId", userId)
                 .toString()
                 .toByteArray(Charsets.UTF_8)
             val encrypted = cipher.doFinal(cleartext)
@@ -74,10 +75,13 @@ object RelayCredentialStore {
                 .put(iv)
                 .put(encrypted)
                 .array()
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_BLOB, Base64.encodeToString(packed, Base64.NO_WRAP))
                 .commit()
+            if (saved) context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+                .edit().putString("token", token).commit()
+            saved
         } catch (_: Exception) {
             false
         }
@@ -105,6 +109,7 @@ object RelayCredentialStore {
                 .put("action", "refresh")
                 .put("storeId", credentials.optString("storeId"))
                 .put("deviceId", credentials.optString("deviceId"))
+                .put("userId", credentials.optString("userId"))
                 .put("refreshToken", credentials.optString("refreshToken"))
                 .toString()
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
@@ -112,7 +117,8 @@ object RelayCredentialStore {
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader()?.use { it.readText() } ?: return null
             if (status !in 200..299) return null
-            val refreshed = JSONObject(response)
+            val envelope = JSONObject(response)
+            val refreshed = envelope.optJSONObject("data") ?: envelope
             if (refreshed.optString("token").isBlank() ||
                 refreshed.optString("refreshToken").isBlank() ||
                 refreshed.optString("storeId") != credentials.optString("storeId") ||
@@ -120,7 +126,7 @@ object RelayCredentialStore {
                 refreshed.optString("expiresAt").isBlank()) return null
             if (!save(context, refreshed.optString("token"), relayUrl,
                     refreshed.optString("expiresAt"), refreshed.optString("refreshToken"),
-                    credentials.optString("storeId"), credentials.optString("deviceId"))) return null
+                    credentials.optString("storeId"), credentials.optString("deviceId"), credentials.optString("userId"))) return null
             JSONObject()
                 .put("token", refreshed.optString("token"))
                 .put("relayUrl", relayUrl)
@@ -132,6 +138,33 @@ object RelayCredentialStore {
         } finally {
             connection?.disconnect()
         }
+    }
+
+
+    fun logout(context: Context) {
+        val credentials = read(context)
+        try {
+            if (credentials != null) {
+                val relayUrl = credentials.optString("relayUrl")
+                val token = credentials.optString("token")
+                if (isAllowedRelayUrl(relayUrl) && token.isNotBlank()) {
+                    val connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 5000
+                        readTimeout = 7000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer " + token)
+                    }
+                    try {
+                        connection.outputStream.use { it.write(JSONObject().put("action", "logout").toString().toByteArray(Charsets.UTF_8)) }
+                        connection.responseCode
+                    } finally { connection.disconnect() }
+                }
+            }
+        } catch (_: Exception) { }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_BLOB).commit()
+        context.getSharedPreferences("auth", Context.MODE_PRIVATE).edit().remove("token").commit()
     }
 
     fun read(context: Context): JSONObject? {

@@ -25,7 +25,8 @@ const apiBase=value=>{
   return v && v.endsWith('/api') ? v : (v ? `${v}/api` : '');
 };
 const connectionMode=()=>localStorage.getItem(CONNECTION_MODE_KEY)||'auto';
-const configuredCloudApi=()=>apiBase(localStorage.getItem(CLOUD_API_KEY)||MOBILE_CONFIG.cloudApiUrl||'');
+const SUPABASE_RELAY_API_BASE='https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/mobile-sync-relay/api';
+const configuredCloudApi=()=>SUPABASE_RELAY_API_BASE;
 const configuredLocalApi=()=>apiBase(localStorage.getItem(LOCAL_API_KEY)||'');
 const configuredWifiApi=()=>apiBase(localStorage.getItem(WIFI_API_KEY)||'');
 const uniqueCandidates=list=>[...new Set((list||[]).map(apiBase).filter(Boolean))];
@@ -136,7 +137,7 @@ const apiCandidates=()=>{
   if(mode==='cloud') return uniqueCandidates([cloud]);
   if(mode==='local') return uniqueCandidates([local]);
   if(mode==='wifi') return uniqueCandidates([wifi,local]);
-  return uniqueCandidates([currentHostApi(),currentOriginApi(),local,wifi]);
+  return uniqueCandidates([currentHostApi(),currentOriginApi(),local,wifi,cloud]);
 };
 
 const money=v=>{
@@ -638,6 +639,26 @@ async function replaceCacheRows(store,rows){
   await clear(store);
   for(const row of rows)if(row&&row.id!=null)await put(store,{...row,id:row.id});
 }
+async function mergeBootstrapWithPendingLocalRows(data){
+  const merged={...data};
+  for(const store of CACHE_DATA_STORES){
+    if(!Array.isArray(data?.[store]))continue;
+    const cached=await all(store).catch(()=>[]);
+    const pending=new Map(cached
+      .filter(row=>row&&row.id!=null&&(row.local_pending===true||row.relay_pending===true))
+      .map(row=>[String(row.id),row]));
+    if(!pending.size)continue;
+    const rows=data[store].map(row=>{
+      const local=pending.get(String(row?.id));
+      if(!local)return row;
+      pending.delete(String(row.id));
+      return {...row,...local};
+    });
+    for(const row of pending.values())rows.push(row);
+    merged[store]=rows;
+  }
+  return merged;
+}
 async function cacheBootstrapData(data){
   for(const store of CACHE_DATA_STORES){
     if(Array.isArray(data?.[store]))await replaceCacheRows(store,data[store]);
@@ -814,6 +835,7 @@ async function recoverConnection(reason='connection-recovery'){
   if(recoveryBusy)return recoveryBusy;
   recoveryBusy=(async()=>{
     const mode=connectionMode();
+    const cloud=configuredCloudApi();
     if(mode!=='cloud'){
       const local=await discoverComputer();
       if(local){
@@ -822,6 +844,22 @@ async function recoverConnection(reason='connection-recovery'){
         setConnection(localLabel(local),true,reason);
         return local;
       }
+    }
+    if((mode==='cloud'||mode==='auto') && cloud){
+      try{
+        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+        let response;
+        try{response=await fetch(`${cloud}/health`,{cache:'no-store',signal:controller.signal});}
+        finally{clearTimeout(timer);}
+        const health=await response.json().catch(()=>({}));
+        const service=health?.service||health?.data?.service;
+        if(response.ok&&health?.ok===true&&service==='bazaar-cloud'){
+          activeApiBase=cloud;
+          noteConnectionSuccess();
+          setConnection('سحابي',true,reason==='connection-recovery'?'cloud-fallback':reason);
+          return cloud;
+        }
+      }catch{}
     }
     if(mode==='auto'||mode==='cloud'){
       const rendezvous=await discoverCloudRendezvous();
@@ -877,6 +915,31 @@ async function api(path,options={}){
   let lastError=null;
 
   for(const base of candidates){
+    // The Supabase relay intentionally exposes one authenticated read endpoint
+    // (/mobile/bootstrap), not the Windows REST resource routes. Reuse the
+    // already synchronized snapshot for cloud list reads instead of issuing
+    // unsupported GET /products, /customers, and /catalog/* requests.
+    const requestMethod=String(requestOptions.method||'GET').toUpperCase();
+    if(base===cloud && requestMethod==='GET'){
+      const route=String(path).split('?')[0].replace(/\/+$/,'');
+      if(route==='/products')return (state.products||[]).filter(row=>row&&row.active!==false);
+      if(route==='/customers'){
+        const status=new URLSearchParams(String(path).split('?')[1]||'').get('status')||'active';
+        return (state.customers||[]).filter(row=>status==='inactive'?row.active===false:row.active!==false);
+      }
+      if(route==='/customers/debts')return Array.isArray(state.debtors)?state.debtors:[];
+      const customerDetail=route.match(/^\/customers\/([^/]+)$/);
+      if(customerDetail){
+        const id=decodeURIComponent(customerDetail[1]);
+        const customer=(state.customers||[]).find(row=>String(row.id)===id);
+        if(!customer)return {customer:null,balance:0,sales:[],payments:[],ledger:[]};
+        const sales=(state.sales||[]).filter(row=>String(row.customer_id||row.customerId||'')===id);
+        const payments=(state.customerPayments||[]).filter(row=>String(row.customer_id||row.customerId||'')===id);
+        return {customer,balance:debtFor(id),sales,payments,ledger:[]};
+      }
+      if(route==='/catalog/categories')return Array.isArray(state.categories)?state.categories:[];
+      if(route==='/catalog/units')return Array.isArray(state.units)?state.units:[];
+    }
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
     try{
       const headers={'Content-Type':'application/json',...(requestOptions.headers||{})};
@@ -955,8 +1018,11 @@ async function bootstrap(force=false,silent=false){
         if(createdAt>cursorTime)notifyNewMobileSale(sale);
       }
     }
-    state={...state,...data};
-    await cacheBootstrapData(data);
+    // Keep local edits that have not yet been confirmed by the relay. A fresh
+    // Windows snapshot must not erase an offline product/customer change.
+    const mergedData=await mergeBootstrapWithPendingLocalRows(data);
+    state={...state,...mergedData};
+    await cacheBootstrapData(mergedData);
     // A first-time relay cursor is valid only when the server supplies a
     // coordinated, complete historical snapshot and its matching relay
     // high-water sequence. A timestamp-only bootstrap is not such a boundary.
@@ -1066,8 +1132,8 @@ let relayAccessCredentialMemory=null;
 
 function isTrustedRelayUrl(value){try{const url=new URL(String(value||''));return url.protocol==='https:'&&url.hostname==='sfkexloenuyjkofkrktl.supabase.co'&&url.pathname==='/functions/v1/mobile-sync-relay'&&!url.username&&!url.password&&!url.search&&!url.hash;}catch{return false;}}
 function readNativeRelayCredentials(){try{const raw=window.AndroidAuth?.getRelayCredentials?.();return raw?JSON.parse(raw):null;}catch{return null;}}
-function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&value.refreshToken&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt),String(value.refreshToken),String(value.storeId||''),String(value.deviceId||''));}catch{}}
-async function cacheRelayAccessCredential(value){if(!isTrustedRelayUrl(value?.relayUrl))throw new Error('Relay endpoint is not trusted.');const cached={id:RELAY_TOKEN_META_ID,expiresAt:value.expiresAt,relayUrl:value.relayUrl,storeId:String(value.storeId||''),deviceId:String(value.deviceId||'')};await put('meta',cached);persistNativeRelayCredentials(value);relayAccessCredentialMemory={...value};return relayAccessCredentialMemory;}
+function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&value.refreshToken&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt),String(value.refreshToken),String(value.storeId||''),String(value.deviceId||''),String(value.userId||value.user?.id||''));}catch{}}
+async function cacheRelayAccessCredential(value){if(!isTrustedRelayUrl(value?.relayUrl))throw new Error('Relay endpoint is not trusted.');const cached={id:RELAY_TOKEN_META_ID,expiresAt:value.expiresAt,relayUrl:value.relayUrl,storeId:String(value.storeId||''),deviceId:String(value.deviceId||''),userId:String(value.userId||value.user?.id||'')};await put('meta',cached);persistNativeRelayCredentials(value);relayAccessCredentialMemory={...value};return relayAccessCredentialMemory;}
 async function refreshRelayCredentialOffline(source){
   if(!window.AndroidAuth?.refreshRelayCredentials)return null;
   const raw=window.AndroidAuth.refreshRelayCredentials();
@@ -2004,7 +2070,7 @@ async function applyOneRelayInboxEvent(event){
       const existingReq=target.get(row.id);
       existingReq.onsuccess=()=>{
         const existing=existingReq.result||null;
-        let next={...(existing||{}),...row,id:row.id};
+        let next={...(existing||{}),...row,id:row.id,local_pending:false,relay_pending:false};
         // Absolute stock values from ordinary product edits are not authoritative
         // for mobile stock. Stock moves only through separately validated events.
         const incomingAt=Date.parse(row.updated_at||row.updatedAt||event.created_at||'');
@@ -2091,13 +2157,14 @@ function relayClaims(tokenValue){
   try{const part=String(tokenValue||'').split('.')[1];if(!part)return null;const value=part.replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(atob(value+'='.repeat((4-value.length%4)%4)))}catch{return null}
 }
 function relayEventForQueueRow(row,auth){
-  const payload=row?.payload||{},claims=relayClaims(auth?.token);
-  if(!claims?.sub||!auth?.storeId||!auth?.deviceId||String(row.deviceId)!==String(auth.deviceId))return null;
+  const payload=row?.payload||{},userId=String(auth?.userId||auth?.user?.id||'');
+  if(!userId||!auth?.storeId||!auth?.deviceId||String(row.deviceId)!==String(auth.deviceId))return null;
   let eventType='',entityType='',entityId='',eventPayload={};
-  if(row.entityType==='customer'){
+  if(row.entityType==='customer' || row.entityType==='customer_update'){
     if(!payload.id||!String(payload.name||'').trim())return null;
-    eventType='customer.created';entityType='customer';entityId=String(payload.id);
-    eventPayload={customer:{id:String(payload.id),name:String(payload.name).trim(),phone:payload.phone||null,address:payload.address||null,note:payload.note||null,is_default:false,active:true,created_at:row.createdAt,updated_at:row.createdAt}};
+    eventType=row.entityType==='customer_update'?'customer.updated':'customer.created';entityType='customer';entityId=String(payload.id);
+    const existing=(state.customers||[]).find(item=>String(item.id)===entityId)||{};
+    eventPayload={customer:{id:String(payload.id),name:String(payload.name).trim(),phone:payload.phone||null,address:payload.address||null,note:payload.note||null,is_default:Boolean(existing.is_default),active:existing.active!==false,created_at:existing.created_at||row.createdAt,updated_at:row.createdAt}};
   }else if(row.entityType==='sale'){
     const items=Array.isArray(payload.items)?payload.items:[];
     if(!items.length||!payload.invoiceNumber||!Array.isArray(payload.payments)||!payload.payments.length)return null;
@@ -2124,22 +2191,22 @@ function relayEventForQueueRow(row,auth){
     if(!payload.customerId||!payment.id||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)return null;
     eventType='customer_payment.created';entityType='customer_payment';entityId=String(payment.id);
     eventPayload={customerId:String(payload.customerId),payment:{id:String(payment.id),amount:Number(payment.amount),note:payment.note||null,user_id:null,created_at:row.createdAt}};
-  }else if(row.entityType==='product'){
-    const stock=Number(payload.stock||0);
+  }else if(row.entityType==='product' || row.entityType==='product_update'){
+    const stock=Number(payload.stock??payload.current_stock??0);
     if(!payload.id||!String(payload.name||'').trim()||!Number.isFinite(stock)||stock<0)return null;
-    eventType='product.created';entityType='product';entityId=String(payload.id);
+    eventType=row.entityType==='product_update'?'product.updated':'product.created';entityType='product';entityId=String(payload.id);
     const barcode=payload.barcode||null;
     const barcodes=[...new Set([barcode,...(Array.isArray(payload.barcodes)?payload.barcodes:[])].map(x=>String(x||'').trim()).filter(Boolean))];
     eventPayload={product:{id:String(payload.id),barcode,name:String(payload.name).trim(),category_id:payload.categoryId||null,unit_id:payload.unitId||null,purchase_price:Number(payload.purchasePrice||0),sale_price:Number(payload.salePrice||0),current_stock:stock,minimum_stock:Number(payload.minimumStock||0),active:payload.active!==false,created_at:row.createdAt,updated_at:row.createdAt},barcodes};
-    if(stock>0){
+    if(row.entityType==='product'&&stock>0){
       const movementId=String(payload.openingStockMovementId||'');if(!movementId)return null;
       eventPayload.openingStockMovement={id:movementId,quantity:stock,type:'OPENING',note:'رصيد افتتاحي',created_at:row.createdAt};
     }
   }else return null;
-  return {store_id:String(auth.storeId),device_id:String(auth.deviceId),operation_id:String(row.id),entity_type:entityType,entity_id:entityId,event_type:eventType,schema_version:1,aggregate_version:null,payload:eventPayload,actor_user_id:String(claims.sub),created_at:row.createdAt};
+  return {store_id:String(auth.storeId),device_id:String(auth.deviceId),operation_id:String(row.id),entity_type:entityType,entity_id:entityId,event_type:eventType,schema_version:1,aggregate_version:null,payload:eventPayload,actor_user_id:userId,created_at:row.createdAt};
 }
 async function appendRelayQueueRow(row){
-  if(!['product','customer','sale','customer_payment','return'].includes(row?.entityType))return false;
+  if(!['product','product_update','customer','customer_update','sale','customer_payment','return'].includes(row?.entityType))return false;
   const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl)return false;
   const event=relayEventForQueueRow(row,auth);if(!event)return false;
   // On Android, the native WorkManager outbox is the sole network sender.
@@ -2163,7 +2230,7 @@ async function appendRelayQueueRow(row){
 async function syncQueue(silent=false){
   await applyNativeRelayAcknowledgements();
   let totalOk=0;
-  const priorities={product:1,customer:1,customer_payment:2,sale:3,expense:4};
+  const priorities={product:1,product_update:1,customer:1,customer_update:1,customer_payment:2,sale:3,expense:4};
   const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
   for(const row of rows){
     let applied=false;
@@ -3027,22 +3094,24 @@ async function saveProduct(){
   const name=$('productName').value.trim();
   if(!name)return setStatus('أدخل اسم السلعة.','error');
   const payload={
-    id:uid(),name,barcode:$('productBarcode').value.trim()||null,
+    id:productEditId||uid(),name,barcode:$('productBarcode').value.trim()||null,
     barcodes:[...new Set([$('productBarcode').value.trim(),...String($('productBarcodesExtra')?.value||'').split(/[\n,;]+/).map(x=>x.trim())].filter(Boolean))],
     categoryId:$('productCategory').value||null,unitId:$('productUnit').value||null,
     purchasePrice:Number($('productPurchase').value||0),salePrice:Number($('productSale').value||0),
     stock:Number($('productStock').value||0),minimumStock:Number($('productMinimum').value||0),
-    openingStockMovementId:Number($('productStock').value||0)>0?uid():null,active:true
+    openingStockMovementId:productEditId?null:(Number($('productStock').value||0)>0?uid():null),active:true
   };
   try{
     if(productEditId){
-      if(!bazaarConnected())return setStatus('تعديل السلعة يحتاج اتصالًا بالخادم.','warn');
-      const data=await api(`/products/${encodeURIComponent(productEditId)}`,{method:'PUT',body:JSON.stringify(payload)});
-      const i=state.products.findIndex(x=>String(x.id)===productEditId);
-      if(i>=0)state.products[i]={...state.products[i],...data};
-      await put('products',state.products[i]);
-      setStatus('تم','ok',{action:true});
+      const existing=state.products.find(x=>String(x.id)===String(productEditId));
+      if(!existing)throw new Error('السلعة غير موجودة في النسخة المحلية. حدّث البيانات ثم أعد المحاولة.');
+      await enqueue('product_update',payload);
+      const updated={...existing,...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,updated_at:new Date().toISOString(),local_pending:true,relay_pending:true};
+      state.products=state.products.map(x=>String(x.id)===String(productEditId)?updated:x);
+      await put('products',updated);
+      setStatus('تم حفظ التعديل محليًا وسيُرسل إلى السحابة تلقائيًا.','ok',{action:true});
       notifyNative('تعديل سلعة', `تم تعديل ${name}.`);
+      await syncQueue(true);
     }else{
       const op=await enqueue('product',payload);
       const temp={...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,category:'',unit:'',active:true};
@@ -3632,8 +3701,19 @@ async function openCustomerDetail(id){
     $('saveCustomerEditBtn').onclick=async()=>{
       const payload={name:$('editCustomerName').value.trim(),phone:$('editCustomerPhone').value.trim()||null,address:$('editCustomerAddress').value.trim()||null,note:$('editCustomerNote').value.trim()||null};
       if(!payload.name)return setStatus('أدخل اسم العميل.','error');
-      if(!bazaarConnected())return setStatus('تعديل بيانات العميل يحتاج اتصالًا بالخادم حاليًا.','warn');
-      try{await api(`/customers/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)});setStatus('تم تحديث بيانات العميل.','ok',{action:true});await bootstrap(true,true);await loadCustomerDirectoryMobile();await openCustomerDetail(id)}catch(e){setStatus(e.message,'error')}
+      const existing=(state.customers||[]).find(row=>String(row.id)===String(id));
+      if(!existing)return setStatus('العميل غير موجود في النسخة المحلية. حدّث البيانات ثم أعد المحاولة.','warn');
+      try{
+        await enqueue('customer_update',{id:String(id),...payload});
+        const updated={...existing,...payload,updated_at:new Date().toISOString(),local_pending:true,relay_pending:true};
+        state.customers=state.customers.map(row=>String(row.id)===String(id)?updated:row);
+        await put('customers',updated);
+        customerDirectoryRows=customerDirectoryRows.map(row=>String(row.id)===String(id)?updated:row);
+        setStatus('تم حفظ بيانات العميل محليًا وستُرسل إلى السحابة تلقائيًا.','ok',{action:true});
+        await syncQueue(true);
+        await loadCustomerDirectoryMobile();
+        await openCustomerDetail(id);
+      }catch(e){setStatus(e.message,'error')}
     };
     $('customerPaymentFromDetailBtn').onclick=()=>{
       if(customer.active===false){void recordInactiveCustomerPaymentMobile(id,balance);return;}
@@ -4358,16 +4438,14 @@ async function autoDiscoverComputer(){
 
 function renderConnectionModes(){
   const mode=connectionMode();
-  // Android login is native, so keep the cloud endpoint in native storage too.
-  const savedCloud=configuredCloudApi();
-  if(savedCloud&&window.AndroidAuth?.saveCloudApi){
-    try{window.AndroidAuth.saveCloudApi(savedCloud)}catch{}
-  }
+  // Discard any legacy cloud URL saved by older Android builds. Cloud is pinned
+  // to the Supabase relay; only local/Wi-Fi endpoints remain user-configurable.
+  localStorage.removeItem(CLOUD_API_KEY);
+  if(window.AndroidAuth?.saveCloudApi){try{window.AndroidAuth.saveCloudApi('')}catch{}}
   document.querySelectorAll('.connectionModeBtn').forEach(b=>b.classList.toggle('active',b.dataset.connectionMode===mode));
-  const li=$('localApiInput'), wi=$('wifiApiInput'), cl=$('cloudApiInput');
+  const li=$('localApiInput'), wi=$('wifiApiInput');
   if(li)li.value=configuredLocalApi();
   if(wi)wi.value=configuredWifiApi();
-  if(cl)cl.value=configuredCloudApi();
   if($('connectionModeLabel'))$('connectionModeLabel').textContent=`الوضع: ${mode==='auto'?'تلقائي':mode==='local'?'محلي':mode==='wifi'?'Wi-Fi':'سحابي'}`;
 }
 function initConnectionModes(){
@@ -4403,18 +4481,12 @@ function initConnectionModes(){
   };
   const save=$('saveConnectionBtn');
   if(save)save.onclick=()=>{
-    const li=$('localApiInput'),wi=$('wifiApiInput'),cl=$('cloudApiInput');
+    const li=$('localApiInput'),wi=$('wifiApiInput');
     if(li)localStorage.setItem(LOCAL_API_KEY,normalizeApi(li.value));
     if(wi)localStorage.setItem(WIFI_API_KEY,normalizeApi(wi.value));
-    if(cl){
-      const cloudValue=normalizeApi(cl.value);
-      localStorage.setItem(CLOUD_API_KEY,cloudValue);
-      if(window.AndroidAuth?.saveCloudApi){
-        try{window.AndroidAuth.saveCloudApi(cloudValue)}catch{}
-      }
-    }
+    localStorage.removeItem(CLOUD_API_KEY);
     renderConnectionModes();
-    setStatus('تم حفظ إعدادات الاتصال.','ok',{action:true});
+    setStatus('تم حفظ إعدادات الاتصال المحلي. الاتصال السحابي مرتبط بـ Supabase تلقائيًا.','ok',{action:true});
   };
 }
 
