@@ -639,6 +639,26 @@ async function replaceCacheRows(store,rows){
   await clear(store);
   for(const row of rows)if(row&&row.id!=null)await put(store,{...row,id:row.id});
 }
+async function mergeBootstrapWithPendingLocalRows(data){
+  const merged={...data};
+  for(const store of CACHE_DATA_STORES){
+    if(!Array.isArray(data?.[store]))continue;
+    const cached=await all(store).catch(()=>[]);
+    const pending=new Map(cached
+      .filter(row=>row&&row.id!=null&&(row.local_pending===true||row.relay_pending===true))
+      .map(row=>[String(row.id),row]));
+    if(!pending.size)continue;
+    const rows=data[store].map(row=>{
+      const local=pending.get(String(row?.id));
+      if(!local)return row;
+      pending.delete(String(row.id));
+      return {...row,...local};
+    });
+    for(const row of pending.values())rows.push(row);
+    merged[store]=rows;
+  }
+  return merged;
+}
 async function cacheBootstrapData(data){
   for(const store of CACHE_DATA_STORES){
     if(Array.isArray(data?.[store]))await replaceCacheRows(store,data[store]);
@@ -998,8 +1018,11 @@ async function bootstrap(force=false,silent=false){
         if(createdAt>cursorTime)notifyNewMobileSale(sale);
       }
     }
-    state={...state,...data};
-    await cacheBootstrapData(data);
+    // Keep local edits that have not yet been confirmed by the relay. A fresh
+    // Windows snapshot must not erase an offline product/customer change.
+    const mergedData=await mergeBootstrapWithPendingLocalRows(data);
+    state={...state,...mergedData};
+    await cacheBootstrapData(mergedData);
     // A first-time relay cursor is valid only when the server supplies a
     // coordinated, complete historical snapshot and its matching relay
     // high-water sequence. A timestamp-only bootstrap is not such a boundary.
@@ -2047,7 +2070,7 @@ async function applyOneRelayInboxEvent(event){
       const existingReq=target.get(row.id);
       existingReq.onsuccess=()=>{
         const existing=existingReq.result||null;
-        let next={...(existing||{}),...row,id:row.id};
+        let next={...(existing||{}),...row,id:row.id,local_pending:false,relay_pending:false};
         // Absolute stock values from ordinary product edits are not authoritative
         // for mobile stock. Stock moves only through separately validated events.
         const incomingAt=Date.parse(row.updated_at||row.updatedAt||event.created_at||'');
