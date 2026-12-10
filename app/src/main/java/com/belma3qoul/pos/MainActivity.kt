@@ -146,12 +146,11 @@ class MainActivity : AppCompatActivity() {
         ensureNotificationChannel()
         scheduleRelaySync()
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        // AUTO is the startup policy. A previously selected Cloud/Local route must
-        // never prevent a fresh local discovery when the phone is back on LAN/Wi-Fi.
-        prefs.edit().remove(CLOUD_API_URL_KEY).putString(CONNECTION_MODE_KEY, "auto").apply()
-        // Do not preload a stale Cloud URL into the active API. Local discovery must
-        // be attempted first; Cloud is only the final AUTO fallback.
-        apiUrl = ""
+        // Android now has one supported transport: Supabase Cloud.
+        // Clear legacy LAN/tunnel endpoints so older settings cannot re-enable them.
+        prefs.edit().putString(CONNECTION_MODE_KEY, "cloud")
+            .remove(API_URL_KEY).remove(CLOUD_API_URL_KEY).apply()
+        apiUrl = CLOUD_RELAY_URL
         showLogin()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -767,8 +766,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun setConnectionMode(mode: String) {
-            val allowed = setOf("auto", "local", "wifi", "cloud")
-            if (mode !in allowed) return
+            if (mode != "cloud") return
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putString(CONNECTION_MODE_KEY, mode)
                 .apply()
