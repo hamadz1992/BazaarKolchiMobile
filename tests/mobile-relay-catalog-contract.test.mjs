@@ -55,7 +55,19 @@ test('Android connection routing is Supabase Cloud only with no LAN discovery or
   assert.match(source, /const apiCandidates=\(\)=>uniqueCandidates\(\[configuredCloudApi\(\)\]\)/);
   assert.match(source, /service==='bazaar-cloud'/);
   assert.doesNotMatch(source, /configuredLocalApi|configuredWifiApi|discoverComputer\(|nativeDiscoverComputer|currentHostApi|currentOriginApi/);
-  const html = source.replace(/[\\s\\S]*/, '');
+});
+
+test('Android connection screen exposes only Supabase Cloud and removes Wi-Fi permissions', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const manifest = await readFile(new URL('../app/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
+  const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
+  const connectionScreen = html.slice(html.indexOf('<section id="connectionScreen"'), html.indexOf('<section id="settingsScreen"'));
+  assert.match(connectionScreen, /الاتصال السحابي عبر Supabase فقط/);
+  assert.doesNotMatch(connectionScreen, /data-connection-mode="(auto|local|wifi)"|localApiInput|wifiApiInput|discoverComputerBtn|autoDiscoverBtn/);
+  assert.doesNotMatch(manifest, /NEARBY_WIFI_DEVICES|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE/);
+  assert.match(activity, /putString\(CONNECTION_MODE_KEY, "cloud"\)/);
+  assert.match(activity, /if \(mode != "cloud"\) return/);
 });
 
 
