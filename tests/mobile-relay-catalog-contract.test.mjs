@@ -256,3 +256,23 @@ test('foreground Android relay sync polls every 5 seconds and refreshes full sna
   assert.match(source, /lastRelayPullAt>=5000/);
   assert.match(source, /\},2000\)/);
 });
+
+
+test('native relay worker records safe delivery diagnostics without persisting tokens or event payloads', async () => {
+  const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
+  const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
+  assert.match(worker, /record\("credentials_missing"\)/);
+  assert.match(worker, /record\("append_http_error", status\)/);
+  assert.match(worker, /record\("append_ack_mismatch", status\)/);
+  assert.match(worker, /record\("append_acknowledged", status/);
+  assert.match(activity, /fun getRelaySyncStatus\(\): String/);
+  assert.match(activity, /fun runRelaySyncNow\(\)/);
+  assert.doesNotMatch(worker, /putString\([^\n]*(?:token|payload|Authorization)/i);
+});
+
+test('manual cloud sync displays native relay queue and HTTP diagnostics instead of claiming unverified delivery', () => {
+  assert.match(source, /function nativeRelayDiagnosticSuffix\(\)/);
+  assert.match(source, /getRelaySyncStatus/);
+  assert.match(source, /runRelaySyncNow/);
+  assert.match(source, /اكتملت محاولة المزامنة السحابية/);
+});
