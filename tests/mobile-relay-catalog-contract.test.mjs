@@ -206,5 +206,6 @@ test('native acknowledgements retain edited product and customer rows until Wind
 
 test('bootstrap clears pending markers only when the Windows row is at least as recent', () => {
   assert.ok(source.includes('function bootstrapRowIsNewerOrEqual(serverRow,localRow)'));
+  assert.ok(source.includes('function bootstrapRowMatchesPendingEdit(store,serverRow,localRow)'));
   assert.match(source, /if\(bootstrapRowIsNewerOrEqual\(serverRow,local\)\)[\s\S]*?delete confirmed\.local_pending[\s\S]*?return \{\.\.\.serverRow,\.\.\.local\}/);
 });
