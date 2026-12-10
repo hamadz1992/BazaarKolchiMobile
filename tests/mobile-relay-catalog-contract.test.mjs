@@ -5,15 +5,13 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../app/src/main/assets/mobile/mobile.js', import.meta.url), 'utf8');
 
-test('login feedback is rendered in the actual WebView login status element', () => {
-  assert.match(source, /const el=\$\('status'\)\|\|\$\('loginStatus'\);/);
-  assert.match(source, /id="loginStatus"/);
-});
-
-test('WebView fallback login button is wired before cloud startup recovery', () => {
-  const init = source.slice(source.indexOf('async function initMobile(){'));
-  assert.match(init, /if\(\$\('loginBtn'\)\)\$\('loginBtn'\)\.onclick=login;/);
-  assert.ok(init.indexOf("$('loginBtn').onclick=login") < init.indexOf("await recoverConnection('startup-cloud')"));
+test('WebView uses the native Android login only and has no secondary login form', async () => {
+  assert.match(source, /if\(!token\(\)\)[\s\S]*?window\.AndroidAuth\?\.showNativeLogin/);
+  assert.doesNotMatch(source, /\$\('loginBtn'\)\)\$\('loginBtn'\)\.onclick=login/);
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /id="loginView"|id="loginBtn"|id="loginStatus"/);
+  assert.match(activity, /fun showNativeLogin\(\)[\s\S]*?showLogin\(\)/);
 });
 
 test('Android recognizes all category and unit relay event variants', () => {
