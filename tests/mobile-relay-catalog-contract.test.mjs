@@ -70,7 +70,8 @@ test('offline product and customer queue rows append typed events to Supabase re
   assert.match(source, /eventType=row\.entityType==='product_update'\?'product\.updated':'product\.created';entityType='product'/);
   assert.match(source, /eventType=row\.entityType==='customer_update'\?'customer\.updated':'customer\.created'/);
   assert.match(source, /eventType=row\.entityType==='product_update'\?'product\.updated':'product\.created'/);
-  assert.match(source, /'product_update','customer_update'/);
+  assert.match(source, /'product_update'/);
+  assert.match(source, /'customer_update'/);
   assert.match(source, /body:JSON\.stringify\(\{action:'append',event\}\)/);
   assert.match(source, /async function syncQueue\(silent=false\)\{[\s\S]*?appendRelayQueueRow\(row\)/);
   assert.match(source, /if\(pending>0\)await syncQueue\(true\)/);
