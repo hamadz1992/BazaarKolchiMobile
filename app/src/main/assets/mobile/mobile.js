@@ -100,7 +100,7 @@ function requestFcmRegistration(){
   try { if(window.AndroidAuth?.getFcmToken) window.AndroidAuth.getFcmToken(); } catch(error){ console.warn('[BAZAAR-FCM] Token request failed:',error); }
 }
 function setStatus(msg,kind='info',options={}){
-  const el=$('status'); if(!el)return;
+  const el=$('status')||$('loginStatus'); if(!el)return;
   clearTimeout(statusTimer);
   el.textContent=msg;
   el.dataset.kind=kind;
