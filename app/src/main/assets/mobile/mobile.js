@@ -2107,18 +2107,32 @@ async function syncQueue(silent=false){
   await renderQueue();return totalOk;
 }
 
+function nativeRelayDiagnosticSuffix(){
+  try{
+    if(!window.AndroidAuth?.getRelaySyncStatus)return '';
+    const d=JSON.parse(window.AndroidAuth.getRelaySyncStatus()||'{}');
+    const stage=String(d.stage||'not_run');
+    const status=Number(d.httpStatus||0);
+    const queued=Number(d.queuedEvents??-1);
+    return ` | Relay: ${stage}${status?' / HTTP '+status:''}${queued>=0?' / queue '+queued:''}`;
+  }catch{return ''}
+}
 async function syncNow(){
   const reachable=await recoverConnection('manual-sync');
   const sent=await syncQueue(true);
+  try{
+    window.AndroidAuth?.runRelaySyncNow?.();
+    await new Promise(resolve=>setTimeout(resolve,1800));
+  }catch{} 
   if(!reachable){
     const received=await pullRelayInbox();
     if(received||sent){renderAll();return setStatus(sent?'تم إرسال العمليات المتاحة إلى السحابة.':'تم استلام تحديثات جديدة وحفظها محليًا.','ok',{action:true});}
-    return setStatus('لا يمكن الوصول إلى Supabase حاليًا. ستبقى العمليات محفوظة محليًا حتى عودة الاتصال.','warn');
+    return setStatus('لا يمكن الوصول إلى Supabase حاليًا. ستبقى العمليات محفوظة محليًا حتى عودة الاتصال.'+nativeRelayDiagnosticSuffix(),'warn');
   }
   await bootstrap(false,true);
   const received=await pullRelayInbox();
   renderAll();
-  setStatus(received?'تم استلام وتطبيق التحديثات المتاحة.':'تمت المزامنة السحابية',{action:true});
+  setStatus((received?'تم استلام وتطبيق التحديثات المتاحة.':'اكتملت محاولة المزامنة السحابية.')+nativeRelayDiagnosticSuffix(),{action:true});
 }
 function renderAll(){
   // Preserve the debt-payment form while background sync refreshes the data.
