@@ -902,6 +902,7 @@ async function api(path,options={}){
         const status=new URLSearchParams(String(path).split('?')[1]||'').get('status')||'active';
         return (state.customers||[]).filter(row=>status==='inactive'?row.active===false:row.active!==false);
       }
+      if(route==='/customers/debts')return Array.isArray(state.debtors)?state.debtors:[];
       const customerDetail=route.match(/^\/customers\/([^/]+)$/);
       if(customerDetail){
         const id=decodeURIComponent(customerDetail[1]);
@@ -911,7 +912,6 @@ async function api(path,options={}){
         const payments=(state.customerPayments||[]).filter(row=>String(row.customer_id||row.customerId||'')===id);
         return {customer,balance:debtFor(id),sales,payments,ledger:[]};
       }
-      if(route==='/customers/debts')return Array.isArray(state.debtors)?state.debtors:[];
       if(route==='/catalog/categories')return Array.isArray(state.categories)?state.categories:[];
       if(route==='/catalog/units')return Array.isArray(state.units)?state.units:[];
     }
