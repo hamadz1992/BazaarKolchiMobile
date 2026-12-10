@@ -177,7 +177,8 @@ test('native WorkManager outbox persists events and acknowledges only confirmed 
   assert.match(worker, /Result\.retry\(\)/);
   assert.match(activity, /enqueueRelayEvent\(eventJson: String\)/);
   assert.match(activity, /saveRelayCredentials\(token: String/);
-  assert.match(activity, /enqueueUniquePeriodicWork\("bazaar-relay-sync-periodic"/);\n  assert.match(activity, /enqueueUniqueWork\("bazaar-relay-sync-now", ExistingWorkPolicy\.APPEND_OR_REPLACE/);
+  assert.match(activity, /enqueueUniquePeriodicWork\("bazaar-relay-sync-periodic"/);
+  assert.match(activity, /enqueueUniqueWork\("bazaar-relay-sync-now", ExistingWorkPolicy\.APPEND_OR_REPLACE/);
   assert.match(activity, /scheduleRelaySync\(\)\s*\/\/ Drain any durable outbox entries[\s\S]*?scheduleRelaySync\(true\)/);
 });
 
