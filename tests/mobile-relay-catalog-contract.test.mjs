@@ -49,13 +49,13 @@ test('relay cursor persistence retains the store identity for subsequent pull va
   assert.match(source, /put\('meta',\{id:RELAY_CURSOR_META_ID,sequence:nextCursor,storeId:String\(auth\.storeId\),updatedAt:new Date\(\)\.toISOString\(\)\}\)/);
 });
 
-test('Cloud mode is pinned to the Supabase Edge Function, not a saved tunnel URL', () => {
+test('Android connection routing is Supabase Cloud only with no LAN discovery or manual endpoints', () => {
   assert.match(source, /SUPABASE_RELAY_API_BASE='https:\/\/sfkexloenuyjkofkrktl\.supabase\.co\/functions\/v1\/mobile-sync-relay\/api'/);
-  assert.match(source, /if\(mode==='cloud'\) return uniqueCandidates\(\[cloud\]\)/);
-  assert.match(source, /if\(\(mode==='cloud'\|\|mode==='auto'\) && cloud\)[\s\S]*?health\?\.service\|\|health\?\.data\?\.service/);
+  assert.match(source, /const connectionMode=\(\)=>'cloud'/);
+  assert.match(source, /const apiCandidates=\(\)=>uniqueCandidates\(\[configuredCloudApi\(\)\]\)/);
   assert.match(source, /service==='bazaar-cloud'/);
-  assert.match(source, /return uniqueCandidates\(\[currentHostApi\(\),currentOriginApi\(\),local,wifi,cloud\]\)/);
-  assert.doesNotMatch(source, /localStorage\.getItem\(CLOUD_API_KEY\)/);
+  assert.doesNotMatch(source, /configuredLocalApi|configuredWifiApi|discoverComputer\(|nativeDiscoverComputer|currentHostApi|currentOriginApi/);
+  const html = source.replace(/[\\s\\S]*/, '');
 });
 
 
