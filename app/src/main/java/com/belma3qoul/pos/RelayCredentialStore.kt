@@ -112,7 +112,8 @@ object RelayCredentialStore {
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader()?.use { it.readText() } ?: return null
             if (status !in 200..299) return null
-            val refreshed = JSONObject(response)
+            val envelope = JSONObject(response)
+            val refreshed = envelope.optJSONObject("data") ?: envelope
             if (refreshed.optString("token").isBlank() ||
                 refreshed.optString("refreshToken").isBlank() ||
                 refreshed.optString("storeId") != credentials.optString("storeId") ||
@@ -132,6 +133,33 @@ object RelayCredentialStore {
         } finally {
             connection?.disconnect()
         }
+    }
+
+
+    fun logout(context: Context) {
+        val credentials = read(context)
+        try {
+            if (credentials != null) {
+                val relayUrl = credentials.optString("relayUrl")
+                val token = credentials.optString("token")
+                if (isAllowedRelayUrl(relayUrl) && token.isNotBlank()) {
+                    val connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 5000
+                        readTimeout = 7000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer " + token)
+                    }
+                    try {
+                        connection.outputStream.use { it.write(JSONObject().put("action", "logout").toString().toByteArray(Charsets.UTF_8)) }
+                        connection.responseCode
+                    } finally { connection.disconnect() }
+                }
+            }
+        } catch (_: Exception) { }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_BLOB).commit()
+        context.getSharedPreferences("auth", Context.MODE_PRIVATE).edit().remove("token").commit()
     }
 
     fun read(context: Context): JSONObject? {
