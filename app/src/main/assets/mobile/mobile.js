@@ -4311,7 +4311,6 @@ async function initMobile(){
     activeApiBase=cloud;
     initConnectionModes();
     await recoverConnection('startup-cloud');
-  }catch(error){console.warn('[BAZAAR-CLOUD] Startup verification deferred:',error?.message||error)}
      fixScannerInput('productSearch');
      installScannerKeyNormalization();
     fixScannerInput('productBarcode');
