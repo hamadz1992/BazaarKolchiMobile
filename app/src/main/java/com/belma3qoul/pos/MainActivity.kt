@@ -173,7 +173,7 @@ class MainActivity : AppCompatActivity() {
         val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         if (oneTime) {
             val request = OneTimeWorkRequestBuilder<RelaySyncWorker>().setConstraints(constraints).build()
-            manager.enqueueUniqueWork("bazaar-relay-sync-now", ExistingWorkPolicy.KEEP, request)
+            manager.enqueueUniqueWork("bazaar-relay-sync-now", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         } else {
             val request = PeriodicWorkRequestBuilder<RelaySyncWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(constraints)
