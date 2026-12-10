@@ -75,10 +75,13 @@ object RelayCredentialStore {
                 .put(iv)
                 .put(encrypted)
                 .array()
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_BLOB, Base64.encodeToString(packed, Base64.NO_WRAP))
                 .commit()
+            if (saved) context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+                .edit().putString("token", token).commit()
+            saved
         } catch (_: Exception) {
             false
         }
