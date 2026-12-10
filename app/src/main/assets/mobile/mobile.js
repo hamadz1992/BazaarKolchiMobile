@@ -4302,25 +4302,23 @@ function initConnectionModes(){renderConnectionModes();}
 
 async function initMobile(){
   try{
-    // Keep the fallback WebView login button functional if native session handoff is unavailable.
-    if($('loginBtn'))$('loginBtn').onclick=login;
-    localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
-    localStorage.removeItem(LOCAL_API_KEY);
-    localStorage.removeItem(WIFI_API_KEY);
-    localStorage.removeItem(API_KEY);
-    // Transfer the native authenticated session before any network await.
-    // Otherwise the WebView can remain on its secondary login screen while
-    // startup-cloud recovery is waiting for Supabase.
+    // Android owns authentication. The WebView never renders a second login form.
     if(window.AndroidAuth?.getToken){
       try{
         const nativeToken=String(window.AndroidAuth.getToken()||'').trim();
         if(nativeToken)localStorage.setItem(TOKEN_KEY,nativeToken);
-      }catch(error){console.warn('[BAZAAR-AUTH] Native session transfer deferred:',error?.message||error)}
+      }catch(error){console.warn('[BAZAAR-AUTH] Native session read failed:',error?.message||error)}
     }
-    if(token()){
-      $('loginView').hidden=true;
-      $('appView').hidden=false;
+    if(!token()){
+      $('appView').hidden=true;
+      if(window.AndroidAuth?.showNativeLogin){window.AndroidAuth.showNativeLogin();return;}
+      throw new Error('يلزم تسجيل الدخول من شاشة Android.');
     }
+    $('appView').hidden=false;
+    localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
+    localStorage.removeItem(LOCAL_API_KEY);
+    localStorage.removeItem(WIFI_API_KEY);
+    localStorage.removeItem(API_KEY);
     const cloud=configuredCloudApi();
     if(window.AndroidAuth?.setConnectionMode){try{window.AndroidAuth.setConnectionMode('cloud')}catch{}}
     activeApiBase=cloud;
