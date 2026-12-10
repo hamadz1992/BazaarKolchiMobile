@@ -4297,6 +4297,10 @@ async function initMobile(){
       throw new Error('يلزم تسجيل الدخول من شاشة Android.');
     }
     $('appView').hidden=false;
+    // Render a usable first screen before any network request or asynchronous startup work.
+    const initialScreen=$(location.hash.slice(1))?location.hash.slice(1):'homeScreen';
+    document.querySelectorAll('.screen').forEach(screen=>{screen.hidden=screen.id!==initialScreen;});
+    document.body.classList.toggle('nonHomeView',initialScreen!=='homeScreen');
     localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
     localStorage.removeItem(LOCAL_API_KEY);
     localStorage.removeItem(WIFI_API_KEY);
@@ -4572,7 +4576,13 @@ async function initMobile(){
       return;
     }
     if(token()) setStatus('تم تسجيل الدخول. جارٍ تحميل البيانات…','ok');
-  }catch(e){console.error(e);setStatus(`خطأ في تشغيل التطبيق: ${e.message}`,'error')}
+  }catch(e){
+    console.error('[BAZAAR-STARTUP] Application initialization failed:',e);
+    $('appView').hidden=false;
+    const home=$('homeScreen');
+    if(home)home.hidden=false;
+    setStatus(`تعذر إكمال تشغيل التطبيق: ${e?.message||e}`,'error');
+  }
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initMobile);else initMobile();
 
