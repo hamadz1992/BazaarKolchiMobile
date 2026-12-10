@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         // AUTO is the startup policy. A previously selected Cloud/Local route must
         // never prevent a fresh local discovery when the phone is back on LAN/Wi-Fi.
-        prefs.edit().putString(CONNECTION_MODE_KEY, "auto").apply()
+        prefs.edit().remove(CLOUD_API_URL_KEY).putString(CONNECTION_MODE_KEY, "auto").apply()
         // Do not preload a stale Cloud URL into the active API. Local discovery must
         // be attempted first; Cloud is only the final AUTO fallback.
         apiUrl = ""
@@ -752,11 +752,10 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun saveCloudApi(value: String) {
-            val normalized = normalizeBase(value)
-            if (normalized.isBlank()) return
-            val api = if (normalized.endsWith("/api")) normalized else "$normalized/api"
+            // Cloud routing is pinned to the Supabase Edge Function. Ignore and
+            // clear legacy user-entered Cloudflare/Tunnel URLs from older builds.
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString(CLOUD_API_URL_KEY, api)
+                .remove(CLOUD_API_URL_KEY)
                 .apply()
         }
 
@@ -780,8 +779,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getCloudApi(): String {
-            return getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getString(CLOUD_API_URL_KEY, "")?.trimEnd('/') ?: ""
+            return "$CLOUD_RELAY_URL/api"
         }
 
         @JavascriptInterface
