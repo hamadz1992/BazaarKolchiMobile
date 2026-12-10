@@ -281,25 +281,11 @@
     </section>
 
     <section id="connectionScreen" class="screen" hidden>
-      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الاتصال</h2><p class="subtle">إدارة اتصال الهاتف ببرنامج سطح المكتب</p></div><button id="refreshConnectionBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الاتصال</h2><p class="subtle">اتصال الهاتف بالسحابة عبر Supabase</p></div><button id="refreshConnectionBtn" class="iconBtn" type="button">↻</button></div>
       <div class="card">
-        <div class="sectionTitle"><span class="sectionIcon">📶</span><h3>طريقة الاتصال</h3></div>
-        <div class="connectionModeGrid">
-          <button class="connectionModeBtn" data-connection-mode="auto" type="button"><span>تلقائي</span><small>اكتشاف أفضل اتصال</small></button>
-          <button class="connectionModeBtn" data-connection-mode="local" type="button"><span>محلي</span><small>على نفس الجهاز</small></button>
-          <button class="connectionModeBtn" data-connection-mode="wifi" type="button"><span>Wi-Fi</span><small>عبر الشبكة المحلية</small></button>
-          <button class="connectionModeBtn" data-connection-mode="cloud" type="button"><span>سحابي</span><small>الخادم السحابي</small></button>
-        </div>
-        <p id="connectionModeLabel" class="subtle" style="margin-top:10px"></p>
-      </div>
-      <div class="card">
-        <div class="autoDiscoverBox"><button id="autoDiscoverBtn" class="primary bigBtn" type="button">🔎 البحث التلقائي عن الكمبيوتر</button><button id="discoverComputerBtn" class="bigBtn" type="button">📡 اختبار الاتصال</button></div>
-        <div class="connectionInputs">
-          <label>العنوان المحلي<input id="localApiInput" placeholder="http://127.0.0.1:8787/api"></label>
-          <label>عنوان Wi-Fi<input id="wifiApiInput" placeholder="http://192.168.1.x:8787/api"></label>
-          <p class="subtle">الاتصال السحابي يتم مباشرة عبر Supabase ولا يحتاج إدخال عنوان.</p>
-          <button id="saveConnectionBtn" class="primary bigBtn" type="button">حفظ إعدادات الاتصال</button>
-        </div>
+        <div class="sectionTitle"><span class="sectionIcon">☁️</span><h3>الاتصال السحابي</h3></div>
+        <p class="subtle">يستخدم التطبيق Supabase مباشرة للمزامنة مع برنامج Windows. لا توجد إعدادات Wi-Fi أو اتصال محلي.</p>
+        <p id="connectionModeLabel" class="subtle" style="margin-top:10px">الاتصال السحابي عبر Supabase فقط</p>
       </div>
     </section>
 
