@@ -614,6 +614,11 @@ class MainActivity : AppCompatActivity() {
 
     private inner class AndroidAuthBridge {
         @JavascriptInterface
+        fun showNativeLogin() {
+            runOnUiThread { showLogin() }
+        }
+
+        @JavascriptInterface
         fun getToken(): String = getSharedPreferences("auth", MODE_PRIVATE).getString("token", "") ?: ""
 
         @JavascriptInterface
