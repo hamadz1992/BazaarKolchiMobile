@@ -4302,6 +4302,8 @@ function initConnectionModes(){renderConnectionModes();}
 
 async function initMobile(){
   try{
+    // Keep the fallback WebView login button functional if native session handoff is unavailable.
+    if($('loginBtn'))$('loginBtn').onclick=login;
     localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
     localStorage.removeItem(LOCAL_API_KEY);
     localStorage.removeItem(WIFI_API_KEY);
