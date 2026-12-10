@@ -650,6 +650,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun runRelaySyncNow() {
+            scheduleRelaySync(true)
+        }
+
+        @JavascriptInterface
         fun getRelaySyncStatus(): String {
             val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
             val queued = try {
