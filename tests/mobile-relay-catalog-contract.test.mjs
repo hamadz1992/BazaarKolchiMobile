@@ -178,6 +178,7 @@ test('native WorkManager outbox persists events and acknowledges only confirmed 
   assert.match(activity, /enqueueRelayEvent\(eventJson: String\)/);
   assert.match(activity, /saveRelayCredentials\(token: String/);
   assert.match(activity, /enqueueUniquePeriodicWork\("bazaar-relay-sync-periodic"/);\n  assert.match(activity, /enqueueUniqueWork\("bazaar-relay-sync-now", ExistingWorkPolicy\.APPEND_OR_REPLACE/);
+  assert.match(activity, /scheduleRelaySync\(\)\s*\/\/ Durable outbox startup scheduling[\s\S]*?scheduleRelaySync\(true\)/);
 });
 
 test('mobile sync CI does not assemble or upload an APK', async () => {
