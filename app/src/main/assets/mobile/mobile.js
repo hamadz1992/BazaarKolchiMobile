@@ -439,10 +439,14 @@ function renderInAppNotifications(){
     const title=document.createElement('strong');title.textContent=item.title||'إشعار';
     const date=document.createElement('time');date.textContent=new Date(item.createdAt).toLocaleString('ar-DZ');
     head.append(title,date);
+    if(!item.read){
+      const mark=document.createElement('button');mark.type='button';mark.className='notificationReadBtn';mark.textContent='مقروء';
+      mark.setAttribute('aria-label','تحديد الإشعار كمقروء');
+      mark.addEventListener('click',()=>{const all=readInAppNotifications();const found=all.find(x=>x.id===item.id);if(found)found.read=true;writeInAppNotifications(all);renderInAppNotifications();});
+      head.appendChild(mark);
+    }
     const body=document.createElement('p');body.textContent=item.message||'';
-    const mark=document.createElement('button');mark.type='button';mark.className='notificationReadBtn';mark.textContent=item.read?'مقروء':'تحديد كمقروء';
-    mark.disabled=!!item.read;mark.addEventListener('click',()=>{const all=readInAppNotifications();const found=all.find(x=>x.id===item.id);if(found)found.read=true;writeInAppNotifications(all);renderInAppNotifications();});
-    card.append(head,body,mark);host.appendChild(card);
+    card.append(head,body);host.appendChild(card);
   }
 }
 function openInAppNotifications(){
