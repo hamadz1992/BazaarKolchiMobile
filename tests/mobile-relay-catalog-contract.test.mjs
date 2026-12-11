@@ -296,6 +296,7 @@ test('Android module visibility preferences are device-local and hide only selec
   assert.match(source, /localStorage\.setItem\(MOBILE_MODULE_VISIBILITY_KEY,JSON\.stringify\(clean\)\)/);
   assert.match(source, /function mobileModuleEnabledForScreen\(screenId\)/);
   assert.match(source, /if\(!mobileModuleEnabledForScreen\(id\)\)\{id='homeScreen'/);
+  assert.match(source, /const initialScreen=mobileModuleEnabledForScreen\(requestedInitialScreen\)\?requestedInitialScreen:'homeScreen'/);
   assert.match(source, /document\.querySelectorAll\('\[data-tab="'\+screenId\+'"\]'\)/);
   assert.match(source, /movementButton\.closest\('\.moduleCard'\)/);
   assert.match(source, /initMobileModuleVisibilityControls\(\)/);
