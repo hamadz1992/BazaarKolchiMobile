@@ -57,6 +57,7 @@
         <input id="productSearch" placeholder="ابحث عن منتج أو باركود" autocomplete="off">
         <button id="barcodeBtn" class="cameraBtn" type="button" title="فتح الكاميرا">⌁</button>
         <button id="toggleFavoriteProductsBtn" class="posFavoriteBtn" type="button" title="المفضلة" aria-label="فتح المنتجات المفضلة" aria-haspopup="dialog" aria-expanded="false" aria-controls="favoritesModal"><span aria-hidden="true">★</span><b id="favoriteProductsCount">0</b></button>
+        <button id="addExtraAmountBtn" class="posExtraAmountBtn" type="button" title="إضافة مبلغ إضافي" aria-label="إضافة مبلغ إضافي">＋</button>
       </div>
       <div id="productsList" class="posSearchResults"></div>
       <div class="posCart card">
@@ -89,6 +90,16 @@
     </section>
 
 
+    <div id="extraAmountModal" class="quantityModal" hidden>
+      <div class="quantityPanel">
+        <div class="scannerHead"><strong>إضافة مبلغ إضافي</strong><button id="closeExtraAmountBtn" type="button" aria-label="إغلاق">×</button></div>
+        <div class="formStack">
+          <label class="quantityLabel">البيان (اختياري)<input id="extraAmountName" type="text" maxlength="80" placeholder="مثلاً: خدمة أو تغليف"></label>
+          <label class="quantityLabel">المبلغ بالدينار<input id="extraAmountValue" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="أدخل المبلغ"></label>
+          <button id="saveExtraAmountBtn" class="primary bigBtn" type="button">إضافة إلى السلة</button>
+        </div>
+      </div>
+    </div>
     <div id="quantityModal" class="quantityModal" hidden>
       <div class="quantityPanel">
         <div class="scannerHead"><strong>تعديل الكمية</strong><button id="closeQuantityBtn" type="button">×</button></div>
