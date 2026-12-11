@@ -2373,3 +2373,17 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 #homeScreen .weeklyChartHeading{margin-bottom:5px}
 #homeScreen .weeklySalesSvg{height:118px}
 #homeScreen .weeklyChartDays{margin-top:0}
+
+
+/* V40: slightly tighter weekly performance card. */
+#homeScreen .weeklyPerformanceCard{margin-top:7px!important;padding:9px 10px 8px!important;border-radius:13px!important}
+#homeScreen .weeklyPerformanceHeader{margin-bottom:7px!important}
+#homeScreen .weeklyPerformanceHeader h3{font-size:14px!important}
+#homeScreen .weeklyPerformanceHeader>.weeklyGrowthBadge{min-width:70px!important;min-height:32px!important;padding:3px 7px!important}
+#homeScreen .weeklyGrowthBadge small{font-size:7px!important}
+#homeScreen .weeklyGrowthBadge strong{font-size:13px!important}
+#homeScreen .weeklyChartHeading{margin-bottom:3px!important}
+#homeScreen .weeklyChartHeading strong{font-size:11px!important}
+#homeScreen .weeklyChartHeading small{font-size:9px!important}
+#homeScreen .weeklySalesSvg{height:104px!important}
+#homeScreen .weeklyChartDays span{font-size:9px!important}
