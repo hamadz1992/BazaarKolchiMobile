@@ -1379,3 +1379,29 @@ body.nonHomeView .topbar{
   .topbar .topBrandText strong{font-size:11px!important}
   .topbar .topBrandText small{font-size:7px!important}
 }
+
+
+/* Center the brand on the viewport while keeping notification and account
+   actions balanced on the left and right sides. */
+.topbar,
+body.nonHomeView .topbar{
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;
+}
+.topbar .notificationTop{grid-column:1!important;justify-self:start!important}
+.topbar .topShop{
+  grid-column:2!important;
+  justify-self:center!important;
+  width:max-content!important;
+  max-width:100%!important;
+  justify-content:center!important;
+  text-align:center!important;
+}
+.topbar .topBrandText{justify-items:center!important}
+.topbar .topRightActions{grid-column:3!important;justify-self:end!important}
+@media(max-width:370px){
+  .topbar,
+  body.nonHomeView .topbar{
+    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;
+  }
+  .topbar .topShop{gap:4px!important}
+}
