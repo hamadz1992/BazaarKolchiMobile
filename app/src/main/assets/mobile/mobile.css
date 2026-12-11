@@ -1241,3 +1241,32 @@ body.nonHomeView .invoiceActions .bigBtn{min-height:44px!important}
 .topbarActions{gap:6px;flex:none}
 .topbar .topIcon{width:38px;min-width:38px;min-height:38px;height:38px;padding:0;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.11);color:#fff;font-size:17px}
 @media(max-width:390px){.topbar{padding-inline:10px}.topbarMark{width:37px;height:37px}.topShop strong{font-size:13px;max-width:42vw}.topbarActions{gap:4px}.topbar .topIcon{width:34px;min-width:34px;height:34px;min-height:34px}.topbar .topConnection{font-size:8px;padding:5px 6px}}
+
+
+/* Top bar spacing fix: prevent identity and action controls from touching on narrow phones. */
+.topbar{gap:12px;padding-inline:14px}
+.topbarIdentity{gap:10px;flex:1 1 auto;min-width:0}
+.topShop{min-width:0;flex:1}
+.topShop strong,.topShop small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topShop strong{max-width:clamp(76px,24vw,190px)}
+.topbarActions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto}
+.topbar .topIcon{flex:0 0 38px;width:38px;min-width:38px;height:38px;min-height:38px}
+.topbar .topConnection{flex:0 0 auto;margin-inline-end:2px}
+@media(max-width:390px){
+  .topbar{gap:8px;padding-inline:10px}
+  .topbarIdentity{gap:8px}
+  .topbarMark{width:36px;height:36px}
+  .topShop strong{max-width:clamp(62px,21vw,90px);font-size:13px}
+  .topbarActions{gap:6px}
+  .topbar .topIcon{flex-basis:34px;width:34px;min-width:34px;height:34px;min-height:34px}
+  .topbar .topConnection{font-size:8px;padding:5px 6px}
+}
+@media(max-width:340px){
+  .topbar{gap:6px;padding-inline:8px}
+  .topbarIdentity{gap:6px}
+  .topbarMark{width:32px;height:32px;border-radius:10px}
+  .topShop strong{max-width:58px;font-size:12px}
+  .topbarActions{gap:5px}
+  .topbar .topIcon{flex-basis:31px;width:31px;min-width:31px;height:32px;min-height:32px;border-radius:10px;font-size:15px}
+  .topbar .topConnection{font-size:7px;padding:4px 5px}
+}
