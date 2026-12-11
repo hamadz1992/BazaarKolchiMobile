@@ -2348,7 +2348,8 @@ function renderProducts(){
   const rows=getPosProductMatches(raw);
   const shown=rows.slice(0,40);
   const favIds=favoriteIds();
-  el.innerHTML=shown.map(p=>{
+  el.innerHTML=shown.length?'<div class="posResultsHeader" aria-hidden="true"><span>السلعة</span><span>السعر</span><span>المخزون</span><span></span></div>':'';
+  el.innerHTML+=shown.map(p=>{
     const stock=Number(p.current_stock||0);
     const out=stock<=0;
     const isFavorite=favIds.has(String(p.id));
