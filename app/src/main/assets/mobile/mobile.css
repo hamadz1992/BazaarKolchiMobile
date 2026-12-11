@@ -2455,12 +2455,3 @@ body.nonHomeView .inventoryProductMain{display:grid!important;grid-template-colu
 .inventoryProductPrice{display:block;white-space:nowrap;font-size:12px;font-weight:900}
 body.nonHomeView .inventoryProductMain .inventoryStockValue{display:block;white-space:nowrap;margin:0!important;font-size:10px;font-weight:800}
 body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!important;flex-direction:row!important;align-items:center!important;gap:3px!important;padding:4px!important;border:0!important;border-right:1px solid #edf0f3!important}
-body.nonHomeView .inventoryRowActions button{flex:0 0 30px!important;width:30px!important;min-width:30px!important;height:32px!important;min-height:32px!important;padding:2px!important;font-size:13px!important}
-@media(max-width:360px){
- body.nonHomeView .inventoryProductMain{gap:4px!important;padding-inline:4px!important}
- .inventoryProductName{font-size:11px}
- .inventoryProductPrice{font-size:11px}
- body.nonHomeView .inventoryProductMain .inventoryStockValue{font-size:9px}
- body.nonHomeView .inventoryRowActions{gap:2px!important}
- body.nonHomeView .inventoryRowActions button{flex-basis:27px!important;width:27px!important;min-width:27px!important}
-}
