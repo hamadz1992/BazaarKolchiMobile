@@ -4776,6 +4776,8 @@ async function initMobile(){
     if($('closeNotificationsBtn'))$('closeNotificationsBtn').onclick=closeInAppNotifications;
     if($('notificationsPanel'))$('notificationsPanel').addEventListener('click',e=>{if(e.target===$('notificationsPanel'))closeInAppNotifications()});
     if($('markAllNotificationsReadBtn'))$('markAllNotificationsReadBtn').onclick=()=>{const rows=readInAppNotifications().map(x=>({...x,read:true}));writeInAppNotifications(rows);renderInAppNotifications()};
+    // إشعار تجريبي ثابت لمعاينة شكل مركز الإشعارات والعداد على الجرس.
+    addInAppNotification('تنبيه تجريبي','هذا إشعار وهمي لمعاينة طريقة عرض التنبيهات. يمكنك فتح زر الجرس ثم تحديده كمقروء.','demo:notification-preview');
     updateNotificationBell();
     if($('enableNotificationsBtn'))$('enableNotificationsBtn').onclick=async()=>{
       try{
