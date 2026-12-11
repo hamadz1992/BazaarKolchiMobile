@@ -3141,3 +3141,81 @@ body.nonHomeView .topbar{
 .notificationItem.read{background:#fff!important}
 .notificationItemHead{display:flex!important;gap:6px 8px!important;flex-wrap:wrap!important;align-items:center!important}
 .notificationReadBtn{min-height:0!important;height:24px!important;padding:2px 7px!important;font-size:10px!important;line-height:1.2!important;border-radius:6px!important;background:#dce6ef!important;color:#23425f!important;margin-inline-start:auto!important;white-space:nowrap!important}
+
+
+/* Responsive layout layer: fluid sizing for compact, tall and landscape phones. */
+:root{
+  --device-gutter:clamp(8px,3vw,20px);
+  --app-header-height:clamp(60px,9svh,76px);
+  --nav-safe-bottom:env(safe-area-inset-bottom,0px);
+}
+html,body,#appView{width:100%;max-width:100%;min-width:0}
+html{min-height:100%;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow-x:hidden!important}
+.appShell{width:100%!important;max-width:900px!important;min-height:100svh;min-height:100dvh;margin-inline:auto}
+.content{width:100%;min-width:0;padding-inline:var(--device-gutter)!important}
+.screen,.card,.moduleCard,.weeklyPerformanceCard,.homeRecentInvoicesCard{min-width:0;max-width:100%}
+.topbar,body.nonHomeView .topbar{
+  min-height:var(--app-header-height)!important;
+  height:auto!important;
+  padding:clamp(7px,1.8vw,12px) var(--device-gutter)!important;
+  grid-template-columns:clamp(32px,10vw,40px) minmax(0,1fr) auto!important;
+  column-gap:clamp(4px,1.5vw,10px)!important;
+  overflow:visible!important;
+}
+.topbar .topShop{min-width:0!important;max-width:100%!important;gap:clamp(3px,1vw,8px)!important}
+.topbar .topBrandText{min-width:0!important;max-width:100%!important}
+.topbar .topBrandText strong{font-size:clamp(13px,4vw,18px)!important;white-space:nowrap}
+.topbar .topBrandText small{font-size:clamp(8px,2.3vw,11px)!important}
+.topbar .topRightActions{gap:clamp(2px,1vw,6px)!important;min-width:0!important}
+.topbar .topIcon{width:clamp(32px,9vw,40px)!important;min-width:clamp(32px,9vw,40px)!important;height:clamp(34px,9vw,40px)!important;min-height:clamp(34px,9vw,40px)!important;padding:0!important}
+.statsGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))!important;gap:clamp(7px,2vw,12px)!important}
+.statCard{min-width:0!important;padding:clamp(9px,2.5vw,14px)!important}
+.statCard strong{font-size:clamp(17px,5vw,23px)!important;overflow-wrap:anywhere}
+.quickGrid,.grid2{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.sectionBar h2,.welcome h2{font-size:clamp(19px,5.5vw,27px)!important}
+.bottomNav{width:100%!important;max-width:900px!important;padding-inline:clamp(3px,1.5vw,10px)!important;padding-bottom:calc(7px + var(--nav-safe-bottom))!important}
+.bottomNav button{min-width:0!important}
+.bottomNav button small{font-size:clamp(8px,2.2vw,10px)!important}
+.invoicePaper{width:100%;max-width:760px;margin-inline:auto;overflow-x:auto}
+.invoiceTable{min-width:0}
+img,svg,video,canvas{max-width:100%;height:auto}
+input,select,textarea,button{max-width:100%;min-width:0}
+.saleScreen{min-height:0!important}
+.saleScreen .posCart{height:auto!important;min-height:0!important;max-height:none!important}
+.saleScreen #cartList{min-height:0!important;max-height:100%!important}
+@media(max-width:699px){
+  #saleScreen:not([hidden]){
+    top:var(--app-header-height)!important;
+    bottom:calc(70px + var(--nav-safe-bottom))!important;
+    height:auto!important;
+    min-height:0!important;
+    padding-inline:var(--device-gutter)!important;
+  }
+}
+@media(max-width:370px){
+  .topbar,body.nonHomeView .topbar{column-gap:4px!important;padding-inline:6px!important}
+  .topbar .topBrandIcon{font-size:clamp(17px,5vw,22px)!important}
+  .topbar .topBrandText small{display:none!important}
+  .statCard{grid-template-columns:34px minmax(0,1fr)!important;column-gap:6px!important}
+  .statCard span{width:34px!important;height:34px!important;font-size:17px!important}
+  .quickGrid,.grid2{gap:6px!important}
+}
+@media(max-height:620px) and (orientation:landscape){
+  :root{--app-header-height:54px}
+  .topbar,body.nonHomeView .topbar{min-height:54px!important;padding-block:4px!important}
+  .topbar .topIcon{height:34px!important;min-height:34px!important}
+  .content{padding-top:6px!important}
+  #saleScreen:not([hidden]){top:var(--app-header-height)!important}
+  .saleScreen .posTopActions .posAction{min-height:44px!important}
+  .saleScreen .posCheckout{max-height:38dvh!important;overflow-y:auto!important}
+}
+@media(min-width:700px){
+  :root{--app-header-height:76px}
+  .statsGrid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .content{padding-inline:clamp(16px,3vw,28px)!important}
+}
+@supports not (height:100dvh){
+  .appShell{min-height:100vh}
+  @media(max-width:699px){#saleScreen:not([hidden]){bottom:calc(70px + var(--nav-safe-bottom))!important}}
+}
