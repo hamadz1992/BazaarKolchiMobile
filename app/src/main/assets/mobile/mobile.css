@@ -1473,3 +1473,6 @@ body.nonHomeView .topbar{
 @media(max-width:370px){
   .topbar .topShop{transform:translateX(5px)!important}
 }
+
+/* Remove the decorative curved separator across the header. */
+.topbar::after{content:none!important;display:none!important}
