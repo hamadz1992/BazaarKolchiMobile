@@ -36,10 +36,10 @@
       <div class="card quickCard">
   <div class="sectionTitle"><span class="sectionIcon">⚡</span><h3>الوصول السريع</h3></div>
   <div class="quickGrid">
-    <button class="quickBtn primary" data-tab="saleScreen">🛒 نقطة البيع</button>
-    <button class="quickBtn" data-tab="inventoryScreen">📦 السلع</button>
-    <button class="quickBtn" data-tab="customersScreen">👥 العملاء</button>
-    <button class="quickBtn" id="homeInvoicesBtn" type="button">🧾 فواتير نقطة البيع</button>
+    <button class="quickBtn primary bkQuickAction" data-tab="saleScreen"><span class="bkButtonIcon">🛒</span><span class="bkButtonCopy"><strong>نقطة البيع</strong><small>بدء عملية بيع</small></span><span class="bkButtonArrow">←</span></button>
+    <button class="quickBtn bkQuickAction" data-tab="inventoryScreen"><span class="bkButtonIcon">📦</span><span class="bkButtonCopy"><strong>السلع</strong><small>إدارة المخزون</small></span><span class="bkButtonArrow">←</span></button>
+    <button class="quickBtn bkQuickAction" data-tab="customersScreen"><span class="bkButtonIcon">👥</span><span class="bkButtonCopy"><strong>العملاء</strong><small>ملفات العملاء</small></span><span class="bkButtonArrow">←</span></button>
+    <button class="quickBtn bkQuickAction" id="homeInvoicesBtn" type="button"><span class="bkButtonIcon">🧾</span><span class="bkButtonCopy"><strong>الفواتير</strong><small>عرض فواتير البيع</small></span><span class="bkButtonArrow">←</span></button>
   </div>
 </div>
 
@@ -69,8 +69,8 @@
 
     <section id="saleScreen" class="screen saleScreen" hidden>
       <div class="posTopActions">
-        <button id="clearCartBtn" class="posAction dangerAction" type="button"><span>⌫</span>مسح السلة</button>
-        <button id="todayInvoicesBtn" class="posAction" type="button"><span>▤</span>فواتير اليوم <b id="todayInvoiceCount">0</b></button>
+        <button id="clearCartBtn" class="posAction dangerAction bkPosAction" type="button"><span class="bkButtonIcon">⌫</span><span class="bkButtonCopy"><strong>مسح السلة</strong><small>إفراغ المنتجات</small></span></button>
+        <button id="todayInvoicesBtn" class="posAction bkPosAction" type="button"><span class="bkButtonIcon">▤</span><span class="bkButtonCopy"><strong>فواتير اليوم</strong><small>مراجعة المبيعات</small></span><b id="todayInvoiceCount">0</b></button>
       </div>
       <div class="posSearch card">
         <input id="productSearch" placeholder="ابحث عن منتج أو باركود" autocomplete="off">
@@ -84,7 +84,7 @@
       </div>
       <div class="posCheckout card">
         <div class="posSummary"><div><span>الإجمالي</span><strong id="cartTotal">0 دج</strong></div><div><span>المنتجات</span><strong id="cartCount">0</strong></div></div>
-        <button id="saleBtn" class="completeSaleBtn" type="button">إتمام البيع</button>
+        <button id="saleBtn" class="completeSaleBtn bkCheckoutAction" type="button"><span class="bkCheckoutIcon">✓</span><span class="bkButtonCopy"><strong>إتمام البيع</strong><small>تأكيد السلة والانتقال للدفع</small></span><span class="bkButtonArrow">←</span></button>
       </div>
     </section>
 
@@ -147,13 +147,13 @@
         <input id="customerSearch" type="search" placeholder="بحث باسم العميل أو الهاتف">
         <div id="customersList" class="list"></div>
       </div>
-      <div class="splitCards"><div class="card"><h3>إضافة عميل</h3><div class="formStack"><input id="newCustomerName" placeholder="اسم العميل"><input id="newCustomerPhone" placeholder="الهاتف"><button id="newCustomerBtn" class="primary" type="button">حفظ العميل</button></div></div>
-      <div class="card"><h3>دفعة دين</h3><div class="formStack"><select id="paymentCustomer"></select><input id="paymentAmount" type="number" step="1" inputmode="decimal" placeholder="المبلغ"><input id="paymentNote" placeholder="ملاحظة"><button id="paymentBtn" class="primary" type="button">تسجيل الدفعة</button></div></div></div>
+      <div class="splitCards"><div class="card"><h3>إضافة عميل</h3><div class="formStack"><input id="newCustomerName" placeholder="اسم العميل"><input id="newCustomerPhone" placeholder="الهاتف"><button id="newCustomerBtn" class="primary bkCompactAction" type="button"><span class="bkButtonIcon">＋</span><span>حفظ العميل</span></button></div></div>
+      <div class="card"><h3>دفعة دين</h3><div class="formStack"><select id="paymentCustomer"></select><input id="paymentAmount" type="number" step="1" inputmode="decimal" placeholder="المبلغ"><input id="paymentNote" placeholder="ملاحظة"><button id="paymentBtn" class="primary bkCompactAction" type="button"><span class="bkButtonIcon">↗</span><span>تسجيل الدفعة</span></button></div></div></div>
       <div class="card"><div class="sectionTitle"><span class="sectionIcon">💳</span><h3>المدينون</h3></div><div id="debtorsList" class="list"></div></div>
     </section>
 
     <section id="inventoryScreen" class="screen" hidden>
-      <div class="sectionBar"><div><span class="eyebrow">المخزون</span><h2>المنتجات والمخزون</h2></div><div><span class="countBadge" id="inventoryCount">0</span><button id="addProductBtn" class="primary" type="button">+ سلعة</button></div></div>
+      <div class="sectionBar"><div><span class="eyebrow">المخزون</span><h2>المنتجات والمخزون</h2></div><div><span class="countBadge" id="inventoryCount">0</span><button id="addProductBtn" class="primary bkCompactAction" type="button"><span class="bkButtonIcon">＋</span><span>إضافة سلعة</span></button></div></div>
       <div id="productForm" class="card" hidden>
         <div class="sectionTitle"><span class="sectionIcon">📦</span><h3 id="productFormTitle">إضافة سلعة</h3></div>
         <div class="formStack">
