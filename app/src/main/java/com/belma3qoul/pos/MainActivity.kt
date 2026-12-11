@@ -1301,8 +1301,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Android now applies system-bar fitting once at the window level;
-        // do not add a second manual top/bottom inset to this container.
+        // The root listener above applies the system-bar insets exactly once.
         setContentView(content)
         webView.loadUrl("https://appassets.androidplatform.net/assets/mobile/index.html")
     }
