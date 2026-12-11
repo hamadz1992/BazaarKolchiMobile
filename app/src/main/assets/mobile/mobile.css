@@ -2998,3 +2998,35 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
   #saleScreen #cartList .cartItem>.cartUnitPrice{width:74px!important;font-size:10px!important}
   #saleScreen #cartList .cartItem>.cartRemoveBtn{width:26px!important;min-width:26px!important}
 }
+
+
+/* Requested POS cart order, right-to-left: product / quantity / price / delete. */
+@media(max-width:699px){
+  #saleScreen #cartList .cartItem{
+    direction:rtl!important;
+    grid-template-columns:minmax(0,1fr) 56px 82px 30px!important;
+    grid-template-areas:"product qty amount remove"!important;
+    column-gap:5px!important;
+  }
+  #saleScreen #cartList .cartItem>.cartProductName{
+    grid-area:product!important;grid-column:1!important;grid-row:1!important;
+    direction:rtl!important;text-align:right!important;
+  }
+  #saleScreen #cartList .cartItem>.cartProductName b{text-align:right!important}
+  #saleScreen #cartList .cartItem>.cartQtyEdit,
+  #saleScreen #cartList .cartItem>.cartQtyFixed,
+  #saleScreen #cartList .cartItem>.cartQtyInlineInput{
+    grid-area:qty!important;grid-column:2!important;grid-row:1!important;
+    direction:ltr!important;text-align:center!important;
+  }
+  #saleScreen #cartList .cartItem>.cartUnitPrice{
+    grid-area:amount!important;grid-column:3!important;grid-row:1!important;
+    direction:rtl!important;text-align:center!important;
+  }
+  #saleScreen #cartList .cartItem>.cartRemoveBtn{
+    grid-area:remove!important;grid-column:4!important;grid-row:1!important;
+  }
+}
+@media(max-width:360px){
+  #saleScreen #cartList .cartItem{grid-template-columns:minmax(0,1fr) 50px 74px 26px!important}
+}
