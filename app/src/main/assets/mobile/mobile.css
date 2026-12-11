@@ -1410,12 +1410,12 @@ body.nonHomeView .topbar{
 /* Clear, compact connection status indicator in the header. */
 .topbar .topConnection.connectionDot{
   display:inline-flex!important;
-  flex:0 0 13px!important;
-  width:13px!important;
-  min-width:13px!important;
-  max-width:13px!important;
-  height:13px!important;
-  min-height:13px!important;
+  flex:0 0 20px!important;
+  width:20px!important;
+  min-width:20px!important;
+  max-width:20px!important;
+  height:20px!important;
+  min-height:20px!important;
   padding:0!important;
   margin:0 3px!important;
   border:2px solid rgba(255,255,255,.95)!important;
@@ -1430,7 +1430,7 @@ body.nonHomeView .topbar{
 .topbar .topConnection.connectionDot.isOffline{background:#dc2626!important;color:#dc2626!important}
 .topbar .topConnection.connectionDot.demo{background:#d97706!important;color:#d97706!important}
 @media(max-width:370px){
-  .topbar .topConnection.connectionDot{flex-basis:12px!important;width:12px!important;min-width:12px!important;max-width:12px!important;height:12px!important;min-height:12px!important}
+  .topbar .topConnection.connectionDot{flex-basis:18px!important;width:18px!important;min-width:18px!important;max-width:18px!important;height:18px!important;min-height:18px!important}
 }
 
 /* Final override: keep the connection dot inside the header action row. */
@@ -1444,12 +1444,12 @@ body.nonHomeView .topbar{
   transform:none!important;
   align-self:center!important;
   display:inline-flex!important;
-  flex:0 0 13px!important;
-  width:13px!important;
-  min-width:13px!important;
-  max-width:13px!important;
-  height:13px!important;
-  min-height:13px!important;
+  flex:0 0 20px!important;
+  width:20px!important;
+  min-width:20px!important;
+  max-width:20px!important;
+  height:20px!important;
+  min-height:20px!important;
   padding:0!important;
   margin:0 5px!important;
   border:2px solid #fff!important;
@@ -1462,5 +1462,5 @@ body.nonHomeView .topbar{
 .topbar .topConnection.connectionDot.isOffline{background:#dc2626!important;color:#dc2626!important}
 .topbar .topConnection.connectionDot.demo{background:#d97706!important;color:#d97706!important}
 @media(max-width:370px){
-  .topbar .topConnection.connectionDot{flex-basis:12px!important;width:12px!important;min-width:12px!important;max-width:12px!important;height:12px!important;min-height:12px!important}
+  .topbar .topConnection.connectionDot{flex-basis:18px!important;width:18px!important;min-width:18px!important;max-width:18px!important;height:18px!important;min-height:18px!important}
 }
