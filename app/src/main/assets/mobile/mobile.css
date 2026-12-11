@@ -2447,3 +2447,20 @@ body.nonHomeView .inventoryProductMain{display:flex!important;flex-direction:col
 .inventoryProductMetrics .inventoryStockValue{margin:0;font-size:11px;font-weight:800;text-align:left}
 body.nonHomeView .inventoryRowActions{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;gap:7px!important;padding:8px 10px!important;border-right:0!important;border-top:1px solid #edf0f3}
 body.nonHomeView .inventoryRowActions button{flex:0 0 36px;width:36px;min-width:36px;height:36px;min-height:36px;padding:4px!important}
+
+/* Compact single-line inventory product row: name, price, available stock, existing actions. */
+body.nonHomeView .inventoryProductRow{display:flex!important;flex-direction:row!important;align-items:center!important;gap:3px!important;padding:0!important;overflow:hidden}
+body.nonHomeView .inventoryProductMain{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto!important;align-items:center!important;justify-content:initial!important;gap:6px!important;flex:1 1 auto!important;width:auto!important;min-width:0!important;min-height:46px!important;padding:7px 6px!important;text-align:right}
+.inventoryProductName{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:800}
+.inventoryProductPrice{display:block;white-space:nowrap;font-size:12px;font-weight:900}
+body.nonHomeView .inventoryProductMain .inventoryStockValue{display:block;white-space:nowrap;margin:0!important;font-size:10px;font-weight:800}
+body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!important;flex-direction:row!important;align-items:center!important;gap:3px!important;padding:4px!important;border:0!important;border-right:1px solid #edf0f3!important}
+body.nonHomeView .inventoryRowActions button{flex:0 0 30px!important;width:30px!important;min-width:30px!important;height:32px!important;min-height:32px!important;padding:2px!important;font-size:13px!important}
+@media(max-width:360px){
+ body.nonHomeView .inventoryProductMain{gap:4px!important;padding-inline:4px!important}
+ .inventoryProductName{font-size:11px}
+ .inventoryProductPrice{font-size:11px}
+ body.nonHomeView .inventoryProductMain .inventoryStockValue{font-size:9px}
+ body.nonHomeView .inventoryRowActions{gap:2px!important}
+ body.nonHomeView .inventoryRowActions button{flex-basis:27px!important;width:27px!important;min-width:27px!important}
+}
