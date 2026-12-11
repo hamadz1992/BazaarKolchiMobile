@@ -6,10 +6,12 @@ on:
       - feature/supabase-mobile-sync
       - feature/supabase-mobile-cloud-mirror
       - feature/supabase-first-android-auth
+      - feature/android-dual-ui-designs
   pull_request:
     branches:
       - main
       - feature/supabase-mobile-cloud-mirror
+      - feature/supabase-first-android-auth
   workflow_dispatch:
 
 jobs:

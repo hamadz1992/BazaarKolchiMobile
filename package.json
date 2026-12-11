@@ -1,0 +1,8 @@
+{
+  "name": "bazaar-mobile-ui-preview",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node preview-server.js"
+  }
+}

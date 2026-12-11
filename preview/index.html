@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#173b56"><title>معاينة واجهة بزار كل شيء بالمعقول</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#172b3c;background:#edf2f6;--bg:#edf2f6;--surface:#fff;--surface2:#f6f9fb;--text:#13263a;--muted:#687d90;--line:#dce5ec;--primary:#173b56;--accent:#28745f;--soft:#e4f1ec;--shadow:0 10px 30px #122b3e17;--radius:20px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);padding-bottom:28px}
+header{background:#133046;color:white;padding:18px 18px 20px;border-radius:0 0 24px 24px;box-shadow:var(--shadow)}
+header small{display:block;color:#c1d3df;margin-top:4px}.wrap{max-width:620px;margin:auto;padding:14px}
+.switcher{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:0 0 14px}
+.switcher button{border:1px solid var(--line);background:var(--surface);color:var(--text);padding:13px 8px;border-radius:14px;font-weight:700;font-size:14px}
+.switcher button.active{background:var(--primary);color:white;border-color:var(--primary)}
+h2{font-size:16px;margin:18px 2px 10px}.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow)}
+.stat small{display:block;color:var(--muted);font-size:12px}.stat strong{display:block;font-size:22px;margin-top:8px}.stat em{font-size:11px;color:var(--muted);font-style:normal}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}.action{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:14px 10px;font-weight:650;text-align:right;color:var(--text)}.action span{display:block;font-size:21px;margin-bottom:7px}
+.products{display:grid;gap:8px}.product{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px}.product small{display:block;color:var(--muted);margin-top:3px}.price{font-weight:750;white-space:nowrap}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:18px}
+body[data-design="simple"]{--bg:#f5f6f7;--surface:#fff;--surface2:#fafbfc;--text:#26323d;--muted:#7b8792;--line:#e8ebee;--primary:#394957;--accent:#627788;--soft:#edf1f4;--shadow:none;--radius:12px}
+body[data-design="simple"] header{background:#fff;color:#26323d;border-bottom:1px solid #eceff1;border-radius:0;box-shadow:none}
+body[data-design="simple"] header small{color:#7b8792}
+body[data-design="simple"] .card,body[data-design="simple"] .product{box-shadow:none;border-radius:12px}
+body[data-design="simple"] .stat{padding:12px}
+body[data-design="simple"] .action{border-radius:10px}
+body[data-design="simple"] .switcher button.active{background:#394957}
+.note{margin:12px 2px 0;font-size:12px;color:var(--muted);line-height:1.7}
+@media(min-width:520px){.stats{grid-template-columns:repeat(4,1fr)}.actions{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body data-design="professional">
+<header><div class="wrap"><strong>بزار كل شيء بالمعقول</strong><small>معاينة شكل التطبيق — بيانات تجريبية فقط</small></div></header>
+<main class="wrap">
+<div class="switcher" aria-label="اختيار التصميم">
+<button type="button" class="active" data-pick="professional" aria-pressed="true">لوحة احترافية</button>
+<button type="button" data-pick="simple" aria-pressed="false">تصميم بسيط</button>
+</div>
+<p class="note" id="designNote">التصميم الاحترافي: ألوان أعمق وبطاقات بارزة.</p>
+<h2>ملخص اليوم</h2>
+<section class="stats">
+<div class="card stat"><small>مبيعات اليوم</small><strong>24,500</strong><em>دج</em></div>
+<div class="card stat"><small>المنتجات</small><strong>291</strong><em>منتج</em></div>
+<div class="card stat"><small>العملاء</small><strong>125</strong><em>عميل</em></div>
+<div class="card stat"><small>مخزون منخفض</small><strong>8</strong><em>منتجات</em></div>
+</section>
+<h2>الوصول السريع</h2>
+<section class="actions">
+<div class="action"><span>🛒</span>نقطة البيع</div><div class="action"><span>📦</span>المخزون</div><div class="action"><span>👥</span>العملاء</div><div class="action"><span>🧾</span>الفواتير</div>
+</section>
+<h2>أحدث المنتجات</h2>
+<section class="products">
+<div class="product"><div>زيت المائدة<small>متوفر: 18 وحدة</small></div><div class="price">950 دج</div></div>
+<div class="product"><div>سكر 1 كغ<small>متوفر: 42 وحدة</small></div><div class="price">120 دج</div></div>
+<div class="product"><div>قهوة 250 غ<small>متوفر: 7 وحدات</small></div><div class="price">480 دج</div></div>
+</section>
+<footer>هذه معاينة تصميم فقط — لا تحفظ ولا ترسل أي بيانات.</footer>
+</main>
+<script>
+const note=document.getElementById('designNote');
+document.querySelectorAll('[data-pick]').forEach(button=>button.addEventListener('click',()=>{
+ const choice=button.dataset.pick;
+ document.body.dataset.design=choice;
+ document.querySelectorAll('[data-pick]').forEach(item=>{const active=item===button;item.classList.toggle('active',active);item.setAttribute('aria-pressed',String(active));});
+ note.textContent=choice==='simple'?'التصميم البسيط: ألوان هادئة وعناصر خفيفة ومساحات أوضح.':'التصميم الاحترافي: ألوان أعمق وبطاقات بارزة.';
+}));
+</script>
+</body></html>

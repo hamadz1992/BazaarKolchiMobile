@@ -1014,3 +1014,579 @@ body.nonHomeView .invoiceActions .bigBtn{min-height:44px!important}
   .notificationItemHead strong{font-size:13px!important}
   .notificationItem p{font-size:12px!important}
 }
+
+
+/* Two switchable Android-only visual systems */
+.uiDesignChoices{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.uiDesignChoice{display:grid;gap:7px;align-content:start;text-align:right;padding:11px;border:1px solid var(--line);border-radius:16px;background:var(--surface);min-height:132px}
+.uiDesignChoice.active{border:2px solid var(--primary-2);background:var(--primary-soft);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-2) 12%,transparent)}
+.uiDesignChoice b{font-size:13px}.uiDesignChoice small{font-size:10px;color:var(--muted);line-height:1.5}
+.uiDesignPreview{height:47px;border-radius:10px;display:flex;align-items:center;gap:5px;padding:7px;overflow:hidden}
+.uiDesignPreview i{display:block;height:28px;flex:1;border-radius:6px}
+.professionalPreview{background:#17324d}.professionalPreview i{background:linear-gradient(145deg,#55a98c,#d8e9e2)}
+.professionalPreview i:first-child{flex:1.4;background:linear-gradient(145deg,#e2f3ec,#80bba6)}
+.simplePreview{background:#f0f2f4;border:1px solid #e1e5e9}.simplePreview i{background:#fff;border:1px solid #dce2e7}
+:root[data-ui-design="professional"]{--bg:#edf2f6;--surface:#fff;--surface-2:#f6f9fb;--text:#13263a;--muted:#687d90;--line:#dce5ec;--primary:#173b56;--primary-2:#28745f;--primary-soft:#e4f1ec;--shadow:0 10px 30px rgba(18,43,62,.09);--shadow-sm:0 4px 14px rgba(18,43,62,.07);--radius:20px}
+:root[data-ui-design="professional"] .topbar{background:rgba(19,48,70,.97);color:#fff;border-bottom-color:#244b64}
+:root[data-ui-design="professional"] .topbar .topShop small,:root[data-ui-design="professional"] .topbar .topBrand small{color:#c1d3df}
+:root[data-ui-design="professional"] .topbar .topIcon{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16);color:#fff}
+:root[data-ui-design="professional"] .statCard{border-radius:19px;border-bottom:3px solid var(--primary-2)}
+:root[data-ui-design="professional"] .homeModuleCard{border-radius:19px;box-shadow:var(--shadow-sm)}
+:root[data-ui-design="professional"] .bottomNav{background:rgba(247,250,252,.98)}
+:root[data-ui-design="professional"] button.primary{background:linear-gradient(135deg,#2d8a70,#185a50);border-color:#185a50}
+:root[data-ui-design="simple"]{--bg:#f5f6f7;--surface:#fff;--surface-2:#fafbfc;--text:#26323d;--muted:#7b8792;--line:#e8ebee;--primary:#394957;--primary-2:#627788;--primary-soft:#edf1f4;--shadow:none;--shadow-sm:none;--radius:12px}
+:root[data-ui-design="simple"] .topbar{background:#fff;border-bottom:1px solid #eceff1;box-shadow:none}
+:root[data-ui-design="simple"] .card,:root[data-ui-design="simple"] .statCard,:root[data-ui-design="simple"] .homeModuleCard{box-shadow:none;border-radius:12px;border:1px solid #e8ebee}
+:root[data-ui-design="simple"] .statCard{min-height:88px;padding:10px}
+:root[data-ui-design="simple"] .statCard span{width:36px;height:36px;border-radius:10px;background:#f1f3f5}
+:root[data-ui-design="simple"] .homeModuleCard{background:#fff}
+:root[data-ui-design="simple"] button.primary{background:#394957;border-color:#394957;box-shadow:none}
+:root[data-ui-design="simple"] .bottomNav{background:#fff;box-shadow:none;border-top:1px solid #eceff1}
+:root[data-ui-design="simple"] .bottomNav .active{background:#eef1f3;color:#26323d}
+:root[data-ui-design="simple"] input,:root[data-ui-design="simple"] select,:root[data-ui-design="simple"] button{border-radius:10px}
+@media(max-width:380px){.uiDesignChoices{gap:7px}.uiDesignChoice{padding:8px;min-height:126px}}
+
+
+/* Kira-inspired Android dashboard redesign: same Bazaar screens and IDs, new shell. */
+:root{--bg:#f2f5f7;--surface:#fff;--surface-2:#f7f9fa;--text:#172b3d;--muted:#71808d;--line:#e5eaed;--primary:#153c4b;--primary-2:#236b68;--primary-soft:#e5f1ee;--success:#16805d;--shadow:0 9px 26px rgba(20,45,58,.065);--shadow-sm:0 4px 13px rgba(20,45,58,.055);--radius:19px}
+html,body{background:var(--bg);color:var(--text)}
+body{padding-bottom:calc(92px + var(--safe))}
+.appShell{width:min(100%,820px);background:var(--bg);min-height:100dvh}
+.topbar{position:sticky;top:0;z-index:35;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px calc(13px + env(safe-area-inset-top,0px));background:linear-gradient(125deg,#102f3e 0%,#174c55 58%,#246e68 100%);border:0;box-shadow:0 8px 24px rgba(13,43,53,.18);color:#fff}
+.topbarIdentity,.topbarActions{display:flex;align-items:center;gap:10px;min-width:0}
+.topbarMark{width:42px;height:42px;display:grid;place-items:center;flex:none;border-radius:14px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.22);font-size:23px;font-weight:900;color:#fff}
+.topShop{min-width:0}.topShop strong{display:block;max-width:48vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:900;color:#fff}.topShop small{display:block;margin-top:3px;color:rgba(255,255,255,.72);font-size:10px}
+.topbarActions{gap:6px}.topbar .topIcon{width:38px;min-width:38px;min-height:38px;height:38px;padding:0;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.11);color:#fff;font-size:17px}
+.topbar .topConnection{padding:6px 8px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.14);color:#e9fffa;font-size:9px}
+.content{padding:15px 14px 18px}
+.dashboardHero{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:145px;margin:2px 0 17px;padding:21px 20px;border:0;border-radius:23px;overflow:hidden;background:linear-gradient(120deg,#143c49,#1d6263 68%,#2d8173);box-shadow:0 13px 28px rgba(22,73,75,.17);color:#fff}
+.dashboardHero:after{content:"";position:absolute;z-index:-1;width:190px;height:190px;left:-55px;top:-95px;border:1px solid rgba(255,255,255,.13);border-radius:50%;box-shadow:0 0 0 22px rgba(255,255,255,.035),0 0 0 48px rgba(255,255,255,.025)}
+.heroEyebrow{font-size:10px;font-weight:900;color:#bfe5d9;letter-spacing:.3px}
+.dashboardHero h1{margin:7px 0 5px;font-size:25px;line-height:1.25;color:#fff;font-weight:900}
+.dashboardHero p{margin:0;max-width:255px;font-size:11px;line-height:1.8;color:rgba(255,255,255,.78)}
+.heroMark{width:62px;height:62px;display:grid;place-items:center;flex:none;border-radius:21px;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.22);font-size:22px;font-weight:900;color:#fff}
+.dashboardSectionHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 2px 10px}
+.dashboardSectionHeading small{font-size:10px;color:var(--primary-2);font-weight:900}
+.dashboardSectionHeading h2{margin:3px 0 0;font-size:18px;font-weight:900;color:var(--text)}
+.liveIndicator{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#e7f4ed;color:#24724e;font-size:9px;font-weight:900}
+.liveIndicator:before{content:"";width:6px;height:6px;border-radius:50%;background:#24a36c;box-shadow:0 0 0 3px rgba(36,163,108,.12)}
+.statsGrid{gap:10px;margin:0 0 15px}
+.statCard{position:relative;min-height:110px;padding:14px 12px;border:1px solid #e8edef;border-radius:18px;background:#fff;box-shadow:0 5px 16px rgba(20,45,58,.045);transition:transform .16s,box-shadow .16s}
+.statCard:active{transform:translateY(1px) scale(.985)}
+.statCard span{width:40px;height:40px;border-radius:13px;background:#e8f2ef;color:#246c63}
+.statCard small{font-size:10px;color:#788891}
+.statCard strong{font-size:22px;font-weight:900;color:#173c48}
+.quickCard,.card{border:1px solid #e7edef;border-radius:19px;background:#fff;box-shadow:0 5px 17px rgba(20,45,58,.045)}
+.quickCard{padding:15px;margin-top:0;margin-bottom:15px}
+.sectionTitle{margin-bottom:12px}.sectionTitle h2,.sectionTitle h3{font-size:15px;font-weight:900;color:#1c3944}
+.sectionIcon{background:#e8f2ef;color:#246c63;border-radius:11px}
+.quickGrid{gap:8px}.quickBtn{border-radius:13px;min-height:49px;font-size:12px;font-weight:900;background:#f6f8f8;border-color:#e7edef;color:#23404b}
+button.primary,.quickBtn.primary{background:linear-gradient(135deg,#26776d,#174c55);border-color:#1c625d;color:#fff;box-shadow:0 6px 14px rgba(25,100,89,.16)}
+.homeModulesHeader{margin:8px 2px 10px}.homeSlogan{font-size:11px;font-weight:800;color:#6e7f84}
+#homeScreen .homeModuleGrid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(108px,auto);grid-template-rows:none;gap:9px;overflow:visible;padding:0 0 8px}
+#homeScreen .homeModuleCard{min-height:108px;padding:12px 7px;border:1px solid #e6edef;border-radius:18px;background:#fff;box-shadow:0 5px 16px rgba(20,45,58,.045);gap:7px}
+#homeScreen .homeModuleCard .moduleIcon{width:43px;height:43px;border-radius:14px;background:#eaf3f0;color:#246d65;font-size:21px}
+#homeScreen .homeModuleCard b{font-size:11px;color:#1d3944;line-height:1.35}
+#homeScreen .homeModuleCard small{font-size:8px;color:#859197;white-space:normal}
+#homeScreen .homeModuleCard.accent{background:linear-gradient(145deg,#174d56,#28776e);border-color:#236d66;color:#fff}
+#homeScreen .homeModuleCard.accent .moduleIcon{background:rgba(255,255,255,.16);color:#fff}
+#homeScreen .homeModuleCard.accent b,#homeScreen .homeModuleCard.accent small{color:#fff}
+.sectionBar{margin:3px 1px 13px;padding:4px 2px 7px;border-bottom:1px solid #e4eaec}
+.sectionBar h2{font-size:22px;font-weight:900;color:#183943}
+.eyebrow{color:#2a776d;font-size:10px;letter-spacing:.25px}
+.card{padding:15px;margin-bottom:11px}
+.row{border:1px solid #e8edef;background:#f8faf9;border-radius:15px}
+input,select{border-color:#dfe7e8;border-radius:13px;background:#fbfcfc}
+input:focus,select:focus{border-color:#68a69b;box-shadow:0 0 0 4px rgba(45,129,115,.1)}
+button{border-radius:13px}
+.secondaryAction,.quickBtn{font-weight:800}
+.bottomNav{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,820px);z-index:45;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:7px 10px calc(7px + var(--safe));background:rgba(255,255,255,.97);backdrop-filter:blur(18px);border-top:1px solid #e3e9e9;box-shadow:0 -9px 26px rgba(18,49,58,.09)}
+.bottomNav button{min-height:58px;padding:5px 2px;border:0;border-radius:14px;background:transparent;display:grid;place-items:center;align-content:center;gap:3px;color:#7b898e}
+.bottomNav button span{font-size:20px;line-height:1.1}
+.bottomNav button small{font-size:9px;font-weight:900}
+.bottomNav button.active{background:#e8f2ef;color:#1c665d}
+.bottomNav button.active:before{content:"";width:18px;height:3px;border-radius:99px;background:#2b8172;position:absolute;top:4px}
+.bottomNav button{position:relative}
+.status{bottom:calc(94px + var(--safe))}
+body.nonHomeView .content{padding-top:18px}
+@media(max-width:390px){.topbar{padding-inline:10px}.topbarMark{width:37px;height:37px}.topShop strong{font-size:13px;max-width:42vw}.topbarActions{gap:4px}.topbar .topIcon{width:34px;min-width:34px;height:34px;min-height:34px}.topbar .topConnection{font-size:8px;padding:5px 6px}.dashboardHero{min-height:132px;padding:17px}.dashboardHero h1{font-size:22px}#homeScreen .homeModuleGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}}
+@media(min-width:700px){#homeScreen .homeModuleGrid{grid-template-columns:repeat(4,minmax(0,1fr))}.statsGrid{grid-template-columns:repeat(4,1fr)}}
+
+
+/* Inner screens: consistent card hierarchy, touch targets and form rhythm. */
+.screen{animation:screenReveal .2s ease-out both}
+@keyframes screenReveal{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.sectionBar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 1px 15px;padding:5px 1px 13px;border-bottom:1px solid #e3eaeb}
+.sectionBar>div:first-child{min-width:0}
+.sectionBar h2{margin:4px 0 3px;font-size:22px;line-height:1.3;letter-spacing:-.35px}
+.sectionBar .subtle{margin:4px 0 0;font-size:11px;line-height:1.7}
+.sectionBar .eyebrow{display:inline-block;font-size:10px;font-weight:900;color:#2c8275}
+.sectionBar .iconBtn{width:42px;height:42px;flex:none;border:1px solid #e2e9e9;border-radius:14px;background:#fff;color:#24685f;box-shadow:0 4px 12px rgba(20,45,58,.05)}
+.countBadge{display:inline-flex;align-items:center;justify-content:center;min-width:29px;height:29px;padding:0 8px;margin-inline-end:6px;border-radius:10px;background:#e7f2ef;color:#21685f;font-weight:900}
+.screen>.card,.screen>.splitCards>.card{margin-bottom:12px}
+.screen .card h3{margin:0 0 11px;font-size:15px;font-weight:900;color:#1d3c46}
+.screen .subtle{color:#78878d;line-height:1.75}
+.screen .sectionTitle{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.screen .sectionTitle h3{margin:0}
+.screen .sectionIcon{width:35px;height:35px;display:grid;place-items:center;flex:none;border-radius:12px;background:#eaf3f0;color:#286e65;font-size:17px}
+.formStack{gap:11px}
+.formStack>label,.fieldLabel{display:grid;gap:6px;color:#53666e;font-size:11px;font-weight:800}
+input,select,textarea{width:100%;min-height:46px;padding:11px 13px;border:1px solid #dfe7e8;border-radius:13px;background:#fbfcfc;color:#1b3440;font-size:13px;outline:none;transition:border-color .15s,box-shadow .15s}
+textarea{min-height:82px;resize:vertical}
+input::placeholder,textarea::placeholder{color:#9aa6aa}
+input:focus,select:focus,textarea:focus{border-color:#5c9b90;box-shadow:0 0 0 3px rgba(45,129,115,.1);background:#fff}
+.screen button.primary,.screen button.secondaryAction,.screen button.bigBtn{min-height:44px;padding:10px 14px;border-radius:13px;font-size:12px;font-weight:900}
+.screen button.secondaryAction{background:#f0f5f4;border:1px solid #e0eae7;color:#28665e}
+.screen .list{display:grid;gap:8px;margin-top:10px}
+.screen .list>*{border:1px solid #e8edef;border-radius:14px;background:#fbfcfc;padding:12px}
+.screen .grid2,.screen .splitCards{gap:10px}
+.screen .reportPeriods,.screen .invoiceFilterButtons,.screen .customerDirectoryFilters{display:flex;gap:7px;overflow-x:auto;padding:2px 1px 9px;scrollbar-width:none}
+.screen .reportPeriods button,.screen .invoiceFilterButtons button,.screen .customerDirectoryFilters button{flex:none;min-height:37px;padding:8px 13px;border:1px solid #e4ebeb;border-radius:11px;background:#fff;color:#63747a;font-size:11px;font-weight:800}
+.screen .reportPeriods button.active,.screen .invoiceFilterButtons button.active,.screen .customerDirectoryFilters button.active{background:#e7f2ef;border-color:#cfe4dd;color:#21695f}
+.screen .reportKpis{gap:9px}
+.screen .reportKpi{padding:14px;border:1px solid #e5ecec;border-radius:16px;background:#fff;box-shadow:0 4px 13px rgba(20,45,58,.04)}
+.screen .reportKpi small{font-size:10px;color:#7a898e}
+.screen .reportKpi strong{display:block;margin:7px 0 2px;font-size:20px;font-weight:900;color:#1a4650}
+.screen .customerDirectorySummary,.screen .usersMobileSummary,.screen .permissionSummary{padding:11px 13px;border-radius:13px;background:#f0f6f4;color:#426b65;font-size:11px;font-weight:800}
+.screen .empty{padding:22px 12px;text-align:center;color:#89969a;font-size:12px}
+.screen .checkRow{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid #e7eded;border-radius:13px;background:#fbfcfc;font-size:12px}
+.screen .checkRow input{width:18px;min-height:18px;height:18px;margin:0;accent-color:#27796d}
+.screen .barcodeLabelCard,.screen .inventoryHistoryTools{background:#fff}
+.screen .moreGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.screen .moreGrid .card{margin:0;padding:14px}
+.screen .moreGrid .sectionTitle{align-items:flex-start}
+.screen .moreGrid .sectionIcon{width:38px;height:38px}
+.screen .moreGrid .subtle{font-size:10px;min-height:35px}
+.screen .moreGrid button{width:100%}
+#saleScreen .card,#saleScreen .cartCard{border-radius:18px}
+#saleScreen .productGrid{gap:9px}
+#saleScreen .productCard{border:1px solid #e7eded;border-radius:16px;background:#fff;box-shadow:0 4px 13px rgba(20,45,58,.04)}
+#saleScreen .cartSummary{border-radius:17px;background:#eff6f3;border:1px solid #dcebe5}
+#productForm{border:1px solid #cfe3dd;box-shadow:0 8px 22px rgba(28,100,88,.08)}
+#customerDetailContent .card{border-radius:18px}
+.uiDesignCard,.mobileModulesCard{border-radius:19px}
+@media(max-width:420px){.sectionBar h2{font-size:20px}.screen .moreGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.screen .moreGrid .card{padding:11px}.screen .moreGrid .sectionTitle h3{font-size:12px}.screen .moreGrid .subtle{font-size:9px}}
+:root[data-ui-design="simple"] .dashboardHero{background:#fff;color:#1b3540;border:1px solid #e5ebec;box-shadow:none}
+:root[data-ui-design="simple"] .dashboardHero h1,:root[data-ui-design="simple"] .dashboardHero p{color:#1b3540}
+:root[data-ui-design="simple"] .heroEyebrow{color:#2d786e}
+:root[data-ui-design="simple"] .heroMark{background:#f0f5f4;border-color:#e4ece9;color:#286d63}
+:root[data-ui-design="simple"] .topbar{background:#fff;color:#1b3540;border-bottom:1px solid #e6ecec;box-shadow:none}
+:root[data-ui-design="simple"] .topShop strong{color:#1b3540}
+:root[data-ui-design="simple"] .topShop small{color:#78878d}
+:root[data-ui-design="simple"] .topbarMark{background:#eaf3f0;border-color:#e1ece8;color:#286d63}
+:root[data-ui-design="simple"] .topbar .topIcon{background:#f5f8f7;border-color:#e6ecec;color:#34545c}
+:root[data-ui-design="simple"] .topbar .topConnection{background:#eef5f2;border-color:#e3eeea;color:#28665e}
+:root[data-ui-design="simple"] .statCard,:root[data-ui-design="simple"] .quickCard,:root[data-ui-design="simple"] .card,:root[data-ui-design="simple"] #homeScreen .homeModuleCard{box-shadow:none;border-color:#edf0f0;border-radius:13px}
+:root[data-ui-design="simple"] .bottomNav{box-shadow:none;background:#fff}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent{background:#f0f6f4;border-color:#e1ece8}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent b,:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent small{color:#254b50}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent .moduleIcon{background:#deeee8;color:#286d63}
+:root[data-ui-design="simple"] .screen .card,:root[data-ui-design="simple"] .screen .reportKpi{box-shadow:none;border-radius:13px}
+:root[data-ui-design="simple"] .screen input,:root[data-ui-design="simple"] .screen select,:root[data-ui-design="simple"] .screen textarea{border-radius:10px;background:#fff}
+
+
+/* Dashboard palette refinement: calm slate surfaces, clear blue actions, orange sale CTA. */
+:root{
+  --bg:#f4f6fa;--surface:#ffffff;--surface-2:#f8f9fc;
+  --text:#202b3b;--muted:#748094;--line:#e5e9f0;
+  --primary:#3157c9;--primary-2:#4169e1;--primary-soft:#edf1ff;
+  --success:#16845b;--warning:#a86b16;--danger:#c3424d;
+  --shadow:0 8px 24px rgba(31,48,78,.055);
+  --shadow-sm:0 3px 12px rgba(31,48,78,.045);
+}
+#homeScreen .dashboardHero{
+  background:linear-gradient(120deg,#202f50 0%,#304d86 66%,#4169b8 100%);
+  box-shadow:0 12px 25px rgba(39,64,116,.16);
+}
+#homeScreen .heroEyebrow{color:#cbd8ff}
+#homeScreen .liveIndicator{background:#e8f6ef;color:#18724e}
+#homeScreen .liveIndicator:before{background:#1d9b68}
+#homeScreen .dashboardSectionHeading small,.eyebrow{color:#4169c9}
+#homeScreen .statCard{border-color:#e7ebf2;box-shadow:0 4px 14px rgba(31,48,78,.04)}
+#homeScreen .statCard span,#homeScreen .sectionIcon,
+#homeScreen .homeModuleCard .moduleIcon{
+  background:#eef2ff;color:#3d5fc0;
+}
+#homeScreen .statCard strong{color:#263a67}
+#homeScreen .quickCard{border-color:#e7ebf2;box-shadow:0 4px 15px rgba(31,48,78,.04)}
+#homeScreen .quickBtn{
+  min-height:50px;border:1px solid #e3e8f2;border-radius:13px;
+  background:#f7f8fc;color:#34435b;box-shadow:none;
+  font-weight:900;transition:background .16s,border-color .16s,transform .16s;
+}
+#homeScreen .quickBtn:active{background:#edf1ff;border-color:#cbd6ff}
+#homeScreen .quickBtn.primary{
+  background:linear-gradient(135deg,#4169e1,#3157c9);
+  border-color:#3157c9;color:#fff;
+  box-shadow:0 6px 14px rgba(49,87,201,.18);
+}
+#homeScreen .quickBtn[data-action*="sale"],
+#homeScreen .quickBtn[data-action*="Sale"],
+#homeScreen .quickBtn.saleAction{
+  background:linear-gradient(135deg,#ed9148,#dc7130);
+  border-color:#dc7130;color:#fff;
+  box-shadow:0 6px 14px rgba(220,113,48,.17);
+}
+#homeScreen .homeModuleCard{
+  border-color:#e7ebf2!important;
+  box-shadow:0 4px 13px rgba(31,48,78,.035)!important;
+  transition:transform .16s,border-color .16s,box-shadow .16s;
+}
+#homeScreen .homeModuleCard:active{transform:scale(.975);border-color:#cbd6ff!important}
+#homeScreen .homeModuleCard.accent{
+  background:linear-gradient(145deg,#3157c9,#4169d8)!important;
+  border-color:#3157c9!important;
+  box-shadow:0 7px 16px rgba(49,87,201,.15)!important;
+}
+#homeScreen .homeModuleCard.accent .moduleIcon{background:rgba(255,255,255,.17);color:#fff}
+#homeScreen .homeModuleCard.accent b,#homeScreen .homeModuleCard.accent small{color:#fff}
+#homeScreen .bottomNav button.active{background:#edf1ff;color:#3157c9}
+#homeScreen .bottomNav button.active:before{background:#4169e1}
+#homeScreen .topbar{
+  background:linear-gradient(120deg,#202f50 0%,#304d86 72%,#4169b8 100%);
+  box-shadow:0 6px 18px rgba(32,47,80,.14);
+}
+#homeScreen .topbar .topIcon{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.2)}
+:root[data-ui-design="simple"] #homeScreen .dashboardHero{
+  background:#fff;color:#26354d;border:1px solid #e4e9f2;box-shadow:none
+}
+:root[data-ui-design="simple"] #homeScreen .dashboardHero h1,
+:root[data-ui-design="simple"] #homeScreen .dashboardHero p{color:#26354d}
+:root[data-ui-design="simple"] #homeScreen .heroEyebrow{color:#4169c9}
+:root[data-ui-design="simple"] #homeScreen .quickBtn.primary{
+  background:#3157c9;border-color:#3157c9;color:#fff
+}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent{
+  background:#edf1ff!important;border-color:#dbe3ff!important;box-shadow:none!important
+}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent b,
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent small{color:#263e7a}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent .moduleIcon{background:#dfe7ff;color:#3157c9}
+
+
+/* v17: explicit, high-contrast dashboard palette overrides */
+.appShell .topbar{background:#172b4d!important;border-bottom:0!important;box-shadow:0 5px 18px rgba(20,39,72,.18)!important}
+.appShell .topbar .topbarMark{background:#294a7d!important;color:#fff!important}
+.appShell .topbar .topShop strong,.appShell .topbar .topShop small{color:#fff!important}
+.appShell .topbar .topbarActions .topIcon{background:#29436d!important;border:1px solid #45618c!important;color:#fff!important}
+.appShell .topbar .topConnection{background:#d9f5e8!important;color:#126b49!important}
+#homeScreen .dashboardHero{background:linear-gradient(125deg,#172b4d 0%,#254d83 58%,#3675a8 100%)!important;border:0!important;box-shadow:0 12px 25px rgba(23,43,77,.22)!important;color:#fff!important}
+#homeScreen .dashboardHero .heroEyebrow{color:#bcd8ff!important}
+#homeScreen .dashboardHero h1{color:#fff!important}
+#homeScreen .dashboardHero p{color:#e1ebfa!important}
+#homeScreen .dashboardHero .heroMark{background:#ffffff20!important;border:1px solid #ffffff55!important;color:#fff!important}
+#homeScreen .dashboardSectionHeading h2{color:#1b3153!important}
+#homeScreen .dashboardSectionHeading small{color:#55749e!important}
+#homeScreen .liveIndicator{background:#dcf5e9!important;color:#14744c!important}
+#homeScreen .statCard{background:#fff!important;border:1px solid #dce5f1!important;box-shadow:0 5px 15px rgba(23,43,77,.07)!important}
+#homeScreen .statCard span{background:#e8efff!important;color:#315fbd!important}
+#homeScreen .statCard small{color:#687b96!important}
+#homeScreen .statCard strong{color:#1b3153!important}
+#homeScreen .quickCard{background:#fff!important;border:1px solid #dce5f1!important;box-shadow:0 5px 16px rgba(23,43,77,.06)!important}
+#homeScreen .quickCard .sectionIcon{background:#e8efff!important;color:#315fbd!important}
+#homeScreen .quickBtn{background:#edf2f9!important;border:1px solid #dce5f1!important;color:#263d60!important;border-radius:14px!important;box-shadow:none!important;font-weight:900!important}
+#homeScreen .quickBtn.primary{background:#315fc5!important;border-color:#315fc5!important;color:#fff!important;box-shadow:0 6px 14px #315fc533!important}
+#homeScreen .homeModuleCard{background:#fff!important;border:1px solid #dce5f1!important;color:#203653!important;box-shadow:0 4px 13px rgba(23,43,77,.06)!important}
+#homeScreen .homeModuleCard .moduleIcon{background:#eaf0fb!important;color:#315fc5!important}
+#homeScreen .homeModuleCard b{color:#203653!important}
+#homeScreen .homeModuleCard small{color:#71819a!important}
+#homeScreen .homeModuleCard.accent{background:linear-gradient(145deg,#315fc5,#244a9e)!important;border-color:#244a9e!important;color:#fff!important;box-shadow:0 8px 18px #244a9e33!important}
+#homeScreen .homeModuleCard.accent .moduleIcon{background:#ffffff26!important;color:#fff!important}
+#homeScreen .homeModuleCard.accent b,#homeScreen .homeModuleCard.accent small{color:#fff!important}
+.appShell .bottomNav{background:#fff!important;border-top:1px solid #dce5f1!important;box-shadow:0 -7px 22px rgba(23,43,77,.10)!important}
+.appShell .bottomNav button{color:#8290a5!important}
+.appShell .bottomNav button.active{background:#e8efff!important;color:#315fc5!important}
+.appShell .bottomNav button.active:before{background:#315fc5!important}
+
+
+/* v18: keep every dashboard module name visible; the previous fixed 4-row
+   grid clipped labels and later modules on short phone screens. */
+#homeScreen{overflow:visible!important;min-height:0!important}
+#homeScreen .homeModuleGrid{
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  grid-template-rows:none!important;
+  grid-auto-rows:minmax(112px,auto)!important;
+  height:auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  flex:none!important;
+  overflow:visible!important;
+  align-content:start!important;
+  gap:9px!important;
+  padding:2px 1px 12px!important;
+}
+#homeScreen .homeModuleCard{
+  min-height:112px!important;
+  height:auto!important;
+  padding:9px 5px!important;
+  gap:6px!important;
+  overflow:visible!important;
+  justify-content:center!important;
+}
+#homeScreen .homeModuleCard .moduleIcon{
+  width:39px!important;height:39px!important;flex:none!important;
+}
+#homeScreen .homeModuleCard b{
+  display:block!important;
+  width:100%!important;
+  max-width:100%!important;
+  height:auto!important;
+  overflow:visible!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+  font-size:11px!important;
+  line-height:1.3!important;
+  text-overflow:clip!important;
+}
+#homeScreen .homeModuleCard small{
+  display:block!important;
+  width:100%!important;
+  max-width:100%!important;
+  height:auto!important;
+  overflow:visible!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+  font-size:9px!important;
+  line-height:1.25!important;
+  text-overflow:clip!important;
+}
+@media(min-width:700px){
+  #homeScreen .homeModuleGrid{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-auto-rows:minmax(116px,auto)!important}
+}
+@media(max-height:760px){
+  #homeScreen .homeModuleGrid{height:auto!important;max-height:none!important;overflow:visible!important;grid-template-rows:none!important;grid-auto-rows:minmax(108px,auto)!important}
+  #homeScreen .homeModuleCard{min-height:108px!important;padding:8px 4px!important}
+  #homeScreen .homeModuleCard b{font-size:11px!important}
+  #homeScreen .homeModuleCard small{font-size:9px!important}
+}
+
+
+/* v19: warehouse-style action buttons with tactile press feedback and tap ripples */
+.appShell button:not(.bottomNav button),.appShell .bottomNav button{border-radius:14px;font-weight:800;transition:transform .16s ease,box-shadow .18s ease,border-color .18s ease,filter .18s ease;-webkit-tap-highlight-color:transparent;position:relative;isolation:isolate;overflow:hidden}
+.appShell button:not(.bottomNav button):not(:disabled):hover{filter:brightness(.985);box-shadow:0 5px 14px rgba(28,55,91,.10)}
+.appShell button:not(:disabled):active{transform:translateY(1px) scale(.975);filter:brightness(.97)}
+.appShell button.primary,.appShell .quickBtn.primary,.appShell .completeSaleBtn{background-image:linear-gradient(145deg,#4775d5,#2855b6);border-color:#2855b6;color:#fff;box-shadow:0 7px 16px rgba(40,85,182,.22)}
+.appShell .completeSaleBtn{background-image:linear-gradient(145deg,#26ad70,#138653);border-color:#138653;box-shadow:0 8px 18px rgba(19,134,83,.22)}
+.appShell .homeModuleCard,.appShell .quickBtn,.appShell .statCard{box-shadow:0 3px 10px rgba(28,55,91,.055)}
+.appShell button .bkRippleWave{position:absolute;z-index:0;display:block;width:var(--bk-ripple-size,180px);height:var(--bk-ripple-size,180px);left:var(--bk-ripple-x,50%);top:var(--bk-ripple-y,50%);border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(54,105,205,.24) 0%,rgba(54,105,205,.13) 38%,rgba(54,105,205,0) 72%);transform:translate(-50%,-50%) scale(0);animation:bkButtonRipple .62s ease-out forwards}
+.appShell button.primary .bkRippleWave,.appShell .quickBtn.primary .bkRippleWave,.appShell .completeSaleBtn .bkRippleWave,.appShell .homeModuleCard.accent .bkRippleWave{background:radial-gradient(circle,rgba(255,255,255,.34) 0%,rgba(255,255,255,.17) 40%,rgba(255,255,255,0) 74%)}
+.appShell button>*{position:relative;z-index:1}
+@keyframes bkButtonRipple{0%{opacity:.95;transform:translate(-50%,-50%) scale(0)}65%{opacity:.58}100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
+@media(prefers-reduced-motion:reduce){.appShell button,.appShell button .bkRippleWave{transition:none!important;animation:none!important}}
+
+
+/* v20: unmistakable warehouse-style button system */
+#appView.appShell button:not(.bottomNav button){
+  min-height:46px!important;
+  border:1px solid #d4e2df!important;
+  border-radius:13px!important;
+  background:#f4f8f7!important;
+  color:#234b49!important;
+  font-weight:850!important;
+  box-shadow:0 3px 0 rgba(28,73,67,.07),0 5px 12px rgba(24,55,68,.06)!important;
+  transition:background .16s ease,color .16s ease,transform .14s ease,box-shadow .16s ease!important;
+}
+#appView.appShell button.primary,
+#appView.appShell button.quickBtn.primary,
+#appView.appShell button.secondaryAction.primary{
+  background:linear-gradient(135deg,#278675 0%,#155b55 100%)!important;
+  border-color:#155b55!important;color:#fff!important;
+  box-shadow:0 4px 0 #104a45,0 8px 17px rgba(21,91,85,.22)!important;
+}
+#appView.appShell button.completeSaleBtn,
+#appView.appShell #saleBtn{
+  min-height:58px!important;border-radius:16px!important;
+  background:linear-gradient(135deg,#25ae70 0%,#087b50 100%)!important;
+  border:1px solid #087b50!important;color:#fff!important;
+  font-size:17px!important;font-weight:950!important;
+  box-shadow:0 4px 0 #066541,0 10px 20px rgba(8,123,80,.24)!important;
+}
+#appView.appShell button.dangerAction,
+#appView.appShell button.dangerText,
+#appView.appShell button.inventoryDeleteBtn,
+#appView.appShell button.expenseDeleteBtn{
+  background:#fff1f1!important;border-color:#f0caca!important;color:#a8323d!important;
+  box-shadow:0 3px 0 rgba(168,50,61,.07)!important;
+}
+#appView.appShell button.iconBtn,
+#appView.appShell button.topIcon,
+#appView.appShell button.cameraBtn,
+#appView.appShell button.plainBack{
+  min-height:42px!important;border-radius:12px!important;
+  background:#eaf2f0!important;border:1px solid #d7e5e1!important;color:#205f57!important;
+  box-shadow:none!important;
+}
+#appView.appShell .topbar button.topIcon{
+  background:#29436d!important;border-color:#45618c!important;color:#fff!important;
+}
+#appView.appShell .screen .reportPeriods button.active,
+#appView.appShell .screen .invoiceFilterButtons button.active,
+#appView.appShell .screen .customerDirectoryFilters button.active,
+#appView.appShell button.cartTab.active,
+#appView.appShell button.permissionRoleTabs.active{
+  background:#155b55!important;border-color:#155b55!important;color:#fff!important;
+  box-shadow:0 3px 0 #104a45!important;
+}
+#appView.appShell .bottomNav button{box-shadow:none!important}
+#appView.appShell .bottomNav button.active{background:#dceee9!important;color:#155b55!important}
+#appView.appShell button:not(:disabled):active{
+  transform:translateY(2px) scale(.985)!important;
+  box-shadow:0 1px 0 rgba(28,73,67,.08)!important;
+}
+#appView.appShell button .bkRippleWave{z-index:0!important}
+#appView.appShell button>*{position:relative;z-index:1}
+
+
+/* v21: structural warehouse-style action components */
+#appView .bkQuickAction{
+  display:grid!important;grid-template-columns:42px minmax(0,1fr) 16px!important;
+  align-items:center!important;gap:10px!important;min-height:76px!important;
+  padding:10px 11px!important;text-align:right!important;
+  border:1px solid #dce8e4!important;border-radius:17px!important;
+  background:linear-gradient(155deg,#fff 0%,#f4f8f6 100%)!important;
+  color:#244943!important;box-shadow:0 4px 0 #e5eeeb,0 7px 15px rgba(25,65,58,.06)!important;
+}
+#appView .bkQuickAction.primary{
+  background:linear-gradient(145deg,#17675e 0%,#104b49 100%)!important;
+  border-color:#104b49!important;color:#fff!important;
+  box-shadow:0 4px 0 #0b3d3b,0 9px 18px rgba(16,75,73,.2)!important;
+}
+#appView .bkButtonIcon{
+  width:42px!important;height:42px!important;min-width:42px!important;
+  display:grid!important;place-items:center!important;border-radius:13px!important;
+  background:#e4f0ec!important;color:#17675e!important;font-size:20px!important;
+}
+#appView .bkQuickAction.primary .bkButtonIcon{background:rgba(255,255,255,.15)!important;color:#fff!important}
+#appView .bkButtonCopy{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:3px!important;min-width:0!important;text-align:right!important}
+#appView .bkButtonCopy strong{display:block!important;font-size:13px!important;font-weight:950!important;line-height:1.3!important;color:inherit!important}
+#appView .bkButtonCopy small{display:block!important;font-size:10px!important;font-weight:650!important;line-height:1.35!important;color:#71847f!important;white-space:normal!important}
+#appView .bkQuickAction.primary .bkButtonCopy small{color:rgba(255,255,255,.72)!important}
+#appView .bkButtonArrow{font-size:17px!important;font-weight:900!important;opacity:.58!important}
+#appView .bkQuickAction.primary .bkButtonArrow{opacity:.9!important}
+#appView .bkPosAction{
+  display:flex!important;align-items:center!important;justify-content:flex-start!important;
+  gap:10px!important;min-height:60px!important;padding:8px 12px!important;
+  border:1px solid #dce7e3!important;border-radius:16px!important;
+  background:linear-gradient(155deg,#fff,#f4f8f6)!important;
+  color:#244943!important;box-shadow:0 4px 0 #e5eeeb,0 6px 13px rgba(25,65,58,.05)!important;
+}
+#appView .bkPosAction .bkButtonIcon{width:38px!important;height:38px!important;min-width:38px!important;font-size:19px!important}
+#appView .bkPosAction .bkButtonCopy{flex:1!important}
+#appView .bkPosAction .bkButtonCopy strong{font-size:12px!important}
+#appView .bkPosAction .bkButtonCopy small{font-size:9px!important}
+#appView .bkPosAction.dangerAction{background:linear-gradient(155deg,#fff,#fff5f4)!important;border-color:#f0d9d6!important;color:#a33d43!important;box-shadow:0 4px 0 #f5e7e5!important}
+#appView .bkPosAction.dangerAction .bkButtonIcon{background:#fde8e6!important;color:#b23f45!important}
+#appView .bkPosAction b{display:grid!important;place-items:center!important;min-width:28px!important;height:28px!important;padding:0 7px!important;border-radius:9px!important;background:#e5efeb!important;color:#17675e!important;font-size:11px!important}
+#appView .bkCheckoutAction{
+  display:grid!important;grid-template-columns:46px minmax(0,1fr) 18px!important;
+  align-items:center!important;gap:12px!important;text-align:right!important;
+  min-height:76px!important;padding:10px 15px!important;border:1px solid #08734c!important;
+  border-radius:18px!important;background:linear-gradient(135deg,#24a96e,#087b50)!important;
+  color:#fff!important;box-shadow:0 5px 0 #066541,0 12px 22px rgba(8,123,80,.2)!important;
+}
+#appView .bkCheckoutIcon{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:rgba(255,255,255,.17);font-size:24px;font-weight:950}
+#appView .bkCheckoutAction .bkButtonCopy strong{font-size:16px!important;color:#fff!important}
+#appView .bkCheckoutAction .bkButtonCopy small{font-size:10px!important;color:rgba(255,255,255,.76)!important}
+#appView .bkCompactAction{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;padding-inline:15px!important;border-radius:13px!important}
+#appView .bkCompactAction .bkButtonIcon{width:27px!important;height:27px!important;min-width:27px!important;border-radius:9px!important;font-size:16px!important;background:rgba(255,255,255,.17)!important;color:inherit!important}
+#appView .homeModuleCard{
+  border-radius:18px!important;border:1px solid #e0e9e5!important;
+  background:linear-gradient(155deg,#fff 0%,#f5f8f6 100%)!important;
+  box-shadow:0 4px 0 #e9efec,0 8px 16px rgba(25,65,58,.045)!important;
+}
+#appView .homeModuleCard .moduleIcon{border-radius:14px!important;background:#e4f0ec!important;color:#17675e!important}
+#appView .homeModuleCard.accent{background:linear-gradient(145deg,#17675e,#104b49)!important;border-color:#104b49!important;box-shadow:0 4px 0 #0b3d3b,0 10px 18px rgba(16,75,73,.17)!important}
+#appView .homeModuleCard.accent .moduleIcon{background:rgba(255,255,255,.15)!important}
+#appView .statCard{
+  border-radius:17px!important;border:1px solid #e0e9e5!important;
+  background:linear-gradient(145deg,#fff,#f6f9f7)!important;
+  box-shadow:0 4px 0 #e9efec,0 7px 14px rgba(25,65,58,.045)!important;
+}
+#appView .statCard span{border-radius:13px!important;background:#e4f0ec!important;color:#17675e!important}
+#appView .statCard strong{font-size:23px!important;font-weight:950!important;color:#1e3e39!important}
+#appView .bottomNav{padding:7px 8px calc(7px + env(safe-area-inset-bottom))!important;gap:5px!important;background:rgba(255,255,255,.97)!important}
+#appView .bottomNav button{border-radius:14px!important;min-height:54px!important;transition:background .16s ease,color .16s ease,transform .16s ease!important}
+#appView .bottomNav button.active{background:#e4f0ec!important;color:#17675e!important}
+#appView .bottomNav button.active:before{width:22px!important;height:3px!important;background:#278675!important;border-radius:99px!important}
+#appView .screen .reportPeriods button,
+#appView .screen .invoiceFilterButtons button,
+#appView .screen .customerDirectoryFilters button,
+#appView .screen .inventoryFilters button{
+  min-height:38px!important;padding:8px 14px!important;border-radius:12px!important;
+  border:1px solid #dfe9e5!important;background:#f7faf8!important;color:#61746e!important;
+  font-size:11px!important;font-weight:850!important;box-shadow:none!important;
+}
+#appView .screen .reportPeriods button.active,
+#appView .screen .invoiceFilterButtons button.active,
+#appView .screen .customerDirectoryFilters button.active,
+#appView .screen .inventoryFilters button.active{
+  background:#17675e!important;border-color:#17675e!important;color:#fff!important;
+  box-shadow:0 3px 0 #104b47!important;
+}
+#appView button:focus-visible{outline:3px solid rgba(39,134,117,.28)!important;outline-offset:2px!important}
+@media(max-width:380px){
+  #appView .bkQuickAction{grid-template-columns:36px minmax(0,1fr) 12px!important;gap:7px!important;padding:8px!important}
+  #appView .bkQuickAction .bkButtonIcon{width:36px!important;height:36px!important;min-width:36px!important}
+  #appView .bkButtonCopy strong{font-size:12px!important}
+  #appView .bkButtonCopy small{font-size:9px!important}
+}
+
+
+/* v22: home-only light shimmer; no tap expansion or circular ripple */
+.appShell .bkRippleWave{display:none!important}
+#appView.appShell button:not(:disabled):active,
+#appView.appShell [role="button"]:active,
+#appView.appShell .homeModuleCard:active,
+#appView.appShell input:active,
+#appView.appShell select:active,
+#appView.appShell textarea:active{
+  transform:none!important;
+}
+#appView.appShell button,
+#appView.appShell input,
+#appView.appShell select,
+#appView.appShell textarea{
+  transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease!important;
+}
+#homeScreen .homeModuleCard,
+#homeScreen .bkQuickAction,
+#homeScreen .quickBtn{
+  position:relative!important;isolation:isolate!important;overflow:hidden!important;
+}
+#homeScreen .homeModuleCard::after,
+#homeScreen .bkQuickAction::after,
+#homeScreen .quickBtn::after{
+  content:"";position:absolute;z-index:0;top:-55%;bottom:-55%;left:-78%;width:42%;
+  pointer-events:none;border-radius:inherit;
+  background:linear-gradient(105deg,transparent 0%,rgba(255,255,255,0) 24%,rgba(255,255,255,.16) 48%,rgba(255,255,255,.58) 52%,rgba(255,255,255,.12) 72%,transparent 100%);
+  transform:skewX(-18deg);animation:bkHomeLightWave 4.2s ease-in-out infinite;
+}
+#homeScreen .homeModuleCard>*,
+#homeScreen .bkQuickAction>*,
+#homeScreen .quickBtn>*{position:relative;z-index:1}
+@keyframes bkHomeLightWave{
+  0%,58%{left:-78%;opacity:0}
+  64%{opacity:.85}
+  88%{left:138%;opacity:.55}
+  100%{left:138%;opacity:0}
+}
+@media(prefers-reduced-motion:reduce){
+  #homeScreen .homeModuleCard::after,
+  #homeScreen .bkQuickAction::after,
+  #homeScreen .quickBtn::after{animation:none!important;display:none!important}
+}
+
+/* POS favorites v23: collapsed by default, square quick-add tiles when expanded */
+#saleScreen .favoriteStrip{padding:8px 10px!important;margin:0 0 8px!important;border-radius:16px!important}
+#saleScreen .favoriteStripHead{width:100%;display:flex!important;align-items:center;justify-content:space-between;gap:10px;padding:5px 3px!important;border:0!important;background:transparent!important;color:var(--text,#172033)!important;text-align:right!important;font:inherit!important;cursor:pointer}
+#saleScreen .favoriteStripHead>span:first-child{font-weight:850;font-size:14px}
+#saleScreen #favoriteProductsCount{display:inline-grid;place-items:center;min-width:22px;height:22px;margin-inline-start:5px;padding:0 5px;border-radius:20px;background:#e8f3f0;color:#0f766e;font-size:11px}
+#saleScreen .favoriteStripToggle{font-size:19px;font-weight:900;color:#0f766e}
+#saleScreen #favoriteProducts[hidden]{display:none!important}
+#saleScreen .favoriteProducts:not([hidden]){display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:220px;overflow-y:auto;overflow-x:hidden;padding:8px 1px 2px}
+#saleScreen .favoriteProductChip{position:relative;display:flex;min-width:0;min-height:88px;aspect-ratio:1/0.88;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:9px 6px!important;border:1px solid #d8e7e3!important;border-radius:14px!important;background:linear-gradient(155deg,#fff 0%,#f3faf8 100%)!important;text-align:center!important;white-space:normal!important;box-shadow:0 2px 7px rgba(15,55,50,.06)}
+#saleScreen .favoriteProductChip span{display:-webkit-box;width:100%;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:11px;font-weight:800;line-height:1.35;white-space:normal;text-overflow:ellipsis}
+#saleScreen .favoriteProductChip b{font-size:11px;color:#0f766e}
+#saleScreen .favoriteProductChip i{position:absolute;top:5px;inset-inline-end:6px;display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#0f766e;color:#fff;font-size:15px;font-style:normal;font-weight:900}
+@media(max-width:360px){#saleScreen .favoriteProducts:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}}

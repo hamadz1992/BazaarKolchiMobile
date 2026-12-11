@@ -6,23 +6,27 @@
   <meta name="theme-color" content="#17324d">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http: https:; media-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="mobile.css?v=20260902-v15">
+  <link rel="stylesheet" href="mobile.css?v=20261211-v24">
   <title>بزار كل شيء بالمعقول</title>
 </head>
 <body>
 <div id="appView" class="appShell" hidden>
   <header class="topbar">
-    <button id="notificationsBtn" class="topIcon" type="button" title="الإشعارات" aria-label="الإشعارات">🔔</button>
-    <div class="topShop"><strong id="shopNameLabel">بزار</strong><small id="userLabel">متصل</small></div>
-    <span id="online" class="pill topConnection">...</span>
-    <button id="syncBtn" class="topIcon" type="button" title="مزامنة" aria-label="مزامنة">↻</button>
-    <button id="logoutBtn" class="topIcon logout" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج">⇥</button>
+    <div class="topbarIdentity">
+      <div class="topbarMark" aria-hidden="true">ب</div>
+      <div class="topShop"><strong id="shopNameLabel">بزار كل شيء بالمعقول</strong><small id="userLabel">مساحة إدارة المحل</small></div>
+    </div>
+    <div class="topbarActions">
+      <span id="online" class="pill topConnection">...</span>
+      <button id="notificationsBtn" class="topIcon" type="button" title="الإشعارات" aria-label="الإشعارات">♧</button>
+      <button id="syncBtn" class="topIcon" type="button" title="مزامنة" aria-label="مزامنة">↻</button>
+      <button id="logoutBtn" class="topIcon logout" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج">⇥</button>
+    </div>
   </header>
 
   <main class="content">
     <section id="homeScreen" class="screen">
-
-
+      
       <div class="statsGrid">
         <button class="statCard" data-tab="saleScreen"><span>↗</span><small>مبيعات اليوم</small><strong id="statSales">0.00</strong><em>دج</em></button>
         <button class="statCard" data-tab="inventoryScreen"><span>📦</span><small>المنتجات</small><strong id="statProducts">0</strong><em>منتج</em></button>
@@ -32,10 +36,10 @@
       <div class="card quickCard">
   <div class="sectionTitle"><span class="sectionIcon">⚡</span><h3>الوصول السريع</h3></div>
   <div class="quickGrid">
-    <button class="quickBtn primary" data-tab="saleScreen">🛒 نقطة البيع</button>
-    <button class="quickBtn" data-tab="inventoryScreen">📦 السلع</button>
-    <button class="quickBtn" data-tab="customersScreen">👥 العملاء</button>
-    <button class="quickBtn" id="homeInvoicesBtn" type="button">🧾 فواتير نقطة البيع</button>
+    <button class="quickBtn primary bkQuickAction" data-tab="saleScreen"><span class="bkButtonIcon">🛒</span><span class="bkButtonCopy"><strong>نقطة البيع</strong><small>بدء عملية بيع</small></span><span class="bkButtonArrow">←</span></button>
+    <button class="quickBtn bkQuickAction" data-tab="inventoryScreen"><span class="bkButtonIcon">📦</span><span class="bkButtonCopy"><strong>السلع</strong><small>إدارة المخزون</small></span><span class="bkButtonArrow">←</span></button>
+    <button class="quickBtn bkQuickAction" data-tab="customersScreen"><span class="bkButtonIcon">👥</span><span class="bkButtonCopy"><strong>العملاء</strong><small>ملفات العملاء</small></span><span class="bkButtonArrow">←</span></button>
+    <button class="quickBtn bkQuickAction" id="homeInvoicesBtn" type="button"><span class="bkButtonIcon">🧾</span><span class="bkButtonCopy"><strong>الفواتير</strong><small>عرض فواتير البيع</small></span><span class="bkButtonArrow">←</span></button>
   </div>
 </div>
 
@@ -65,14 +69,14 @@
 
     <section id="saleScreen" class="screen saleScreen" hidden>
       <div class="posTopActions">
-        <button id="clearCartBtn" class="posAction dangerAction" type="button"><span>⌫</span>مسح السلة</button>
-        <button id="todayInvoicesBtn" class="posAction" type="button"><span>▤</span>فواتير اليوم <b id="todayInvoiceCount">0</b></button>
+        <button id="clearCartBtn" class="posAction dangerAction bkPosAction" type="button"><span class="bkButtonIcon">⌫</span><span class="bkButtonCopy"><strong>مسح السلة</strong><small>إفراغ المنتجات</small></span></button>
+        <button id="todayInvoicesBtn" class="posAction bkPosAction" type="button"><span class="bkButtonIcon">▤</span><span class="bkButtonCopy"><strong>فواتير اليوم</strong><small>مراجعة المبيعات</small></span><b id="todayInvoiceCount">0</b></button>
       </div>
       <div class="posSearch card">
         <input id="productSearch" placeholder="ابحث عن منتج أو باركود" autocomplete="off">
         <button id="barcodeBtn" class="cameraBtn" type="button" title="فتح الكاميرا">⌁</button>
       </div>
-      <div class="favoriteStrip card"><div class="favoriteStripHead"><span>★ المفضلة</span><small>اضغط النجمة بجانب المنتج لإضافته</small></div><div id="favoriteProducts" class="favoriteProducts"></div></div>
+      <div class="favoriteStrip card"><button id="toggleFavoriteProductsBtn" class="favoriteStripHead" type="button" aria-expanded="false" aria-controls="favoriteProducts"><span>★ المفضلة <b id="favoriteProductsCount">0</b></span><span class="favoriteStripToggle" aria-hidden="true">⌄</span></button><div id="favoriteProducts" class="favoriteProducts" hidden style="display:none!important"></div></div>
       <div id="productsList" class="posSearchResults"></div>
       <div class="posCart card">
         <div id="cartTabs" class="cartTabs" aria-label="السلال المؤقتة"></div><div id="cartList" class="cart"></div>
@@ -80,7 +84,7 @@
       </div>
       <div class="posCheckout card">
         <div class="posSummary"><div><span>الإجمالي</span><strong id="cartTotal">0 دج</strong></div><div><span>المنتجات</span><strong id="cartCount">0</strong></div></div>
-        <button id="saleBtn" class="completeSaleBtn" type="button">إتمام البيع</button>
+        <button id="saleBtn" class="completeSaleBtn bkCheckoutAction" type="button"><span class="bkCheckoutIcon">✓</span><span class="bkButtonCopy"><strong>إتمام البيع</strong><small>تأكيد السلة والانتقال للدفع</small></span><span class="bkButtonArrow">←</span></button>
       </div>
     </section>
 
@@ -143,13 +147,13 @@
         <input id="customerSearch" type="search" placeholder="بحث باسم العميل أو الهاتف">
         <div id="customersList" class="list"></div>
       </div>
-      <div class="splitCards"><div class="card"><h3>إضافة عميل</h3><div class="formStack"><input id="newCustomerName" placeholder="اسم العميل"><input id="newCustomerPhone" placeholder="الهاتف"><button id="newCustomerBtn" class="primary" type="button">حفظ العميل</button></div></div>
-      <div class="card"><h3>دفعة دين</h3><div class="formStack"><select id="paymentCustomer"></select><input id="paymentAmount" type="number" step="1" inputmode="decimal" placeholder="المبلغ"><input id="paymentNote" placeholder="ملاحظة"><button id="paymentBtn" class="primary" type="button">تسجيل الدفعة</button></div></div></div>
+      <div class="splitCards"><div class="card"><h3>إضافة عميل</h3><div class="formStack"><input id="newCustomerName" placeholder="اسم العميل"><input id="newCustomerPhone" placeholder="الهاتف"><button id="newCustomerBtn" class="primary bkCompactAction" type="button"><span class="bkButtonIcon">＋</span><span>حفظ العميل</span></button></div></div>
+      <div class="card"><h3>دفعة دين</h3><div class="formStack"><select id="paymentCustomer"></select><input id="paymentAmount" type="number" step="1" inputmode="decimal" placeholder="المبلغ"><input id="paymentNote" placeholder="ملاحظة"><button id="paymentBtn" class="primary bkCompactAction" type="button"><span class="bkButtonIcon">↗</span><span>تسجيل الدفعة</span></button></div></div></div>
       <div class="card"><div class="sectionTitle"><span class="sectionIcon">💳</span><h3>المدينون</h3></div><div id="debtorsList" class="list"></div></div>
     </section>
 
     <section id="inventoryScreen" class="screen" hidden>
-      <div class="sectionBar"><div><span class="eyebrow">المخزون</span><h2>المنتجات والمخزون</h2></div><div><span class="countBadge" id="inventoryCount">0</span><button id="addProductBtn" class="primary" type="button">+ سلعة</button></div></div>
+      <div class="sectionBar"><div><span class="eyebrow">المخزون</span><h2>المنتجات والمخزون</h2></div><div><span class="countBadge" id="inventoryCount">0</span><button id="addProductBtn" class="primary bkCompactAction" type="button"><span class="bkButtonIcon">＋</span><span>إضافة سلعة</span></button></div></div>
       <div id="productForm" class="card" hidden>
         <div class="sectionTitle"><span class="sectionIcon">📦</span><h3 id="productFormTitle">إضافة سلعة</h3></div>
         <div class="formStack">
@@ -277,6 +281,15 @@
 
     <section id="settingsScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الإعدادات</h2><p class="subtle">إعدادات المحل والفواتير والمخزون الراكد</p></div><button id="refreshSettingsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card uiDesignCard">
+        <div class="sectionTitle"><span class="sectionIcon">🎨</span><h3>اختيار تصميم التطبيق</h3></div>
+        <p class="subtle">جرّب التصميمين على الهاتف وبدّل بينهما في أي وقت. هذا الاختيار يؤثر على واجهة Android فقط.</p>
+        <div class="uiDesignChoices" role="group" aria-label="تصميم واجهة التطبيق">
+          <button id="uiDesignProfessional" class="uiDesignChoice" type="button" aria-pressed="false"><span class="uiDesignPreview professionalPreview"><i></i><i></i><i></i></span><b>لوحة احترافية</b><small>بطاقات بارزة وألوان أعمق</small></button>
+          <button id="uiDesignSimple" class="uiDesignChoice" type="button" aria-pressed="false"><span class="uiDesignPreview simplePreview"><i></i><i></i><i></i></span><b>تصميم بسيط</b><small>مساحات هادئة وعناصر خفيفة</small></button>
+        </div>
+        <p id="uiDesignStatus" class="subtle" aria-live="polite"></p>
+      </div>
       <div class="card">
         <div class="sectionTitle"><span class="sectionIcon">👁️</span><h3>تخصيص واجهة الهاتف</h3></div>
         <p class="subtle">يمكنك إظهار أو إخفاء الأقسام التالية على هذا الهاتف فقط. لن تتغير إعدادات Windows أو البيانات.</p>
@@ -370,6 +383,14 @@
   </main>
 
   <div id="status" class="status"></div>
+  <nav class="bottomNav" aria-label="التنقل الرئيسي">
+    <button class="tab active" type="button" data-tab="homeScreen"><span>⌂</span><small>الرئيسية</small></button>
+    <button class="tab" type="button" data-tab="saleScreen"><span>▣</span><small>نقطة البيع</small></button>
+    <button class="tab" type="button" data-tab="inventoryScreen"><span>▦</span><small>المخزون</small></button>
+    <button class="tab" type="button" data-tab="customersScreen"><span>♙</span><small>العملاء</small></button>
+    <button class="tab" type="button" data-tab="moreScreen"><span>☰</span><small>المزيد</small></button>
+  </nav>
+
 </div>
 
 <div id="notificationsPanel" class="notificationsOverlay" hidden aria-hidden="true">

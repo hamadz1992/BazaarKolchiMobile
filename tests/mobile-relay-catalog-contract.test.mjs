@@ -310,3 +310,96 @@ test('Android module visibility preferences are device-local and hide only selec
   assert.match(html, /id="inventoryMovementsScreen"/);
   assert.match(html, /id="printScreen"/);
 });
+
+
+test('Android offers two persistent device-local UI designs without changing business data', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  assert.match(source, /MOBILE_UI_DESIGN_KEY='bazaar_mobile_ui_design_v1'/);
+  assert.match(source, /function applyMobileUiDesign\(design\)/);
+  assert.match(source, /document\.documentElement\.dataset\.uiDesign=selected/);
+  assert.match(source, /localStorage\.setItem\(MOBILE_UI_DESIGN_KEY,selected\)/);
+  assert.match(source, /initMobileUiDesignControls\(\)/);
+  assert.match(html, /id="uiDesignProfessional"/);
+  assert.match(html, /id="uiDesignSimple"/);
+  assert.match(css, /:root\[data-ui-design="professional"\]/);
+  assert.match(css, /:root\[data-ui-design="simple"\]/);
+});
+
+
+test('Android dashboard redesign preserves screen routing and exposes five primary destinations', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  const nav = html.match(/<nav class="bottomNav"[\s\S]*?<\/nav>/)?.[0] || '';
+  assert.doesNotMatch(html, /class="dashboardHero"|لوحة التحكم|مرحباً بك|نظرة سريعة على نشاط محلك|class="heroMark"/);
+  assert.doesNotMatch(html, /ملخص اليوم|أداء المحل|class="dashboardSectionHeading"/);
+  assert.match(nav, /data-tab="homeScreen"/);
+  assert.match(nav, /data-tab="saleScreen"/);
+  assert.match(nav, /data-tab="inventoryScreen"/);
+  assert.match(nav, /data-tab="customersScreen"/);
+  assert.match(nav, /data-tab="moreScreen"/);
+  assert.equal((nav.match(/class="tab/g) || []).length, 5);
+  assert.match(source, /document\.querySelectorAll\('\.tab'\)\.forEach\(x=>x\.classList\.toggle\('active',x\.dataset\.tab===id\)\)/);
+  assert.match(css, /\.bottomNav\{position:fixed/);
+  assert.match(css, /\.sectionBar\{display:flex/);
+  assert.match(css, /:root\[data-ui-design="simple"\]/);
+  assert.match(css, /:root\[data-ui-design="professional"\]/);
+  for (const id of ['homeScreen','saleScreen','inventoryScreen','customersScreen','reportsScreen','settingsScreen','moreScreen']) {
+    assert.match(html, new RegExp('id="' + id + '" class="screen'));
+  }
+});
+
+
+test('Android dashboard keeps every module name visible on short phone screens', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  const grid = html.match(/<div class="homeModuleGrid">([\s\S]*?)<\/div>/)?.[1] || '';
+  const cards = [...grid.matchAll(/<button class="homeModuleCard[^"]*"[^>]*>([\s\S]*?)<\/button>/g)];
+  assert.ok(cards.length >= 15, 'dashboard module cards should remain present');
+  for (const [, card] of cards) {
+    assert.match(card, /<span class="moduleIcon">/);
+    assert.match(card, /<b>[^<]+<\/b>/, 'each module must have a visible name');
+  }
+  assert.match(css, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)!important/);
+  assert.match(css, /grid-template-rows:none!important/);
+  assert.match(css, /overflow:visible!important/);
+  assert.match(css, /homeModuleCard b\{[\s\S]*?overflow:visible!important/);
+  assert.ok(html.includes('mobile.css?v=20261211-v24'));
+  assert.match(html, /class="quickBtn primary bkQuickAction"/);
+  assert.match(html, /class="posAction dangerAction bkPosAction"/);
+  assert.match(html, /class="completeSaleBtn bkCheckoutAction"/);
+  assert.match(css, /\.bkQuickAction/);
+  assert.match(css, /\.bkCheckoutAction/);
+  assert.match(css, /\.bkPosAction/);
+  assert.match(css, /#appView\.appShell button\.completeSaleBtn/);
+  assert.match(css, /#155b55/);
+  assert.match(css, /#appView\.appShell button:not/);
+});
+
+
+test('Android home actions use a light shimmer only on the home screen without tap scaling or circular ripple', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  assert.match(css, /#homeScreen \.homeModuleCard::after/);
+  assert.match(css, /#homeScreen \.bkQuickAction::after/);
+  assert.match(css, /@keyframes bkHomeLightWave/);
+  assert.match(css, /transform:none!important/);
+  assert.match(css, /\.bkRippleWave\{display:none!important\}/);
+  assert.doesNotMatch(source, /installBazaarButtonRipples/);
+  assert.ok(html.includes('mobile.css?v=20261211-v24'));
+});
+
+
+test('POS favorites start collapsed and expand into square quick-add tiles', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  assert.match(html, /id="toggleFavoriteProductsBtn"[^>]*aria-expanded="false"/);
+  assert.match(html, /id="favoriteProducts" class="favoriteProducts" hidden/);
+  assert.match(html, /id="favoriteProductsCount"/);
+  assert.match(source, /b\.id==='toggleFavoriteProductsBtn'/);
+  assert.match(source, /function renderFavoriteProducts\(\)/);
+  assert.match(css, /#saleScreen \.favoriteProducts:not\(\[hidden\]\)\{display:grid!important/);
+  assert.match(css, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(css, /#saleScreen \.favoriteProductChip/);
+  assert.ok(html.includes('mobile.css?v=20261211-v24'));
+});

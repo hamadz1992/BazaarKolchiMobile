@@ -15,6 +15,26 @@ const DEVICE_KEY='bazaar_device_id';
 const CONNECTION_MODE_KEY='bazaar_connection_mode';
 const MOBILE_MODULE_VISIBILITY_KEY='bazaar_mobile_module_visibility_v1';
 const MOBILE_MODULE_DEFAULTS=Object.freeze({backup:true,movements:true,print:true});
+const MOBILE_UI_DESIGN_KEY='bazaar_mobile_ui_design_v1';
+const MOBILE_UI_DESIGNS=Object.freeze({professional:'professional',simple:'simple'});
+function applyMobileUiDesign(design){
+  const selected=design===MOBILE_UI_DESIGNS.simple?MOBILE_UI_DESIGNS.simple:MOBILE_UI_DESIGNS.professional;
+  document.documentElement.dataset.uiDesign=selected;
+  try{localStorage.setItem(MOBILE_UI_DESIGN_KEY,selected);}catch{}
+  for(const [key,id] of [['professional','uiDesignProfessional'],['simple','uiDesignSimple']]){
+    const button=$(id);
+    if(button){button.classList.toggle('active',selected===key);button.setAttribute('aria-pressed',String(selected===key));}
+  }
+  const status=$('uiDesignStatus');
+  if(status)status.textContent=selected==='simple'?'التصميم البسيط مفعّل على هذا الهاتف.':'التصميم الاحترافي مفعّل على هذا الهاتف.';
+}
+function initMobileUiDesignControls(){
+  let saved=MOBILE_UI_DESIGNS.professional;
+  try{saved=localStorage.getItem(MOBILE_UI_DESIGN_KEY)||saved;}catch{}
+  applyMobileUiDesign(saved);
+  $('uiDesignProfessional')?.addEventListener('click',()=>applyMobileUiDesign(MOBILE_UI_DESIGNS.professional));
+  $('uiDesignSimple')?.addEventListener('click',()=>applyMobileUiDesign(MOBILE_UI_DESIGNS.simple));
+}
 function mobileModuleVisibility(){
   try{
     const saved=JSON.parse(localStorage.getItem(MOBILE_MODULE_VISIBILITY_KEY)||'{}');
@@ -2297,7 +2317,8 @@ function renderProducts(){
 function renderFavoriteProducts(){
   const el=$('favoriteProducts');if(!el)return;
   const ids=favoriteIds();const rows=(state.products||[]).filter(p=>ids.has(String(p.id))).slice(0,12);
-  el.innerHTML=rows.map(p=>`<button class="favoriteProductChip" data-id="${esc(p.id)}" type="button"><span>${esc(p.name)}</span><b>${money(p.sale_price)} دج</b></button>`).join('')||'<span class="subtle">لا توجد سلع مفضلة بعد.</span>';
+  const count=$('favoriteProductsCount');if(count)count.textContent=String(rows.length);
+  el.innerHTML=rows.map(p=>`<button class="favoriteProductChip" data-id="${esc(p.id)}" type="button"><span>${esc(p.name)}</span><b>${money(p.sale_price)} دج</b><i aria-hidden="true">+</i></button>`).join('')||'<span class="subtle">لا توجد سلع مفضلة بعد.</span>';
 }
 async function toggleFavoriteMobile(productId){
   if(!can('products.view'))return setStatus('ليس لديك صلاحية عرض السلع.','warn');
@@ -2725,7 +2746,7 @@ function showScreen(id,push=true){
   document.querySelectorAll('.screen').forEach(x=>x.hidden=true);
   const target=$(id);if(target)target.hidden=false;
   const home=id==='homeScreen';document.body.classList.toggle('nonHomeView',!home);
-  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',home&&x.dataset.tab===id));
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));
   if(push&&history.pushState)history.pushState({screen:id},'',`#${id}`);
   window.scrollTo({top:0,behavior:'smooth'});
   if(id==='reportsScreen'){renderReportPeriods();void loadReportsMobile();}
@@ -4021,6 +4042,7 @@ function fmtDate(v){try{return new Date(v).toLocaleString('ar-DZ')}catch{return 
 
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.id==='toggleFavoriteProductsBtn'){const panel=$('favoriteProducts');if(panel){const opening=panel.hidden;panel.hidden=!opening;panel.style.setProperty('display',opening?'grid':'none','important');b.setAttribute('aria-expanded',String(opening));const icon=b.querySelector('.favoriteStripToggle');if(icon)icon.textContent=opening?'⌃':'⌄';}return;}
   if(b.id==='saveZakatBtn'){void saveZakatMobile();return;}
   if(b.id==='exportZakatBtn'){exportZakatMobile();return;}
   if(b.id==='printZakatBtn'){printZakatMobile();return;}
@@ -4528,7 +4550,8 @@ async function initMobile(){
     if($('addCategoryBtn'))$('addCategoryBtn').onclick=()=>{const n=$('catalogCategoryName').value.trim();if(n)void catalogAction('/catalog/categories','POST',{name:n},'تمت إضافة التصنيف');$('catalogCategoryName').value=''};
     if($('addUnitBtn'))$('addUnitBtn').onclick=()=>{const n=$('catalogUnitName').value.trim();if(n)void catalogAction('/catalog/units','POST',{name:n,symbol:$('catalogUnitSymbol').value.trim()||null},'تمت إضافة الوحدة');$('catalogUnitName').value='';$('catalogUnitSymbol').value=''};
     if($('refreshSettingsBtn'))$('refreshSettingsBtn').onclick=loadSettingsMobile;
-    initMobileModuleVisibilityControls();
+    initMobileUiDesignControls();
+initMobileModuleVisibilityControls();
     if($('refreshConnectionBtn'))$('refreshConnectionBtn').onclick=()=>{renderConnectionModes();setStatus('تم تحديث إعدادات الاتصال.','ok',{action:true})};
     if($('notificationsBtn'))$('notificationsBtn').onclick=()=>openInAppNotifications();
     if($('closeNotificationsBtn'))$('closeNotificationsBtn').onclick=closeInAppNotifications;
@@ -4759,3 +4782,6 @@ document.addEventListener('change',e=>{
  if(e.target?.id==='supplierBalanceFilter')renderSuppliersMobile();
 });
 
+
+
+;
