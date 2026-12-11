@@ -36,6 +36,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -143,6 +144,11 @@ class MainActivity : AppCompatActivity() {
         // modern edge-to-edge behavior but consume the system bar insets
         // ourselves so the entire UI sits safely between the bars.
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Keep the status-bar region on the same dark brand background as the header.
+        // Explicitly request light system-bar icons while preserving the inset-based
+        // safe area applied to the WebView below.
+        window.statusBarColor = android.graphics.Color.rgb(4, 26, 52)
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
         // Create the FCM sales channel before Android receives background messages.
         ensureNotificationChannel()
         scheduleRelaySync()
