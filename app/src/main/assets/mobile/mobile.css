@@ -2336,3 +2336,16 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 #homeScreen .weeklyGrowthFooter>strong{font-size:19px;font-weight:950;direction:ltr;font-variant-numeric:tabular-nums;color:#657786}
 #homeScreen #weeklySalesGrowth.is-positive{color:#16834b}
 #homeScreen #weeklySalesGrowth.is-negative{color:#c04444}
+
+
+/* V36: place weekly growth in the former header icon position. */
+#homeScreen .weeklyGrowthBadge{
+  min-width:82px;min-height:40px;padding:5px 10px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  border:1px solid #d8e9df;border-radius:12px;background:#eef7f1;
+}
+#homeScreen .weeklyGrowthBadge small{font-size:9px;font-weight:800;color:#648071;white-space:nowrap}
+#homeScreen .weeklyGrowthBadge strong{font-size:16px;line-height:1.15;font-weight:950;direction:ltr;font-variant-numeric:tabular-nums;color:#16834b}
+#homeScreen .weeklyGrowthBadge strong.is-negative{color:#c04444}
+#homeScreen .weeklyGrowthBadge strong.is-positive{color:#16834b}
+#homeScreen .weeklyGrowthFooter{display:none!important}
