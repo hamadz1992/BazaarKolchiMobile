@@ -2649,3 +2649,21 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
   #cartList .cartItem>.cartQtyEdit,#cartList .cartItem>.cartQtyInlineInput{width:54px!important}
   #cartList .cartItem>.cartRemoveBtn{width:26px!important;min-width:26px!important}
 }
+
+
+/* POS cart: enable vertical scrolling once the cart exceeds ten products. */
+.saleScreen #cartList{
+  max-height:none!important;
+  overflow-y:visible!important;
+  overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.saleScreen #cartList:has(.cartItem:nth-child(11)){
+  max-height:55vh!important;
+  overflow-y:auto!important;
+  scrollbar-width:thin;
+  scrollbar-color:#8b9aaa #edf1f5;
+}
+.saleScreen #cartList:has(.cartItem:nth-child(11))::-webkit-scrollbar{width:7px}
+.saleScreen #cartList:has(.cartItem:nth-child(11))::-webkit-scrollbar-track{background:#edf1f5;border-radius:8px}
+.saleScreen #cartList:has(.cartItem:nth-child(11))::-webkit-scrollbar-thumb{background:#8b9aaa;border-radius:8px}
