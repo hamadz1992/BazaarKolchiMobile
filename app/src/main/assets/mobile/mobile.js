@@ -2733,7 +2733,7 @@ function showScreen(id,push=true){
   document.querySelectorAll('.screen').forEach(x=>x.hidden=true);
   const target=$(id);if(target)target.hidden=false;
   const home=id==='homeScreen';document.body.classList.toggle('nonHomeView',!home);
-  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',home&&x.dataset.tab===id));
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));
   if(push&&history.pushState)history.pushState({screen:id},'',`#${id}`);
   window.scrollTo({top:0,behavior:'smooth'});
   if(id==='reportsScreen'){renderReportPeriods();void loadReportsMobile();}
