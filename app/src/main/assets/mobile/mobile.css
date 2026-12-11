@@ -1696,3 +1696,8 @@ body.nonHomeView .topbar{
 
 /* Add breathing room between the header and dashboard summary cards. */
 #homeScreen .statsGrid{margin-top:14px!important}
+
+
+/* Main screen is now the full reports and analytics dashboard. */
+#homeScreen .reportPeriods{margin-top:14px!important}
+#homeScreen .reportKpis{margin-bottom:12px!important}
