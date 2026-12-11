@@ -2553,3 +2553,34 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
   #cartList .cartTableHead,#cartList .cartItem{grid-template-columns:26px 78px 56px minmax(0,1fr)!important;column-gap:4px!important}
   #cartList .cartQtyEdit,#cartList .cartQtyInlineInput{width:52px!important;min-width:52px!important}
 }
+
+/* Cart table: explicit RTL column flow — product, quantity, amount, delete. */
+#cartList .cartTableHead,
+#cartList .cartItem{
+  direction:rtl!important;
+  grid-template-columns:minmax(0,1fr) 64px 92px 30px!important;
+  column-gap:7px!important;
+}
+#cartList .cartTableHead span,
+#cartList .cartItem>.cartProductName,
+#cartList .cartItem>.cartQtyEdit,
+#cartList .cartItem>.cartQtyFixed,
+#cartList .cartItem>.cartQtyInlineInput,
+#cartList .cartItem>.cartUnitPrice,
+#cartList .cartItem>.cartRemoveBtn{
+  grid-column:auto!important;
+  grid-row:auto!important;
+}
+#cartList .cartTableHead span:first-child,
+#cartList .cartItem>.cartProductName{ text-align:right!important; }
+#cartList .cartItem>.cartQtyEdit,
+#cartList .cartItem>.cartQtyFixed,
+#cartList .cartItem>.cartQtyInlineInput{justify-self:center!important;}
+#cartList .cartItem>.cartUnitPrice{text-align:center!important;}
+#cartList .cartItem>.cartRemoveBtn{justify-self:center!important;}
+@media(max-width:360px){
+  #cartList .cartTableHead,#cartList .cartItem{
+    grid-template-columns:minmax(0,1fr) 56px 78px 26px!important;
+    column-gap:4px!important;
+  }
+}
