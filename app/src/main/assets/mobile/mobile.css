@@ -1432,3 +1432,35 @@ body.nonHomeView .topbar{
 @media(max-width:370px){
   .topbar .topConnection.connectionDot{flex-basis:12px!important;width:12px!important;min-width:12px!important;max-width:12px!important;height:12px!important;min-height:12px!important}
 }
+
+/* Final override: keep the connection dot inside the header action row. */
+.topbar .topConnection.connectionDot{
+  position:relative!important;
+  inset:auto!important;
+  left:auto!important;
+  right:auto!important;
+  top:auto!important;
+  bottom:auto!important;
+  transform:none!important;
+  align-self:center!important;
+  display:inline-flex!important;
+  flex:0 0 13px!important;
+  width:13px!important;
+  min-width:13px!important;
+  max-width:13px!important;
+  height:13px!important;
+  min-height:13px!important;
+  padding:0!important;
+  margin:0 5px!important;
+  border:2px solid #fff!important;
+  border-radius:50%!important;
+  font-size:0!important;
+  line-height:0!important;
+  box-shadow:0 0 0 1px rgba(0,0,0,.18)!important;
+}
+.topbar .topConnection.connectionDot.isOnline{background:#16a34a!important;color:#16a34a!important}
+.topbar .topConnection.connectionDot.isOffline{background:#dc2626!important;color:#dc2626!important}
+.topbar .topConnection.connectionDot.demo{background:#d97706!important;color:#d97706!important}
+@media(max-width:370px){
+  .topbar .topConnection.connectionDot{flex-basis:12px!important;width:12px!important;min-width:12px!important;max-width:12px!important;height:12px!important;min-height:12px!important}
+}
