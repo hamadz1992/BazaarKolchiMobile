@@ -1745,3 +1745,16 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 #homeScreen{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
 #homeScreen .homeModuleGrid{height:auto!important;max-height:none!important;min-height:0!important;grid-template-rows:none!important;grid-auto-rows:minmax(112px,auto)!important;overflow:visible!important;align-content:start!important;padding-bottom:18px!important}
 #homeScreen .homeModuleCard{min-height:112px!important;overflow:visible!important}
+
+
+/* V24: reserve enough room for the fixed bottom navigation on every screen.
+   The previous mobile overrides reduced the document/content bottom padding,
+   allowing the navigation bar to cover the last rows and make them seem missing. */
+@media(max-width:699px){
+  html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important}
+  body{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))!important}
+  .appShell,.content{height:auto!important;max-height:none!important;overflow:visible!important}
+  .content{padding-bottom:calc(116px + env(safe-area-inset-bottom,0px))!important}
+  .screen{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;contain:none!important}
+  .screen[hidden]{display:none!important}
+}
