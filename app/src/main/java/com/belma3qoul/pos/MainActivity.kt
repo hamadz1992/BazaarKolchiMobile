@@ -33,9 +33,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -138,17 +136,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // The app uses a WebView-based UI. On newer Android versions the
-        // window can draw edge-to-edge by default, which makes the status bar
-        // and gesture/navigation bar overlap the app buttons. We keep the
-        // modern edge-to-edge behavior but consume the system bar insets
-        // ourselves so the entire UI sits safely between the bars.
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        // Match the app's white top bar: a dark status-bar strip here looked like
-        // an extra empty banner above the WebView header. Keep dark system icons
-        // readable and retain the inset-based safe area.
-        window.statusBarColor = android.graphics.Color.WHITE
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
+        // Let Android place the app content between the system bars.
+        // The previous edge-to-edge + manual inset padding combination added
+        // a second status-bar-height gap above the WebView header.
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        window.statusBarColor = android.graphics.Color.rgb(4, 26, 52)
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
         // Create the FCM sales channel before Android receives background messages.
         ensureNotificationChannel()
         scheduleRelaySync()
@@ -441,7 +434,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun showLogin() {
         setContentView(R.layout.login_screen)
-        applySystemBarInsets(findViewById(android.R.id.content))
 
         val user = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.username_input)
         val pass = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
@@ -1290,9 +1282,8 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-            // The inset area should visually blend with the app's white top bar,
-            // not appear as a separate dark banner above the WebView.
-            setBackgroundColor(android.graphics.Color.WHITE)
+            // Match the dark branded header behind the system status bar.
+            setBackgroundColor(android.graphics.Color.rgb(4, 26, 52))
             addView(
                 webView,
                 FrameLayout.LayoutParams(
@@ -1302,24 +1293,12 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Keep the WebView away from the status bar at the top and the
-        // gesture/navigation area at the bottom. This fixes the buttons
-        // being hidden underneath the phone system UI across the whole app.
-        applySystemBarInsets(content)
+        // Android now applies system-bar fitting once at the window level;
+        // do not add a second manual top/bottom inset to this container.
         setContentView(content)
         webView.loadUrl("https://appassets.androidplatform.net/assets/mobile/index.html")
     }
 
-    private fun applySystemBarInsets(view: View) {
-        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            // Respect the Android status bar safe area. The compact CSS header
-            // offsets this inset so the dashboard does not move down overall.
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
-        ViewCompat.requestApplyInsets(view)
-    }
 
     override fun onDestroy() {
         nativeBarcodeScanner?.close()
