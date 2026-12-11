@@ -1233,3 +1233,11 @@ body.nonHomeView .invoiceActions .bigBtn{min-height:44px!important}
 #saleScreen .productSearchResultMeta b{color:#17675e;font-size:12px;font-weight:950}
 #saleScreen .productSearchResultMeta small{color:#81918c;font-size:10px;font-weight:700}
 #saleScreen .productSearchEmpty{padding:15px;text-align:center;color:#82918d;font-size:12px;font-weight:800}
+
+/* redesign1 header identity and action alignment */
+.topbarIdentity,.topbarActions{display:flex;align-items:center;gap:10px;min-width:0}
+.topbarIdentity{flex:1;min-width:0}
+.topbarMark{width:42px;height:42px;display:grid;place-items:center;flex:none;border-radius:14px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.22);font-size:23px;font-weight:900;color:#fff}
+.topbarActions{gap:6px;flex:none}
+.topbar .topIcon{width:38px;min-width:38px;min-height:38px;height:38px;padding:0;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.11);color:#fff;font-size:17px}
+@media(max-width:390px){.topbar{padding-inline:10px}.topbarMark{width:37px;height:37px}.topShop strong{font-size:13px;max-width:42vw}.topbarActions{gap:4px}.topbar .topIcon{width:34px;min-width:34px;height:34px;min-height:34px}.topbar .topConnection{font-size:8px;padding:5px 6px}}
