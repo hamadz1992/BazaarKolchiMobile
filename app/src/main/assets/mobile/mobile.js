@@ -2428,7 +2428,7 @@ function renderInventory(){
   if(summary)summary.textContent=`إجمالي ${counts.all} سلعة · منخفض المخزون ${counts.low} · نافد ${counts.out} · آخر تحديث ${inventoryLastRefreshAt?new Date(inventoryLastRefreshAt).toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'}):'من البيانات المحفوظة'}`;
   document.querySelectorAll('[data-inventory-filter]').forEach(b=>{
     const key=b.dataset.inventoryFilter||'all',label=b.dataset.filterLabel||({all:'الكل',low:'مخزون منخفض',out:'نافد'}[key]||key);
-    b.textContent=key==='all'?`${label} (${counts.all})`:`${label} (${counts[key]||0})`;
+    b.innerHTML=`<span class="inventoryFilterLabel">${label}</span><strong class="inventoryFilterCount">${key==='all'?counts.all:(counts[key]||0)}</strong>`;
     b.classList.toggle('active',key===inventoryFilter);
   });
   const rows=products.filter(p=>{
