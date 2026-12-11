@@ -1531,3 +1531,39 @@ body.nonHomeView .topbar{
   }
   .topbar .topRightActions .topConnection.connectionDot{flex-basis:36px!important}
 }
+
+
+/* Header compact layout: keep the shop brand beside notifications and reduce action buttons. */
+.topbar .topShop{
+  left:62px!important;
+  right:auto!important;
+  top:40px!important;
+  width:max-content!important;
+  max-width:calc(100% - 205px)!important;
+  transform:none!important;
+  justify-content:flex-start!important;
+  gap:6px!important;
+  text-align:right!important;
+}
+.topbar .topBrandIcon{font-size:30px!important}
+.topbar .topBrandText{justify-items:start!important}
+.topbar .topBrandText strong{font-size:20px!important;letter-spacing:-.6px!important}
+.topbar .topBrandText small{font-size:9px!important}
+.topbar .notificationTop{left:8px!important;top:43px!important}
+.topbar .topRightActions{right:8px!important;top:43px!important;gap:4px!important}
+.topbar .topRightActions .topIcon,
+.topbar .topRightActions .topConnection.connectionDot{
+  width:36px!important;min-width:36px!important;max-width:36px!important;
+  height:36px!important;min-height:36px!important;
+}
+.topbar .topRightActions .topConnection.connectionDot{flex-basis:36px!important}
+.topbar .topRightActions .topConnection.connectionDot::before{
+  width:13px!important;height:13px!important;
+}
+.topbar .notificationTop{width:36px!important;height:36px!important;min-height:36px!important;font-size:18px!important}
+@media(max-width:370px){
+  .topbar .topShop{left:51px!important;max-width:calc(100% - 176px)!important;gap:4px!important}
+  .topbar .topBrandIcon{font-size:25px!important}
+  .topbar .topBrandText strong{font-size:17px!important}
+  .topbar .topBrandText small{font-size:8px!important}
+}
