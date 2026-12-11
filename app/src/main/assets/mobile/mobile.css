@@ -1692,3 +1692,7 @@ body.nonHomeView .topbar{
   .topbar .topShop .topBrandText strong{font-size:13px!important}
   .topbar .topShop .topBrandText small{font-size:7px!important}
 }
+
+
+/* Add breathing room between the header and dashboard summary cards. */
+#homeScreen .statsGrid{margin-top:14px!important}
