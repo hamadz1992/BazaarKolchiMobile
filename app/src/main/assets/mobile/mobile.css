@@ -23,7 +23,7 @@ button.ghost{background:var(--surface-2)}
 .pill,.queueBadge,.countBadge,.homeBadge{display:inline-flex;align-items:center;justify-content:center;border-radius:999px;font-size:10px;font-weight:900;white-space:nowrap}
 .pill{padding:7px 10px;background:#edf2f6;color:var(--muted)}.pill.ok{background:#e8f6ee;color:var(--success)}.pill.warn{background:#fff4d5;color:var(--warning)}
 .queueBadge,.countBadge{padding:7px 10px;background:#f1f5f8;border:1px solid var(--line);color:var(--muted)}.countBadge{min-width:34px}
-.content{padding:14px 13px 10px}.screen[hidden]{display:none!important}
+.content{padding:14px 13px 10px}.screen[hidden]{display:none!important}.homeModuleCard[hidden],.moduleCard[hidden]{display:none!important}
 .sectionBar{display:flex;justify-content:space-between;align-items:end;gap:12px;padding:3px 2px 4px;margin-bottom:10px}.sectionBar h2{margin:3px 0 0;font-size:25px}.eyebrow{font-size:10px;color:var(--primary-2);font-weight:900}.subtle{margin:0;color:var(--muted);font-size:12px;line-height:1.7}
 .welcome{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;min-height:128px;padding:19px;background:radial-gradient(circle at 100% 0%,rgba(45,96,127,.1),transparent 36%),linear-gradient(145deg,#fff,#f4f8fb)}
 .welcome h2{margin:5px 0 7px;font-size:25px}.homeBadge{padding:8px 11px;background:var(--primary-soft);color:var(--primary-2)}
