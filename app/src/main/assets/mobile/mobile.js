@@ -2958,7 +2958,7 @@ function addToCart(productId){
 function renderCart(){
   syncActiveCart();
   const total=cart.reduce((s,x)=>s+Number(x.quantity||0)*Number(x.price||0),0),count=cart.reduce((s,x)=>s+(x.isExtraAmount?0:Number(x.quantity||0)),0);
-  $('cartList').innerHTML=cart.length?`<div class="cartTableHead"><span>اسم المنتج</span><span>الكمية</span><span>المبلغ</span><span></span></div>`+cart.map((x,i)=>`<div class="cartItem">
+  $('cartList').innerHTML=cart.length?``+cart.map((x,i)=>`<div class="cartItem">
     <div class="cartProductName"><b>${esc(x.name)}</b></div>
     ${x.isExtraAmount?'<span class="cartQtyFixed">1</span>':`<button class="cartQtyEdit" data-inline-cart-quantity="${i}" type="button" aria-label="الكمية ${x.quantity}"><strong>${x.quantity}</strong></button>`}
     <div class="cartUnitPrice">${money(Number(x.quantity||0)*Number(x.price||0))} دج</div>
