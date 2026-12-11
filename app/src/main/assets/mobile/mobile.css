@@ -2361,3 +2361,15 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 #homeScreen .weeklyPerformanceHeader>div:first-child{display:grid;gap:3px}
 #homeScreen .weeklyPerformanceHeader>.weeklyGrowthBadge{display:flex;flex:0 0 auto;min-width:82px;min-height:40px;margin:0}
 #homeScreen .weeklyGrowthRow{display:none!important}
+
+
+/* V39: compact weekly performance card spacing. */
+#homeScreen .weeklyPerformanceCard{margin-top:9px;padding:11px 12px 10px;border-radius:15px}
+#homeScreen .weeklyPerformanceHeader{margin-bottom:10px!important}
+#homeScreen .weeklyPerformanceHeader h3{font-size:15px!important}
+#homeScreen .weeklyPerformanceHeader>.weeklyGrowthBadge{min-width:76px;min-height:35px;padding:4px 8px}
+#homeScreen .weeklyGrowthBadge small{font-size:8px}
+#homeScreen .weeklyGrowthBadge strong{font-size:14px}
+#homeScreen .weeklyChartHeading{margin-bottom:5px}
+#homeScreen .weeklySalesSvg{height:118px}
+#homeScreen .weeklyChartDays{margin-top:0}
