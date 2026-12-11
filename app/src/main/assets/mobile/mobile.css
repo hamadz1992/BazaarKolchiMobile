@@ -1405,3 +1405,30 @@ body.nonHomeView .topbar{
   }
   .topbar .topShop{gap:4px!important}
 }
+
+
+/* Clear, compact connection status indicator in the header. */
+.topbar .topConnection.connectionDot{
+  display:inline-flex!important;
+  flex:0 0 13px!important;
+  width:13px!important;
+  min-width:13px!important;
+  max-width:13px!important;
+  height:13px!important;
+  min-height:13px!important;
+  padding:0!important;
+  margin:0 3px!important;
+  border:2px solid rgba(255,255,255,.95)!important;
+  border-radius:50%!important;
+  box-sizing:border-box!important;
+  font-size:0!important;
+  line-height:0!important;
+  white-space:normal!important;
+  box-shadow:0 0 0 1px rgba(0,0,0,.12),0 0 7px currentColor!important;
+}
+.topbar .topConnection.connectionDot.isOnline{background:#16a34a!important;color:#16a34a!important}
+.topbar .topConnection.connectionDot.isOffline{background:#dc2626!important;color:#dc2626!important}
+.topbar .topConnection.connectionDot.demo{background:#d97706!important;color:#d97706!important}
+@media(max-width:370px){
+  .topbar .topConnection.connectionDot{flex-basis:12px!important;width:12px!important;min-width:12px!important;max-width:12px!important;height:12px!important;min-height:12px!important}
+}
