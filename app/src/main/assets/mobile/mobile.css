@@ -2183,3 +2183,61 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 @media(prefers-reduced-motion:reduce){
   #homeScreen .statCard.lowStockCountCard.is-danger::before{animation:none!important;opacity:.65!important;transform:scale(1)!important}
 }
+
+
+/* V33: full-row net profit summary, matching the dashboard's soft blue-gray KPIs. */
+#homeScreen .netProfitSummaryCard{
+  width:100%!important;
+  min-height:64px!important;
+  box-sizing:border-box!important;
+  margin:0 0 16px!important;
+  padding:11px 16px!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:12px!important;
+  border:1px solid #d9e2ec!important;
+  border-radius:14px!important;
+  background:linear-gradient(105deg,#eaf2f8 0%,#f4f7fb 58%,#e3edf5 100%)!important;
+  color:#183b56!important;
+  box-shadow:0 2px 8px rgba(24,48,72,.07)!important;
+}
+#homeScreen .netProfitSummaryIcon{
+  display:grid!important;
+  place-items:center!important;
+  width:31px!important;
+  height:31px!important;
+  flex:0 0 31px!important;
+  border-radius:10px!important;
+  background:#d8e7f2!important;
+  color:#245675!important;
+  font-size:17px!important;
+}
+#homeScreen .netProfitSummaryCopy{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:3px!important;
+  min-width:0!important;
+}
+#homeScreen .netProfitSummaryCopy small{
+  color:#536b80!important;
+  font-size:11px!important;
+  font-weight:800!important;
+  line-height:1.2!important;
+}
+#homeScreen .netProfitSummaryCopy strong{
+  color:#183b56!important;
+  font-size:clamp(18px,5vw,23px)!important;
+  font-weight:900!important;
+  line-height:1.1!important;
+  font-variant-numeric:tabular-nums!important;
+  overflow-wrap:anywhere!important;
+}
+#homeScreen .netProfitSummaryCard em{
+  color:#536b80!important;
+  font-size:11px!important;
+  font-style:normal!important;
+  font-weight:800!important;
+}
