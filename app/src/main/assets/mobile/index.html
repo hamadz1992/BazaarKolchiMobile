@@ -291,9 +291,27 @@
       <div class="card">
         <div class="sectionTitle"><span class="sectionIcon">👁️</span><h3>تخصيص واجهة الهاتف</h3></div>
         <p class="subtle">يمكنك إظهار أو إخفاء الأقسام التالية على هذا الهاتف فقط. لن تتغير إعدادات Windows أو البيانات.</p>
-        <label class="checkRow"><input id="showBackupModule" type="checkbox"> إظهار النسخة الاحتياطية</label>
-        <label class="checkRow"><input id="showMovementsModule" type="checkbox"> إظهار حركات المخزون</label>
-        <label class="checkRow"><input id="showPrintModule" type="checkbox"> إظهار قسم الطباعة</label>
+        <div class="mobileModuleVisibilityGrid">
+          <label class="checkRow"><input id="showSaleModule" type="checkbox"> إظهار نقطة البيع</label>
+          <label class="checkRow"><input id="showConnectionModule" type="checkbox"> إظهار الاتصال</label>
+          <label class="checkRow"><input id="showInventoryModule" type="checkbox"> إظهار المخزون والمنتجات</label>
+          <label class="checkRow"><input id="showCustomersModule" type="checkbox"> إظهار العملاء</label>
+          <label class="checkRow"><input id="showSalesManagementModule" type="checkbox"> إظهار المبيعات والفواتير</label>
+          <label class="checkRow"><input id="showExpensesModule" type="checkbox"> إظهار المصاريف</label>
+          <label class="checkRow"><input id="showReportsModule" type="checkbox"> إظهار التحليل والتقارير</label>
+          <label class="checkRow"><input id="showMovementsModule" type="checkbox"> إظهار حركات المخزون</label>
+          <label class="checkRow"><input id="showInventoryHistoryModule" type="checkbox"> إظهار سجل المخزون</label>
+          <label class="checkRow"><input id="showCatalogModule" type="checkbox"> إظهار الأصناف والوحدات</label>
+          <label class="checkRow"><input id="showBarcodeLabelsModule" type="checkbox"> إظهار الباركود</label>
+          <label class="checkRow"><input id="showPrintModule" type="checkbox"> إظهار الطباعة</label>
+          <label class="checkRow"><input id="showSettingsModule" type="checkbox"> إظهار الإعدادات</label>
+          <label class="checkRow"><input id="showUsersModule" type="checkbox"> إظهار المستخدمين</label>
+          <label class="checkRow"><input id="showPermissionsModule" type="checkbox"> إظهار الصلاحيات</label>
+          <label class="checkRow"><input id="showZakatModule" type="checkbox"> إظهار الزكاة</label>
+          <label class="checkRow"><input id="showStocktakeModule" type="checkbox"> إظهار الجرد</label>
+          <label class="checkRow"><input id="showSuppliersModule" type="checkbox"> إظهار الموردين</label>
+          <label class="checkRow"><input id="showBackupModule" type="checkbox"> إظهار النسخ الاحتياطي</label>
+        </div>
         <button id="resetMobileModulesBtn" class="secondaryAction bigBtn" type="button">استعادة إظهار جميع الأقسام</button>
         <p id="mobileModulesStatus" class="subtle" aria-live="polite"></p>
       </div>
