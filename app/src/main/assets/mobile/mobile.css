@@ -1374,3 +1374,65 @@ input:focus,select:focus,textarea:focus{border-color:#5c9b90;box-shadow:0 0 0 3p
 .appShell button>*{position:relative;z-index:1}
 @keyframes bkButtonRipple{0%{opacity:.95;transform:translate(-50%,-50%) scale(0)}65%{opacity:.58}100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
 @media(prefers-reduced-motion:reduce){.appShell button,.appShell button .bkRippleWave{transition:none!important;animation:none!important}}
+
+
+/* v20: unmistakable warehouse-style button system */
+#appView.appShell button:not(.bottomNav button){
+  min-height:46px!important;
+  border:1px solid #d4e2df!important;
+  border-radius:13px!important;
+  background:#f4f8f7!important;
+  color:#234b49!important;
+  font-weight:850!important;
+  box-shadow:0 3px 0 rgba(28,73,67,.07),0 5px 12px rgba(24,55,68,.06)!important;
+  transition:background .16s ease,color .16s ease,transform .14s ease,box-shadow .16s ease!important;
+}
+#appView.appShell button.primary,
+#appView.appShell button.quickBtn.primary,
+#appView.appShell button.secondaryAction.primary{
+  background:linear-gradient(135deg,#278675 0%,#155b55 100%)!important;
+  border-color:#155b55!important;color:#fff!important;
+  box-shadow:0 4px 0 #104a45,0 8px 17px rgba(21,91,85,.22)!important;
+}
+#appView.appShell button.completeSaleBtn,
+#appView.appShell #saleBtn{
+  min-height:58px!important;border-radius:16px!important;
+  background:linear-gradient(135deg,#25ae70 0%,#087b50 100%)!important;
+  border:1px solid #087b50!important;color:#fff!important;
+  font-size:17px!important;font-weight:950!important;
+  box-shadow:0 4px 0 #066541,0 10px 20px rgba(8,123,80,.24)!important;
+}
+#appView.appShell button.dangerAction,
+#appView.appShell button.dangerText,
+#appView.appShell button.inventoryDeleteBtn,
+#appView.appShell button.expenseDeleteBtn{
+  background:#fff1f1!important;border-color:#f0caca!important;color:#a8323d!important;
+  box-shadow:0 3px 0 rgba(168,50,61,.07)!important;
+}
+#appView.appShell button.iconBtn,
+#appView.appShell button.topIcon,
+#appView.appShell button.cameraBtn,
+#appView.appShell button.plainBack{
+  min-height:42px!important;border-radius:12px!important;
+  background:#eaf2f0!important;border:1px solid #d7e5e1!important;color:#205f57!important;
+  box-shadow:none!important;
+}
+#appView.appShell .topbar button.topIcon{
+  background:#29436d!important;border-color:#45618c!important;color:#fff!important;
+}
+#appView.appShell .screen .reportPeriods button.active,
+#appView.appShell .screen .invoiceFilterButtons button.active,
+#appView.appShell .screen .customerDirectoryFilters button.active,
+#appView.appShell button.cartTab.active,
+#appView.appShell button.permissionRoleTabs.active{
+  background:#155b55!important;border-color:#155b55!important;color:#fff!important;
+  box-shadow:0 3px 0 #104a45!important;
+}
+#appView.appShell .bottomNav button{box-shadow:none!important}
+#appView.appShell .bottomNav button.active{background:#dceee9!important;color:#155b55!important}
+#appView.appShell button:not(:disabled):active{
+  transform:translateY(2px) scale(.985)!important;
+  box-shadow:0 1px 0 rgba(28,73,67,.08)!important;
+}
+#appView.appShell button .bkRippleWave{z-index:0!important}
+#appView.appShell button>*{position:relative;z-index:1}
