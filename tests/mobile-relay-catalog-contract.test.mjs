@@ -364,7 +364,7 @@ test('Android dashboard keeps every module name visible on short phone screens',
   assert.match(css, /grid-template-rows:none!important/);
   assert.match(css, /overflow:visible!important/);
   assert.match(css, /homeModuleCard b\{[\s\S]*?overflow:visible!important/);
-  assert.ok(html.includes('mobile.css?v=20261211-v23'));
+  assert.ok(html.includes('mobile.css?v=20261211-v24'));
   assert.match(html, /class="quickBtn primary bkQuickAction"/);
   assert.match(html, /class="posAction dangerAction bkPosAction"/);
   assert.match(html, /class="completeSaleBtn bkCheckoutAction"/);
@@ -386,7 +386,7 @@ test('Android home actions use a light shimmer only on the home screen without t
   assert.match(css, /transform:none!important/);
   assert.match(css, /\.bkRippleWave\{display:none!important\}/);
   assert.doesNotMatch(source, /installBazaarButtonRipples/);
-  assert.ok(html.includes('mobile.css?v=20261211-v23'));
+  assert.ok(html.includes('mobile.css?v=20261211-v24'));
 });
 
 
@@ -401,5 +401,5 @@ test('POS favorites start collapsed and expand into square quick-add tiles', asy
   assert.match(css, /#saleScreen \.favoriteProducts:not\(\[hidden\]\)\{display:grid!important/);
   assert.match(css, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
   assert.match(css, /#saleScreen \.favoriteProductChip/);
-  assert.ok(html.includes('mobile.css?v=20261211-v23'));
+  assert.ok(html.includes('mobile.css?v=20261211-v24'));
 });
