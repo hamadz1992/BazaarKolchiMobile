@@ -980,9 +980,9 @@ body.nonHomeView .invoiceActions .bigBtn{min-height:44px!important}
 }
 
 /* Phase 31: explicit local save/share choices for generated files */
-.fileActionsOverlay{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(10,18,30,.62);backdrop-filter:blur(3px)}
+.fileActionsOverlay{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.76)}
 .fileActionsOverlay[hidden]{display:none!important}
-.fileActionsDialog{width:min(100%,420px);padding:20px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--text);box-shadow:0 22px 70px rgba(0,0,0,.28);display:grid;gap:12px}
+.fileActionsDialog{width:min(100%,420px);padding:20px;border:1px solid #d7deea;border-radius:18px;background:#fff;color:#172033;box-shadow:0 22px 70px rgba(0,0,0,.38);display:grid;gap:12px}
 .fileActionsDialog h3{margin:0;font-size:18px;font-weight:900}
 .fileActionsDialog p{margin:0;overflow-wrap:anywhere;line-height:1.65}
 .fileActionsNote{padding:9px 11px;border-radius:10px;background:var(--surface);font-size:12px;color:var(--muted)}
