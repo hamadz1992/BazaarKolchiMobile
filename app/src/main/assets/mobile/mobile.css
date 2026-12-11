@@ -2799,3 +2799,30 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
   justify-self:center!important;
   text-align:center!important;
 }
+
+
+/* Keep the checkout button centered inside its full-width footer. */
+#saleScreen .posCheckout{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  width:100%!important;
+  box-sizing:border-box!important;
+}
+#saleScreen .posCheckout .posSummary{width:100%!important;align-self:stretch!important}
+#saleScreen .posCheckout .completeSaleBtn{
+  position:static!important;
+  inset:auto!important;
+  transform:none!important;
+  float:none!important;
+  display:block!important;
+  flex:0 1 520px!important;
+  width:92%!important;
+  max-width:520px!important;
+  min-width:0!important;
+  margin:10px auto 0!important;
+  align-self:center!important;
+  justify-self:center!important;
+  box-sizing:border-box!important;
+  text-align:center!important;
+}
