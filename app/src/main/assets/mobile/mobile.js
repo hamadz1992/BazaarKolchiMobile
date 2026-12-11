@@ -2771,6 +2771,7 @@ function esc(v){return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&l
 function fmtDate(v){try{return new Date(v).toLocaleString('ar-DZ')}catch{return ''}}
 
 document.addEventListener('click',e=>{
+  if(e.target?.id==='favoritesModal'){const modal=$('favoritesModal');if(modal){modal.hidden=true;modal.setAttribute('aria-hidden','true');$('toggleFavoriteProductsBtn')?.setAttribute('aria-expanded','false')}return;}
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='saveZakatBtn'){void saveZakatMobile();return;}
   if(b.id==='exportZakatBtn'){exportZakatMobile();return;}
@@ -2802,7 +2803,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.removeCart!=null){removeCartItem(b.dataset.removeCart);return;}
   if(b.dataset.barcodeProduct){selectedBarcodeProductId=b.dataset.barcodeProduct;renderBarcodeLabelsMobile();return;}
   if(b.dataset.permissionRole){permissionRole=b.dataset.permissionRole;renderPermissionsMobile();return;}
-  if(b.classList.contains('favoriteProductChip')&&b.dataset.id){addToCart(b.dataset.id);return;}
+  if(b.classList.contains('favoriteProductChip')&&b.dataset.id){addToCart(b.dataset.id);const modal=$('favoritesModal');if(modal){modal.hidden=true;modal.setAttribute('aria-hidden','true');$('toggleFavoriteProductsBtn')?.setAttribute('aria-expanded','false')}return;}
   if(b.hasAttribute('data-select-product')){e.preventDefault();const id=String(b.getAttribute('data-select-product')??'');if(!id)return;if(selectedInventoryProducts.has(id))selectedInventoryProducts.delete(id);else selectedInventoryProducts.add(id);renderInventory();return;}
   if(b.id==='selectVisibleProductsBtn'){e.preventDefault();selectVisibleInventoryProductsMobile();return;}
   if(b.id==='clearSelectedProductsBtn'){e.preventDefault();clearSelectedInventoryProductsMobile();return;}
