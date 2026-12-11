@@ -1307,12 +1307,10 @@ class MainActivity : AppCompatActivity() {
     private fun applySystemBarInsets(view: View) {
         ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            // Keep the HTML application below the Android status bar.
-            // The previous mobile build intentionally used a zero top inset,
-            // which allowed the HTML top toolbar to slide underneath the
-            // phone's notification/status area. Consume the top inset here so
-            // the toolbar always starts below the system UI.
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            // Remove the extra top gap above the app header. Keep horizontal
+            // and bottom system insets so content remains clear of side and
+            // navigation/gesture areas.
+            v.setPadding(bars.left, 0, bars.right, bars.bottom)
             insets
         }
         ViewCompat.requestApplyInsets(view)
