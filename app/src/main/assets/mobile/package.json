@@ -1,0 +1,8 @@
+{
+  "name": "bazaar-kolchi-mobile-preview",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node preview-server.js"
+  }
+}
