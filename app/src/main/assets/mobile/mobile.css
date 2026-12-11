@@ -2399,3 +2399,18 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 #homeScreen .weeklySalesSvg{height:82px!important}
 #homeScreen .weeklyChartDays{margin-top:-2px!important}
 #homeScreen .weeklyChartDays span{font-size:8px!important;line-height:1.1!important}
+
+
+/* V42: recent invoices list below dashboard analytics. */
+#homeScreen .homeRecentInvoicesCard{margin-top:9px;padding:10px 11px;background:#fff;border:1px solid #dce5ec;border-radius:13px;box-shadow:0 3px 10px rgba(23,50,77,.045);direction:rtl}
+#homeScreen .homeRecentInvoicesHeader{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+#homeScreen .homeRecentInvoicesHeader h3{margin:0;font-size:14px;font-weight:900;color:#20384d}
+#homeScreen .homeRecentInvoicesHeader small{font-size:10px;color:#8997a4}
+#homeScreen .homeRecentInvoicesList{display:grid;gap:0}
+#homeScreen .homeRecentInvoiceRow{min-width:0;display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #edf1f4}
+#homeScreen .homeRecentInvoiceRow:first-child{border-top:0}
+#homeScreen .homeRecentInvoiceRow .viewInvoice{width:29px;height:29px;flex:0 0 29px;border:0;border-radius:9px;background:#edf4f8;color:#2877a7;font-size:18px}
+#homeScreen .homeRecentInvoiceMeta{flex:1;min-width:0;display:grid;gap:3px}
+#homeScreen .homeRecentInvoiceMeta strong{font-size:12px;color:#29445a}
+#homeScreen .homeRecentInvoiceMeta small{font-size:9px;color:#8493a0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#homeScreen .homeRecentInvoiceAmount{flex:0 0 auto;font-size:11px;font-weight:900;color:#16834b;white-space:nowrap}
