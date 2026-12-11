@@ -4512,8 +4512,9 @@ async function initMobile(){
     }
     $('appView').hidden=false;
     // Render a usable first screen before any network request or asynchronous startup work.
-    const requestedInitialScreen=$(location.hash.slice(1))?location.hash.slice(1):'homeScreen';
-    const initialScreen=mobileModuleEnabledForScreen(requestedInitialScreen)?requestedInitialScreen:'homeScreen';
+    // Always start on the dashboard after opening the app or signing in; do not restore an old tab.
+    if(history.replaceState)history.replaceState({screen:'homeScreen'},'',location.pathname+location.search);
+    const initialScreen='homeScreen';
     document.querySelectorAll('.screen').forEach(screen=>{screen.hidden=screen.id!==initialScreen;});
     document.body.classList.toggle('nonHomeView',initialScreen!=='homeScreen');
     localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
@@ -4734,9 +4735,9 @@ async function initMobile(){
           state.connection='سحابي';
         }
       }catch{}
-      showScreen($(location.hash.slice(1))?location.hash.slice(1):'homeScreen',false);
+      showScreen('homeScreen',false);
       await loadLocal();
-      if(DEMO_MODE){seedDemoPreviewData();showScreen($(location.hash.slice(1))?$(location.hash.slice(1)):'homeScreen',false);renderAll();setStatus('هذه معاينة ببيانات تجريبية فقط؛ لا يتم حفظ أي تغيير أو إرساله إلى خادم.','warn',{autoHide:false});}
+      if(DEMO_MODE){seedDemoPreviewData();showScreen('homeScreen',false);renderAll();setStatus('هذه معاينة ببيانات تجريبية فقط؛ لا يتم حفظ أي تغيير أو إرساله إلى خادم.','warn',{autoHide:false});}
       else {
       renderAll();await bootstrap(); await applyPendingRelayInbox(200); await loadShopHeader();
       // تحديث تدريجي سريع، مع جلب لقطة كاملة دوريًا كشبكة أمان:
