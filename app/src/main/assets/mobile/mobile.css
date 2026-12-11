@@ -1286,117 +1286,27 @@ body.demo-preview{min-height:100vh;background:#e9edf2;padding:24px 0 36px}
 }
 
 
-/* Complete visual refresh v1 — presentation only; preserves existing DOM and behavior. */
+
+/* Safe visual palette refresh — deliberately leaves all layout geometry untouched. */
 :root{
-  --bg:#f3f5f2!important;--surface:#ffffff!important;--text:#172923!important;
-  --muted:#78877f!important;--primary:#176b50!important;--primary-dark:#104b39!important;
-  --line:#e3e9e3!important;--shadow:0 8px 24px rgba(24,53,40,.065)!important;
+ --bg:#f3f5f2;
+ --surface:#ffffff;
+ --surface-2:#f8faf7;
+ --text:#172923;
+ --muted:#78877f;
+ --primary:#176b50;
+ --primary-2:#155a43;
+ --primary-soft:#eaf4ee;
+ --line:#e3e9e3;
+ --success:#21845a;
+ --shadow:0 8px 24px rgba(24,53,40,.065);
+ --shadow-sm:0 4px 14px rgba(24,53,40,.045);
 }
-html,body{background:#f3f5f2!important;color:#172923!important;font-family:system-ui,-apple-system,"Segoe UI",sans-serif!important}
-body{letter-spacing:0!important}
-#appView{background:#f3f5f2!important;color:#172923!important}
-#appView .topbar{
-  min-height:72px!important;padding:12px 17px!important;gap:12px!important;
-  background:#123e30!important;color:#fff!important;border:0!important;
-  box-shadow:0 5px 18px rgba(14,48,35,.14)!important
+html,body{background:#f3f5f2;color:#172923}
+.card,.row,.productRow,.inventoryProductRow,.customerRow,.invoiceRow{
+ border-color:#e3e9e3;
 }
-#appView .topbarMark{width:43px!important;height:43px!important;border-radius:15px!important;background:#ffffff18!important;border:1px solid #ffffff2b!important}
-#appView .topShop strong{font-size:15px!important;font-weight:900!important;letter-spacing:-.3px!important}
-#appView .topShop small{color:#c6d9ce!important;font-size:10px!important}
-#appView .topbar .topIcon{border:1px solid #ffffff25!important;background:#ffffff12!important;border-radius:13px!important}
-#appView .topConnection{background:#d7f3e2!important;color:#176b50!important;border:0!important}
-#appView .content{background:#f3f5f2!important;padding:16px 14px 96px!important}
-#appView .screen{gap:14px!important}
-#appView .card,#appView .statCard,#appView .homeModuleCard,#appView .quickBtn,
-#appView .invoicePaper,#appView .quantityPanel,#appView .paymentPanel{
-  border:1px solid #e4eae4!important;border-radius:19px!important;
-  background:#fff!important;box-shadow:0 5px 18px rgba(26,54,41,.045)!important
+button.primary,.primary{background:#176b50;border-color:#176b50}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+ outline:2px solid #65a889;outline-offset:2px;
 }
-#appView .sectionBar{align-items:center!important;margin:4px 1px 2px!important}
-#appView .sectionBar h2,#appView .invoiceHeader h2,#appView .invoiceDetailTop h2{
-  color:#172923!important;font-size:22px!important;font-weight:950!important;letter-spacing:-.5px!important
-}
-#appView .eyebrow{color:#39836a!important;font-weight:900!important;letter-spacing:.5px!important}
-#appView .subtle{color:#829087!important}
-#appView .sectionTitle h3,#appView .card h3{color:#20372c!important;font-weight:900!important}
-#appView .statsGrid{gap:10px!important}
-#appView .statCard{position:relative!important;min-height:116px!important;padding:13px!important;text-align:right!important}
-#appView .statCard span{width:34px!important;height:34px!important;border-radius:12px!important;background:#eaf4ee!important;color:#176b50!important}
-#appView .statCard small{color:#78877f!important;font-size:10px!important;font-weight:800!important}
-#appView .statCard strong{color:#173e2e!important;font-size:23px!important;font-weight:950!important}
-#appView .statCard em{color:#849188!important;font-size:10px!important}
-#appView .quickCard{padding:15px!important}
-#appView .quickGrid{gap:9px!important}
-#appView .quickBtn{min-height:68px!important;padding:10px!important;border-radius:15px!important;background:#fbfcfa!important;box-shadow:none!important}
-#appView .quickBtn.primary{background:#176b50!important;border-color:#176b50!important;color:white!important}
-#appView .bkQuickAction .bkButtonIcon{border-radius:12px!important;background:#eaf4ee!important;color:#176b50!important}
-#appView .bkQuickAction.primary .bkButtonIcon{background:#ffffff20!important;color:white!important}
-#appView .bkButtonCopy strong{font-weight:900!important}
-#appView .bkButtonCopy small{color:#87938b!important}
-#appView .quickBtn.primary .bkButtonCopy small{color:#d4e8dc!important}
-#appView .homeModulesHeader{margin:2px 2px 0!important}
-#appView .homeSlogan{color:#6e7e73!important;font-weight:800!important}
-#appView .homeModuleGrid{gap:10px!important}
-#appView .homeModuleCard{min-height:112px!important;padding:13px 10px!important;border-radius:17px!important;box-shadow:0 4px 14px rgba(26,54,41,.04)!important}
-#appView .homeModuleCard .moduleIcon{width:40px!important;height:40px!important;border-radius:13px!important;background:#edf5ef!important;color:#176b50!important}
-#appView .homeModuleCard b{color:#20372c!important;font-weight:900!important}
-#appView .homeModuleCard small{color:#87938b!important}
-#appView .homeModuleCard.accent{background:#176b50!important;border-color:#176b50!important}
-#appView .homeModuleCard.accent b,#appView .homeModuleCard.accent small{color:#fff!important}
-#appView .homeModuleCard.accent .moduleIcon{background:#ffffff20!important;color:#fff!important}
-#appView button.primary,#appView .primary:not(.statCard),#appView .completeSaleBtn{
-  background:#176b50!important;border-color:#176b50!important;color:#fff!important;
-  border-radius:13px!important;box-shadow:none!important;font-weight:900!important
-}
-#appView button:not(.statCard):not(.homeModuleCard):not(.quickBtn):not(.invoiceFilter):not(.customerDirectoryFilter):not(.favoriteStripHead):not(.topIcon):not(.plainBack){
-  border-radius:12px
-}
-#appView .bigBtn,#appView .iconBtn,#appView .smallAction,#appView .secondaryAction{
-  border-radius:12px!important;font-weight:850!important
-}
-#appView input,#appView select,#appView textarea{
-  min-height:46px!important;border:1px solid #dfe7df!important;border-radius:13px!important;
-  background:#fbfcfa!important;color:#172923!important;padding:10px 13px!important;
-  box-shadow:none!important;font:inherit!important
-}
-#appView input:focus,#appView select:focus,#appView textarea:focus{
-  outline:0!important;border-color:#65a889!important;box-shadow:0 0 0 3px #176b5018!important
-}
-#appView .bottomNav{
-  border-top:1px solid #e4eae4!important;background:#fffffffa!important;
-  box-shadow:0 -8px 24px rgba(26,54,41,.055)!important;padding:8px 9px calc(8px + env(safe-area-inset-bottom))!important
-}
-#appView .bottomNav button{border-radius:14px!important;color:#87938b!important}
-#appView .bottomNav button.active{background:#eaf4ee!important;color:#176b50!important}
-#appView .bottomNav button.active:before{background:#176b50!important}
-#appView .invoiceFilters,#appView .customerDirectoryCard,#appView .excelCard{padding:14px!important}
-#appView .invoiceFilter,#appView .customerDirectoryFilter,#appView .inventoryFilters button,
-#appView .reportPeriods button{
-  border:1px solid #e1e9e1!important;border-radius:11px!important;background:#f7f9f6!important;
-  color:#718078!important;box-shadow:none!important;font-weight:850!important
-}
-#appView .invoiceFilter.active,#appView .customerDirectoryFilter.active,
-#appView .inventoryFilters button.active,#appView .reportPeriods button.active{
-  background:#176b50!important;border-color:#176b50!important;color:#fff!important
-}
-#appView .list>*,#appView .invoiceList>*{border-color:#edf0eb!important}
-#appView .status{border-radius:12px!important;box-shadow:0 6px 20px #14271c18!important}
-#appView .posSearch,#appView .posCart,#appView .posCheckout{border-radius:17px!important;padding:13px!important}
-#appView .posCheckout{background:#fff!important;border:1px solid #e4eae4!important}
-#appView .bkCheckoutAction{background:#176b50!important;border:0!important;border-radius:15px!important;box-shadow:0 5px 0 #104b39!important}
-#appView .bkPosAction{border-radius:14px!important}
-#appView .paymentPanel,#appView .quantityPanel,#appView .scannerPanel{border-radius:22px!important}
-#appView .screen .sectionTitle{margin-bottom:10px!important}
-#appView .countBadge{background:#eaf4ee!important;color:#176b50!important;border-radius:10px!important}
-#appView button:focus-visible{outline:3px solid #176b5040!important;outline-offset:2px!important}
-@media(max-width:600px){
- body.demo-preview{background:#f3f5f2!important}
- .demo-preview .appShell{border-radius:0!important}
- #appView .content{padding:13px 12px calc(88px + env(safe-area-inset-bottom))!important}
- #appView .topbar{min-height:66px!important}
- #appView .statsGrid{gap:8px!important}
- #appView .statCard{min-height:106px!important;padding:10px!important}
- #appView .homeModuleGrid{gap:8px!important}
- #appView .homeModuleCard{min-height:104px!important}
-}
-@media(prefers-reduced-motion:reduce){#appView *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
