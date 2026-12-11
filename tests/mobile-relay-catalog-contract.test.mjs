@@ -364,7 +364,10 @@ test('Android dashboard keeps every module name visible on short phone screens',
   assert.match(css, /grid-template-rows:none!important/);
   assert.match(css, /overflow:visible!important/);
   assert.match(css, /homeModuleCard b\{[\s\S]*?overflow:visible!important/);
-  assert.ok(html.includes('mobile.css?v=20261211-v19'));
+  assert.ok(html.includes('mobile.css?v=20261211-v20'));
+  assert.match(css, /#appView\.appShell button\.completeSaleBtn/);
+  assert.match(css, /#155b55/);
+  assert.match(css, /#appView\.appShell button:not/);
 });
 
 
@@ -378,5 +381,5 @@ test('Android action buttons use consistent warehouse styling and pointer-positi
   assert.match(source, /installBazaarButtonRipples/);
   assert.match(source, /event.clientX/);
   assert.ok(source.includes('button.appendChild(wave)'));
-  assert.ok(html.includes('mobile.css?v=20261211-v19'));
+  assert.ok(html.includes('mobile.css?v=20261211-v20'));
 });
