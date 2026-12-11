@@ -348,3 +348,21 @@ test('Android dashboard redesign preserves screen routing and exposes five prima
     assert.match(html, new RegExp('id="' + id + '" class="screen'));
   }
 });
+
+
+test('Android dashboard keeps every module name visible on short phone screens', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  const grid = html.match(/<div class="homeModuleGrid">([\\s\\S]*?)<\\/div>/)?.[1] || '';
+  const cards = [...grid.matchAll(/<button class="homeModuleCard[^"]*"[^>]*>([\\s\\S]*?)<\\/button>/g)];
+  assert.ok(cards.length >= 15, 'dashboard module cards should remain present');
+  for (const [, card] of cards) {
+    assert.match(card, /<span class="moduleIcon">/);
+    assert.match(card, /<b>[^<]+<\\/b>/, 'each module must have a visible name');
+  }
+  assert.match(css, /grid-template-columns:repeat\\(3,minmax\\(0,1fr\\)\\)!important/);
+  assert.match(css, /grid-template-rows:none!important/);
+  assert.match(css, /overflow:visible!important/);
+  assert.match(css, /homeModuleCard b\\{[\\s\\S]*?overflow:visible!important/);
+  assert.match(html, /mobile\\.css\\?v=20261211-v18/);
+});
