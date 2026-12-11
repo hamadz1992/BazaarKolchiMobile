@@ -1014,3 +1014,89 @@ body.nonHomeView .invoiceActions .bigBtn{min-height:44px!important}
   .notificationItemHead strong{font-size:13px!important}
   .notificationItem p{font-size:12px!important}
 }
+\n
+/* BazaarKolchi home screen — visual match to the supplied reference */
+:root{--bg:#f7f3eb;--surface:#fffdf9;--primary:#082b52;--primary-2:#064b78;--primary-soft:#e8f3f4;--line:#e8e0d4}
+body{background:#f7f3eb;padding-bottom:calc(78px + var(--safe))}
+.appShell{width:min(100%,780px);min-height:100dvh}
+.topbar{height:116px;min-height:116px;position:relative;display:block;padding:0;background:radial-gradient(ellipse at 50% 0%,#123f68 0%,#062344 66%,#041a34 100%);border:0;border-bottom:3px solid #dcae45;box-shadow:0 7px 20px rgba(5,27,52,.18);overflow:hidden}
+.topbar:after{content:"";position:absolute;inset:auto -8% -40px -8%;height:75px;border-radius:50%;border-top:1px solid rgba(255,199,77,.8);background:linear-gradient(180deg,rgba(255,255,255,.025),transparent);pointer-events:none}
+.topShop{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:10px;width:max-content;max-width:62%;color:#fff;text-align:center}
+.topBrandIcon{font-size:42px;line-height:1;filter:drop-shadow(0 3px 5px #00172c)}
+.topBrandText{display:grid;gap:1px}
+.topBrandText strong{font-family:Arial,sans-serif;font-size:29px;letter-spacing:-1px;line-height:1.08;color:#fff;white-space:nowrap}
+.topBrandText strong b{color:#f5bd48}
+.topBrandText small{font-size:13px;font-weight:800;color:#fff}
+.topUserLabel{display:none}
+.topRightActions{position:absolute;right:13px;top:40px;display:flex;align-items:center;gap:7px;z-index:2}
+.topbar .topIcon{width:46px;height:46px;min-height:46px;padding:0;border:1px solid #159aa0;border-radius:13px;background:rgba(0,39,73,.6);color:#fff;font-size:23px}
+.topbar .topIcon.logout{font-size:24px}
+.topbar .topConnection{position:absolute;left:50%;top:76px;transform:translateX(-50%);padding:6px 18px;border:1px solid #008b99;background:rgba(0,66,82,.62);color:#fff;font-size:12px}
+#homeScreen{display:block!important;min-height:0!important;overflow:visible!important;padding:0!important}
+.content{padding:10px 12px 20px!important;min-height:0!important;height:auto!important;overflow:visible!important}
+#homeScreen .statsGrid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:7px 0 12px}
+#homeScreen .statCard{min-width:0;min-height:124px;padding:8px 4px 9px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;border:1px solid #e8e0d6;border-radius:23px;background:linear-gradient(150deg,#fffefa,#fff);box-shadow:0 3px 8px rgba(42,35,23,.13);color:#102846}
+#homeScreen .statCard span{order:0;width:49px;height:49px;margin-bottom:2px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#ffdf8c,#f4b93e);color:#8b5b00;font-size:25px;grid-row:auto}
+#homeScreen .statCard:nth-child(2) span{background:linear-gradient(145deg,#087fa1,#07577c);color:white}
+#homeScreen .statCard:nth-child(3) span{background:linear-gradient(145deg,#15a7a5,#08777c);color:white}
+#homeScreen .statCard:nth-child(4) span{background:linear-gradient(145deg,#ffe7a5,#f6c34c);color:#9a6200}
+#homeScreen .statCard small{font-size:12px;color:#172c47;font-weight:900;white-space:nowrap}
+#homeScreen .statCard strong{font-size:22px;line-height:1.05;font-weight:900;color:#0b2748;overflow-wrap:anywhere}
+#homeScreen .statCard em{display:none}
+#homeScreen .quickCard{display:block!important;margin:0 0 12px;padding:0;overflow:hidden;border:1px solid #e6ded1;border-radius:23px;background:#fffdf8;box-shadow:0 3px 9px rgba(42,35,23,.13)}
+#homeScreen .quickCard .sectionTitle{margin:0;padding:7px 14px;background:linear-gradient(90deg,#092d55,#061e3c);color:white}
+#homeScreen .quickCard .sectionTitle h3{font-size:19px;color:white}
+#homeScreen .quickCard .sectionIcon{display:none}
+#homeScreen .quickGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:8px 4px}
+#homeScreen .quickBtn{min-width:0;min-height:87px;padding:6px 2px;border:0;border-radius:0;background:transparent!important;box-shadow:none!important;color:#102846;font-weight:900;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;white-space:normal}
+#homeScreen .quickBtn:not(:last-child){border-left:1px solid #d8b56e}
+#homeScreen .quickBtn:first-child{color:#087b80}
+#homeScreen .homeHeroBanner{position:relative;isolation:isolate;min-height:86px;margin:0 0 11px;padding:12px 16px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:23px;border:1px solid rgba(242,190,73,.45);background:radial-gradient(circle at 0% 100%,rgba(0,160,160,.55),transparent 27%),radial-gradient(circle at 100% 0%,rgba(245,185,60,.35),transparent 22%),linear-gradient(110deg,#052b51,#061e3c 62%,#082b50);color:white;box-shadow:0 4px 10px rgba(10,36,62,.18)}
+#homeScreen .homeHeroBanner:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.25;background-image:radial-gradient(#fff 1px,transparent 1px);background-size:13px 13px;mask-image:linear-gradient(90deg,#000,transparent 58%)}
+#homeScreen .heroPattern{position:absolute;left:12px;top:10px;color:#f6c35a;opacity:.55;font-size:10px;letter-spacing:4px}
+#homeScreen .heroCopy{display:grid;gap:3px;text-align:center;max-width:82%}
+#homeScreen .heroCopy strong{font-size:21px;line-height:1.2;color:#f4bd4d;font-weight:900}
+#homeScreen .heroCopy span{font-size:11px;line-height:1.45;color:#fff;font-weight:700}
+#homeScreen .heroBag{position:absolute;right:15px;bottom:6px;font-size:38px;filter:drop-shadow(0 2px 4px #001a34)}
+#homeScreen .homeModulesHeader{display:none!important}
+#homeScreen .homeModuleGrid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(76px,auto);grid-template-rows:none;gap:7px;padding:0 1px 10px;overflow:visible;min-height:0}
+#homeScreen .homeModuleCard{min-width:0;min-height:76px;padding:8px 7px!important;border:1px solid #e8e0d6;border-radius:20px;background:linear-gradient(145deg,#fffefa,#fff)!important;box-shadow:0 3px 9px rgba(42,35,23,.12);display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:7px;text-align:right;color:#102846;overflow:hidden}
+#homeScreen .homeModuleCard .moduleIcon{order:0;width:43px;height:43px;flex:none;border-radius:12px;background:transparent!important;border:0;border-left:1px solid #d7ad65;border-radius:0;padding-left:7px;display:grid;place-items:center;font-size:27px;line-height:1}
+#homeScreen .moduleCopy{min-width:0;display:flex;flex:1;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px}
+#homeScreen .homeModuleCard b{font-size:12px;line-height:1.3;font-weight:900;white-space:normal;max-width:100%;overflow:visible}
+#homeScreen .homeModuleCard small{font-size:8px;line-height:1.2;color:#7d8793;white-space:normal;max-width:100%;text-align:right}
+#homeScreen .homeModuleCard.backupWide{grid-column:1/-1;min-height:70px;justify-content:center}
+#homeScreen .homeModuleCard.backupWide .moduleIcon{width:58px;font-size:31px}
+#homeScreen .homeModuleCard.backupWide .moduleCopy{flex:0 1 auto;align-items:center}
+#homeScreen .homeModuleCard.backupWide b{font-size:17px}
+#homeScreen .homeModuleCard.backupWide small{font-size:10px}
+.bottomNav{position:fixed!important;left:50%!important;bottom:0!important;transform:translateX(-50%)!important;width:min(100%,780px)!important;height:76px!important;min-height:76px!important;z-index:60!important;display:grid!important;grid-template-columns:repeat(5,1fr);padding:7px 8px calc(7px + var(--safe))!important;border:1px solid #e5b642!important;border-bottom:0!important;border-radius:23px 23px 0 0!important;background:linear-gradient(110deg,#06274b,#031b37)!important;box-shadow:0 -5px 18px rgba(5,25,48,.2)!important}
+.bottomNav button{min-height:58px!important;border:0!important;border-radius:13px!important;background:transparent!important;color:#fff!important}
+.bottomNav button span{font-size:22px!important}
+.bottomNav button small{font-size:10px!important;color:#fff!important}
+.bottomNav .active{background:transparent!important;color:#f5bf4b!important;position:relative}
+.bottomNav .active:before{content:"";position:absolute;top:-12px;left:50%;transform:translateX(-50%);width:62px;height:62px;border:2px solid #efb83e;border-radius:50%;background:linear-gradient(145deg,#0b777f,#064b65);z-index:-1;box-shadow:0 2px 9px rgba(0,0,0,.2)}
+.bottomNav .active small{color:#f5bf4b!important}
+@media(max-width:420px){
+ .topBrandText strong{font-size:23px}.topBrandIcon{font-size:35px}.topShop{top:12px;max-width:60%}
+ #homeScreen .statCard{min-height:112px;border-radius:18px}
+ #homeScreen .statCard span{width:42px;height:42px;font-size:22px}
+ #homeScreen .statCard small{font-size:10px}
+ #homeScreen .statCard strong{font-size:18px}
+ #homeScreen .homeModuleGrid{grid-auto-rows:minmax(70px,auto);gap:6px}
+ #homeScreen .homeModuleCard{min-height:70px;padding:6px 5px!important;gap:5px}
+ #homeScreen .homeModuleCard .moduleIcon{width:35px;height:39px;font-size:22px}
+ #homeScreen .homeModuleCard b{font-size:10px}
+ #homeScreen .homeModuleCard small{font-size:7px}
+ #homeScreen .heroCopy strong{font-size:18px}
+ #homeScreen .heroCopy span{font-size:9px}
+ #homeScreen .heroBag{font-size:30px}
+ .topbar .topIcon{width:39px;height:39px;min-height:39px;font-size:20px}
+ .topRightActions{right:8px;top:43px;gap:4px}
+ .topbar .topConnection{top:78px;font-size:10px}
+}
+@media(max-height:720px){
+ #homeScreen .homeModuleGrid{grid-auto-rows:minmax(65px,auto)}
+ #homeScreen .homeModuleCard{min-height:65px}
+ .topbar{height:108px;min-height:108px}
+}
