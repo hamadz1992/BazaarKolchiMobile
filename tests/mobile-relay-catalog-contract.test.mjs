@@ -287,3 +287,23 @@ test('manual cloud sync displays native relay queue and HTTP diagnostics instead
   assert.match(source, /Local queue:/);
   assert.match(source, /اكتملت محاولة المزامنة السحابية/);
 });
+
+
+test('Android module visibility preferences are device-local and hide only selected mobile navigation entries', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  assert.match(source, /MOBILE_MODULE_VISIBILITY_KEY='bazaar_mobile_module_visibility_v1'/);
+  assert.match(source, /MOBILE_MODULE_DEFAULTS=Object\.freeze\(\{backup:true,movements:true,print:true\}\)/);
+  assert.match(source, /localStorage\.setItem\(MOBILE_MODULE_VISIBILITY_KEY,JSON\.stringify\(clean\)\)/);
+  assert.match(source, /function mobileModuleEnabledForScreen\(screenId\)/);
+  assert.match(source, /if\(!mobileModuleEnabledForScreen\(id\)\)\{id='homeScreen'/);
+  assert.match(source, /document\.querySelectorAll\('\[data-tab="'\+screenId\+'"\]'\)/);
+  assert.match(source, /movementButton\.closest\('\.moduleCard'\)/);
+  assert.match(source, /initMobileModuleVisibilityControls\(\)/);
+  assert.match(html, /id="showBackupModule"/);
+  assert.match(html, /id="showMovementsModule"/);
+  assert.match(html, /id="showPrintModule"/);
+  assert.match(html, /id="resetMobileModulesBtn"/);
+  assert.match(html, /id="backupScreen"/);
+  assert.match(html, /id="inventoryMovementsScreen"/);
+  assert.match(html, /id="printScreen"/);
+});
