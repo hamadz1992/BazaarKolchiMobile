@@ -10,20 +10,6 @@
   <title>بزار كل شيء بالمعقول</title>
 </head>
 <body>
-<div id="loginView" class="shell loginShell">
-  <div class="brand"><div class="brandMark">ب</div><h1>بزار كل شيء بالمعقول</h1><p>إدارة متجرك من الهاتف</p></div>
-  <section class="card loginCard">
-    <h2>تسجيل الدخول</h2>
-    <div class="formStack">
-      <label>اسم المستخدم<input id="username" autocomplete="username" placeholder="اسم المستخدم"></label>
-      <label>كلمة المرور<input id="password" autocomplete="current-password" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="6 أرقام"></label>
-      <button id="loginBtn" class="primary bigBtn" type="button">دخول</button>
-    </div>
-    <div id="loginStatus" class="status" role="status" aria-live="polite"></div>
-    <div class="loginHint">كلمة المرور تتكون من 6 أرقام.</div>
-  </section>
-</div>
-
 <div id="appView" class="appShell" hidden>
   <header class="topbar">
     <button id="notificationsBtn" class="topIcon notificationTop" type="button" title="الإشعارات" aria-label="الإشعارات">🔔</button>
@@ -89,22 +75,22 @@
 
     <section id="saleScreen" class="screen saleScreen" hidden>
       <div class="posTopActions">
-        <button id="clearCartBtn" class="posAction dangerAction" type="button"><span>⌫</span>مسح السلة</button>
-        <button id="todayInvoicesBtn" class="posAction" type="button"><span>▤</span>فواتير اليوم <b id="todayInvoiceCount">0</b></button>
+        <button id="clearCartBtn" class="posAction dangerAction bkPosAction" type="button"><span class="bkButtonIcon">⌫</span><span class="bkButtonCopy"><strong>مسح السلة</strong><small>إفراغ المنتجات</small></span></button>
+        <button id="todayInvoicesBtn" class="posAction bkPosAction" type="button"><span class="bkButtonIcon">▤</span><span class="bkButtonCopy"><strong>فواتير اليوم</strong><small>مراجعة المبيعات</small></span><b id="todayInvoiceCount">0</b></button>
       </div>
       <div class="posSearch card">
         <input id="productSearch" placeholder="ابحث عن منتج أو باركود" autocomplete="off">
         <button id="barcodeBtn" class="cameraBtn" type="button" title="فتح الكاميرا">⌁</button>
       </div>
-      <div class="favoriteStrip card"><div class="favoriteStripHead"><span>★ المفضلة</span><small>اضغط النجمة بجانب المنتج لإضافته</small></div><div id="favoriteProducts" class="favoriteProducts"></div></div>
+      <div class="favoriteStrip card"><button id="toggleFavoriteProductsBtn" class="favoriteStripHead" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="favoritesModal"><span>★ المفضلة <b id="favoriteProductsCount">0</b></span><span class="favoriteStripToggle" aria-hidden="true">عرض المنتجات ←</span></button></div>
       <div id="productsList" class="posSearchResults"></div>
       <div class="posCart card">
-        <div id="cartTabs" class="cartTabs" aria-label="السلال المؤقتة"></div><div id="cartList" class="cart"></div>
+        <div id="cartList" class="cart"></div>
         <div id="cartEmpty" class="posEmpty">السلة فارغة. إبحث عن منتج لإضافته.</div>
       </div>
       <div class="posCheckout card">
         <div class="posSummary"><div><span>الإجمالي</span><strong id="cartTotal">0 دج</strong></div><div><span>المنتجات</span><strong id="cartCount">0</strong></div></div>
-        <button id="saleBtn" class="completeSaleBtn" type="button">إتمام البيع</button>
+        <button id="saleBtn" class="completeSaleBtn bkCheckoutAction" type="button"><span class="bkCheckoutIcon">✓</span><span class="bkButtonCopy"><strong>إتمام البيع</strong><small>تأكيد السلة والانتقال للدفع</small></span><span class="bkButtonArrow">←</span></button>
       </div>
     </section>
 
@@ -291,30 +277,25 @@
     </section>
 
     <section id="connectionScreen" class="screen" hidden>
-      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الاتصال</h2><p class="subtle">إدارة اتصال الهاتف ببرنامج سطح المكتب</p></div><button id="refreshConnectionBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الاتصال</h2><p class="subtle">اتصال الهاتف بالسحابة عبر Supabase</p></div><button id="refreshConnectionBtn" class="iconBtn" type="button">↻</button></div>
       <div class="card">
-        <div class="sectionTitle"><span class="sectionIcon">📶</span><h3>طريقة الاتصال</h3></div>
-        <div class="connectionModeGrid">
-          <button class="connectionModeBtn" data-connection-mode="auto" type="button"><span>تلقائي</span><small>اكتشاف أفضل اتصال</small></button>
-          <button class="connectionModeBtn" data-connection-mode="local" type="button"><span>محلي</span><small>على نفس الجهاز</small></button>
-          <button class="connectionModeBtn" data-connection-mode="wifi" type="button"><span>Wi-Fi</span><small>عبر الشبكة المحلية</small></button>
-          <button class="connectionModeBtn" data-connection-mode="cloud" type="button"><span>سحابي</span><small>الخادم السحابي</small></button>
-        </div>
-        <p id="connectionModeLabel" class="subtle" style="margin-top:10px"></p>
-      </div>
-      <div class="card">
-        <div class="autoDiscoverBox"><button id="autoDiscoverBtn" class="primary bigBtn" type="button">🔎 البحث التلقائي عن الكمبيوتر</button><button id="discoverComputerBtn" class="bigBtn" type="button">📡 اختبار الاتصال</button></div>
-        <div class="connectionInputs">
-          <label>العنوان المحلي<input id="localApiInput" placeholder="http://127.0.0.1:8787/api"></label>
-          <label>عنوان Wi-Fi<input id="wifiApiInput" placeholder="http://192.168.1.x:8787/api"></label>
-          <label>الخادم السحابي<input id="cloudApiInput" placeholder="https://.../api"></label>
-          <button id="saveConnectionBtn" class="primary bigBtn" type="button">حفظ إعدادات الاتصال</button>
-        </div>
+        <div class="sectionTitle"><span class="sectionIcon">☁️</span><h3>الاتصال السحابي</h3></div>
+        <p class="subtle">يستخدم التطبيق Supabase مباشرة للمزامنة مع برنامج Windows. لا توجد إعدادات Wi-Fi أو اتصال محلي.</p>
+        <p id="connectionModeLabel" class="subtle" style="margin-top:10px">الاتصال السحابي عبر Supabase فقط</p>
       </div>
     </section>
 
     <section id="settingsScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الإعدادات</h2><p class="subtle">إعدادات المحل والفواتير والمخزون الراكد</p></div><button id="refreshSettingsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card">
+        <div class="sectionTitle"><span class="sectionIcon">👁️</span><h3>تخصيص واجهة الهاتف</h3></div>
+        <p class="subtle">يمكنك إظهار أو إخفاء الأقسام التالية على هذا الهاتف فقط. لن تتغير إعدادات Windows أو البيانات.</p>
+        <label class="checkRow"><input id="showBackupModule" type="checkbox"> إظهار النسخة الاحتياطية</label>
+        <label class="checkRow"><input id="showMovementsModule" type="checkbox"> إظهار حركات المخزون</label>
+        <label class="checkRow"><input id="showPrintModule" type="checkbox"> إظهار قسم الطباعة</label>
+        <button id="resetMobileModulesBtn" class="secondaryAction bigBtn" type="button">استعادة إظهار جميع الأقسام</button>
+        <p id="mobileModulesStatus" class="subtle" aria-live="polite"></p>
+      </div>
       <div class="card"><h3>بيانات المحل</h3><div class="formStack"><input id="settingsShopName" placeholder="اسم المحل"><input id="settingsPhone" placeholder="الهاتف"><input id="settingsAddress" placeholder="العنوان"><input id="settingsCurrency" placeholder="العملة"><textarea id="settingsInvoiceFooter" placeholder="أسفل الفاتورة"></textarea><button id="saveSettingsBtn" class="primary bigBtn" type="button">حفظ إعدادات المحل</button></div></div>
       <div class="card"><h3>المخزون الراكد</h3><div class="grid2"><input id="stagnantDays" type="number" min="30" placeholder="الأيام"><input id="stagnantProfit" type="number" min="0" placeholder="أقل ربح %"></div><div class="grid2"><input id="stagnantDiscount1" type="number" min="0" placeholder="خصم 1 %"><input id="stagnantDiscount2" type="number" min="0" placeholder="خصم 2 %"></div><input id="stagnantDiscount3" type="number" min="0" placeholder="خصم 3 %"><button id="saveStagnantBtn" class="primary bigBtn" type="button">حفظ إعدادات المخزون الراكد</button></div>
       <div id="settingsStatus" class="subtle"></div>
@@ -407,6 +388,16 @@
   </nav>
 
   <div id="status" class="status"></div>
+</div>
+
+<div id="favoritesModal" class="favoritesOverlay" hidden aria-hidden="true">
+  <section class="favoritesDialog" role="dialog" aria-modal="true" aria-labelledby="favoritesTitle">
+    <header class="favoritesHeader">
+      <div><h2 id="favoritesTitle">المنتجات المفضلة</h2><small>اضغط على أي منتج لإضافته إلى السلة</small></div>
+      <button id="closeFavoritesBtn" type="button" class="topIcon" aria-label="إغلاق">×</button>
+    </header>
+    <div id="favoriteProducts" class="favoriteProducts"></div>
+  </section>
 </div>
 
 <div id="notificationsPanel" class="notificationsOverlay" hidden aria-hidden="true">

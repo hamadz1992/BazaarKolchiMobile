@@ -6,15 +6,15 @@ plugins {
 android {
     namespace = "com.belma3qoul.pos"
     compileSdk {
-        version = release(37)
+        version = release(36)
     }
 
     defaultConfig {
         applicationId = "com.belma3qoul.pos"
         minSdk = 24
-        targetSdk = 37
-        versionCode = 5
-        versionName = "2.0-clean"
+        targetSdk = 36
+        versionCode = 6
+        versionName = "2.1-sync-test"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -41,6 +41,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
     implementation("androidx.webkit:webkit:1.13.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
 
     // Native barcode scanner: CameraX + ZXing-C++.
     // This replaces the WebView BarcodeDetector for Android devices and

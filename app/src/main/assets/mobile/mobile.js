@@ -2,8 +2,9 @@
  * One source of truth for connection routing and local cache.
  * AUTO always prefers a freshly discovered LAN endpoint; Cloud is fallback only.
  */
+const DEMO_MODE=new URLSearchParams(location.search).get('demo')==='1';
 const DB_NAME='bazaar-mobile-clean-v1';
-const DB_VERSION=1;
+const DB_VERSION=3;
 const $=id=>document.getElementById(id);
 
 const API_KEY='bazaar_api_url';
@@ -13,6 +14,64 @@ const WIFI_API_KEY='bazaar_wifi_api_url';
 const TOKEN_KEY='bazaar_api_token';
 const DEVICE_KEY='bazaar_device_id';
 const CONNECTION_MODE_KEY='bazaar_connection_mode';
+const MOBILE_MODULE_VISIBILITY_KEY='bazaar_mobile_module_visibility_v1';
+const MOBILE_MODULE_DEFAULTS=Object.freeze({backup:true,movements:true,print:true});
+function mobileModuleVisibility(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(MOBILE_MODULE_VISIBILITY_KEY)||'{}');
+    return Object.fromEntries(Object.keys(MOBILE_MODULE_DEFAULTS).map(key=>[key,saved[key]!==false]));
+  }catch{return {...MOBILE_MODULE_DEFAULTS}}
+}
+function saveMobileModuleVisibility(next){
+  const clean=Object.fromEntries(Object.keys(MOBILE_MODULE_DEFAULTS).map(key=>[key,next[key]!==false]));
+  localStorage.setItem(MOBILE_MODULE_VISIBILITY_KEY,JSON.stringify(clean));
+  applyMobileModuleVisibility();
+}
+function mobileModuleEnabledForScreen(screenId){
+  const key={backupScreen:'backup',inventoryMovementsScreen:'movements',printScreen:'print'}[screenId];
+  return !key||mobileModuleVisibility()[key]!==false;
+}
+function applyMobileModuleVisibility(){
+  const visible=mobileModuleVisibility();
+  const entries=[
+    ['backup','backupScreen'],
+    ['movements','inventoryMovementsScreen'],
+    ['print','printScreen']
+  ];
+  for(const [key,screenId] of entries){
+    document.querySelectorAll('[data-tab="'+screenId+'"]').forEach(el=>{el.hidden=!visible[key]});
+  }
+  const movementButton=$('moreMovementsBtn');
+  if(movementButton){
+    const card=movementButton.closest('.moduleCard')||movementButton;
+    card.hidden=!visible.movements;
+  }
+  for(const [key,id] of [['backup','showBackupModule'],['movements','showMovementsModule'],['print','showPrintModule']]){
+    const input=$(id);
+    if(input)input.checked=visible[key];
+  }
+}
+function initMobileModuleVisibilityControls(){
+  applyMobileModuleVisibility();
+  const controls=[['backup','showBackupModule'],['movements','showMovementsModule'],['print','showPrintModule']];
+  controls.forEach(([key,id])=>{
+    const input=$(id);
+    if(input)input.onchange=()=>{
+      const next=mobileModuleVisibility();
+      next[key]=!!input.checked;
+      saveMobileModuleVisibility(next);
+      const status=$('mobileModulesStatus');
+      if(status)status.textContent='تم حفظ تفضيلات واجهة هذا الهاتف.';
+    };
+  });
+  const reset=$('resetMobileModulesBtn');
+  if(reset)reset.onclick=()=>{
+    saveMobileModuleVisibility({...MOBILE_MODULE_DEFAULTS});
+    const status=$('mobileModulesStatus');
+    if(status)status.textContent='تمت استعادة إظهار جميع الأقسام.';
+  };
+}
+
 const MOBILE_CONFIG=window.__BAZAAR_MOBILE_CONFIG__||{};
 
 const normalizeApi=value=>{
@@ -24,133 +83,26 @@ const apiBase=value=>{
   const v=normalizeApi(value);
   return v && v.endsWith('/api') ? v : (v ? `${v}/api` : '');
 };
-const connectionMode=()=>localStorage.getItem(CONNECTION_MODE_KEY)||'auto';
-const configuredCloudApi=()=>apiBase(localStorage.getItem(CLOUD_API_KEY)||MOBILE_CONFIG.cloudApiUrl||'');
-const configuredLocalApi=()=>apiBase(localStorage.getItem(LOCAL_API_KEY)||'');
-const configuredWifiApi=()=>apiBase(localStorage.getItem(WIFI_API_KEY)||'');
+const connectionMode=()=>'cloud';
+const SUPABASE_RELAY_API_BASE='https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/mobile-sync-relay/api';
+const configuredCloudApi=()=>SUPABASE_RELAY_API_BASE;
 const uniqueCandidates=list=>[...new Set((list||[]).map(apiBase).filter(Boolean))];
 
-const isPrivateHost=host=>{
-  const p=String(host||'').split('.').map(Number);
-  if(p.length!==4 || p.some(n=>!Number.isInteger(n)||n<0||n>255)) return false;
-  return p[0]===10 || (p[0]===192&&p[1]===168) ||
-    (p[0]===172&&p[1]>=16&&p[1]<=31) || (p[0]===100&&p[1]>=64&&p[1]<=127);
-};
-const hostApi=host=>isPrivateHost(host)?`http://${host}:8787/api`:'';
-const currentHostApi=()=>hostApi(location.hostname);
-const isAndroidAssetHost=()=>location.hostname==='appassets.androidplatform.net';
-const currentOriginApi=()=>isAndroidAssetHost()?'':(location.port==='4174'||['localhost','127.0.0.1','::1'].includes(location.hostname)?'/api':apiBase(location.origin));
-
-const nativeLocalConnectionLabel=()=>{
-  try{return String(window.AndroidAuth?.getLocalConnectionLabel?.()||'').trim()}catch{return ''}
-};
-const nativeStartupMode=()=>{
-  try{return String(window.AndroidAuth?.getConnectionMode?.()||'').trim()}catch{return ''}
-};
-const nativeStartupCloudApi=()=>{
-  try{return apiBase(window.AndroidAuth?.getCloudApi?.()||'')}catch{return ''}
-};
-
-const nativeDiscoverComputer=()=>{
-  try{
-    const fn=window.AndroidAuth?.discoverComputer;
-    if(typeof fn!=='function') return '';
-    const base=apiBase(fn());
-    if(!base) return '';
-    localStorage.setItem(LOCAL_API_KEY,base);
-    localStorage.setItem(WIFI_API_KEY,base);
-    return base;
-  }catch{return ''}
-};
-
-let discoveryBusy=false;
-async function probeApiHealth(base,timeoutMs=6500){
-  const normalized=apiBase(base);
-  if(!normalized)return false;
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),timeoutMs);
-  try{
-    const response=await fetch(`${normalized}/health`,{
-      method:'GET',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal
-    });
-    if(!response.ok)return false;
-    const data=await response.json().catch(()=>null);
-    return data?.ok===true && data?.service==='bazaar-api';
-  }catch{return false}
-  finally{clearTimeout(timer)}
-}
-// Remote discovery via Cloudflare/remote.json is intentionally disabled.
-// Remote computers are configured with their stable Tailscale address by the user.
-async function discoverCloudRendezvous(){ return ''; }
-
-async function discoverComputer(){
-  if(discoveryBusy) return null;
-  discoveryBusy=true;
-  try{
-    // First verify the address explicitly entered by the user. The old button
-    // called native subnet discovery only, so it reported failure even when
-    // the saved LAN address was reachable from Chrome on the same phone.
-    const configured=uniqueCandidates([configuredWifiApi(),configuredLocalApi()]);
-    for(const base of configured){
-      if(await probeApiHealth(base)){
-        localStorage.setItem(WIFI_API_KEY,base);
-        localStorage.setItem(LOCAL_API_KEY,base);
-        activeApiBase=base;
-        noteConnectionSuccess();
-        const label=base===configuredCloudApi()?'سحابي':(base===configuredWifiApi()?'Wi-Fi':'محلي');
-        setConnection(label,true,'configured-lan-health-check');
-        return base;
-      }
-    }
-    // If the saved address is unavailable, ask Android to discover the LAN
-    // computer through UDP/TCP subnet scanning.
-    const native=nativeDiscoverComputer();
-    if(native && await probeApiHealth(native)){
-      activeApiBase=native;
-      noteConnectionSuccess();
-      setConnection(localLabel(native),true,'native-lan-discovery');
-      return native;
-    }
-    return null;
-  }finally{discoveryBusy=false}
-}
-
-const localLabel=base=>{
-  const native=nativeLocalConnectionLabel();
-  if(native) return native;
-  if(normalizeApi(base)===configuredWifiApi()) return 'Wi-Fi';
-  return 'محلي';
-};
-const connectionLabel=base=>{
-  const n=normalizeApi(base);
-  if(!n) return 'غير متصل';
-  if(n===configuredCloudApi()) return 'سحابي';
-  return localLabel(n);
-};
-
-const apiCandidates=()=>{
-  const mode=connectionMode();
-  const local=configuredLocalApi();
-  const wifi=configuredWifiApi();
-  const cloud=configuredCloudApi();
-  if(mode==='cloud') return uniqueCandidates([]);
-  if(mode==='local') return uniqueCandidates([local]);
-  if(mode==='wifi') return uniqueCandidates([wifi,local]);
-  return uniqueCandidates([currentHostApi(),currentOriginApi(),local,wifi]);
-};
+const connectionLabel=base=>normalizeApi(base)===configuredCloudApi()?'سحابي':'غير متصل';
+const localLabel=()=> 'سحابي';
+const apiCandidates=()=>uniqueCandidates([configuredCloudApi()]);
 
 const money=v=>{
   const n=Number(v||0);
   return Number.isFinite(n)?n.toFixed(2):'0.00';
 };
-const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const uid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
 const deviceId=()=>{
   let v=localStorage.getItem(DEVICE_KEY);
   if(!v){v=uid();localStorage.setItem(DEVICE_KEY,v)}
   return v;
 };
 
-const startupCloudMode=nativeStartupMode()==='cloud';
 let state={
   products:[],customers:[],sales:[],debtors:[],expenses:[],favorites:[],
   permissions:[],cash:null,user:null,
@@ -192,7 +144,7 @@ function setConnection(connection,online=true,reason='state-change'){
   renderOnline?.();
 }
 
-function token(){return localStorage.getItem(TOKEN_KEY)||''}
+function token(){return DEMO_MODE?'demo-preview-session':(localStorage.getItem(TOKEN_KEY)||'')}
 
 // Register the Android FCM token against the API endpoint selected by the existing
 // Local / Wi-Fi / Cloud connection resolver. Firebase delivery itself is independent
@@ -574,7 +526,7 @@ function fixScannerInput(id){
  * This avoids the old object-store keyPath mismatch and the
  * "key path did not yield a value" error.
  */
-const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory'];
+const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns'];
 let dbPromise=null;
 function openDB(){
   if(dbPromise)return dbPromise;
@@ -599,6 +551,7 @@ function recordWithKey(value){
   return {id:uid(),value};
 }
 async function put(store,value){
+  if(DEMO_MODE)return;
   const db=await openDB();
   const record=recordWithKey(value);
   return new Promise((resolve,reject)=>{
@@ -610,6 +563,7 @@ async function put(store,value){
   });
 }
 async function clear(store){
+  if(DEMO_MODE)return;
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(store,'readwrite');tx.objectStore(store).clear();
@@ -617,6 +571,7 @@ async function clear(store){
   });
 }
 async function all(store){
+  if(DEMO_MODE)return [];
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const request=db.transaction(store,'readonly').objectStore(store).getAll();
@@ -625,6 +580,7 @@ async function all(store){
   });
 }
 async function del(store,id){
+  if(DEMO_MODE)return;
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(id);
@@ -632,11 +588,60 @@ async function del(store,id){
   });
 }
 
-const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites'];
+const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements'];
 async function replaceCacheRows(store,rows){
   if(!Array.isArray(rows))return;
   await clear(store);
   for(const row of rows)if(row&&row.id!=null)await put(store,{...row,id:row.id});
+}
+function bootstrapRowMatchesPendingEdit(store,serverRow,localRow){
+  const fields=store==='products'
+    ? ['name','barcode','category_id','unit_id','purchase_price','sale_price','current_stock','minimum_stock','active']
+    : store==='customers' ? ['name','phone','address','note'] : [];
+  if(!fields.length||!fields.every(field=>{
+    const a=serverRow?.[field],b=localRow?.[field];
+    if(['purchase_price','sale_price','current_stock','minimum_stock'].includes(field))return Number(a||0)===Number(b||0);
+    if(field==='active')return (a!==false)===(b!==false);
+    return String(a??'')===String(b??'');
+  }))return false;
+  if(store==='products'&&Array.isArray(serverRow?.barcodes)&&Array.isArray(localRow?.barcodes)){
+    const a=[...serverRow.barcodes].map(String).sort(),b=[...localRow.barcodes].map(String).sort();
+    if(JSON.stringify(a)!==JSON.stringify(b))return false;
+  }
+  return true;
+}
+function bootstrapRowIsNewerOrEqual(serverRow,localRow){
+  const serverAt=Date.parse(serverRow?.updated_at||serverRow?.updatedAt||serverRow?.created_at||'');
+  const localAt=Date.parse(localRow?.updated_at||localRow?.updatedAt||localRow?.created_at||'');
+  return Number.isFinite(serverAt)&&Number.isFinite(localAt)&&serverAt>=localAt;
+}
+async function mergeBootstrapWithPendingLocalRows(data){
+  const merged={...data};
+  for(const store of CACHE_DATA_STORES){
+    if(!Array.isArray(data?.[store]))continue;
+    const cached=await all(store).catch(()=>[]);
+    const pending=new Map(cached
+      .filter(row=>row&&row.id!=null&&(row.local_pending===true||row.relay_pending===true))
+      .map(row=>[String(row.id),row]));
+    if(!pending.size)continue;
+    const rows=data[store].map(serverRow=>{
+      const local=pending.get(String(serverRow?.id));
+      if(!local)return serverRow;
+      pending.delete(String(serverRow.id));
+      // Once the Windows snapshot carries an equal/newer update timestamp,
+      // it has incorporated the cloud event; clear the local pending markers.
+      if(bootstrapRowIsNewerOrEqual(serverRow,local)||bootstrapRowMatchesPendingEdit(store,serverRow,local)){
+        const confirmed={...serverRow};
+        delete confirmed.local_pending;
+        delete confirmed.relay_pending;
+        return confirmed;
+      }
+      return {...serverRow,...local};
+    });
+    for(const row of pending.values())rows.push(row);
+    merged[store]=rows;
+  }
+  return merged;
 }
 async function cacheBootstrapData(data){
   for(const store of CACHE_DATA_STORES){
@@ -750,10 +755,10 @@ function localSaleFromPayload(op,payload){
   const total=Math.max(0,subtotal-Number(payload.discount||0));
   const now=new Date().toISOString();
   return {
-    id:op.id,invoice_number:String(Date.now()).slice(-10),
+    id:op.id,invoice_number:String(payload.invoiceNumber||('M-'+String(op.deviceId||'device').slice(-6)+'-'+String(op.id).slice(0,8))),
     customer_id:payload.customerId||null,customer_name:payload.customerName||'زبون',
     invoice_type:payload.invoiceType||'guest',
-    items:items.map(item=>({id:`${op.id}-${item.productId}`,product_id:item.productId,name:item.productName||state.products.find(p=>String(p.id)===String(item.productId))?.name||'سلعة',quantity:Number(item.quantity||0),price:Number(item.price||0),unit_price:Number(item.price||0),line_total:Number(item.price||0)*Number(item.quantity||0)})),
+    items:items.map((item,index)=>({id:String(item.saleItemId||('local-item-'+op.id+'-'+index)),sale_item_id:String(item.saleItemId||''),product_id:item.productId,name:item.productName||state.products.find(p=>String(p.id)===String(item.productId))?.name||'سلعة',quantity:Number(item.quantity||0),price:Number(item.price||0),unit_price:Number(item.price||0),line_total:Number(item.price||0)*Number(item.quantity||0)})),
     subtotal,discount:Number(payload.discount||0),total,paid:Number(payload.paid||0),
     customer_invoice_debt:Math.max(0,total-Number(payload.paid||0)),
     payment_method:payload.paymentMethod||'cash',status:'local_pending',
@@ -813,65 +818,60 @@ async function reconcileLocalReferences(){
 async function recoverConnection(reason='connection-recovery'){
   if(recoveryBusy)return recoveryBusy;
   recoveryBusy=(async()=>{
-    const mode=connectionMode();
-    if(mode!=='cloud'){
-      const local=await discoverComputer();
-      if(local){
-        activeApiBase=local;
-        noteConnectionSuccess();
-        setConnection(localLabel(local),true,reason);
-        return local;
+    const cloud=configuredCloudApi();
+    try{
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+      let response;
+      try{response=await fetch(`${cloud}/health`,{cache:'no-store',signal:controller.signal});}
+      finally{clearTimeout(timer);}
+      const health=await response.json().catch(()=>({}));
+      const service=health?.service||health?.data?.service;
+      if(response.ok&&health?.ok===true&&service==='bazaar-cloud'){
+        activeApiBase=cloud;noteConnectionSuccess();setConnection('سحابي',true,reason);return cloud;
       }
-    }
-    if(mode==='auto'||mode==='cloud'){
-      const rendezvous=await discoverCloudRendezvous();
-      if(rendezvous){
-        activeApiBase=rendezvous;
-        noteConnectionSuccess();
-        setConnection('سحابي',true,'cloud-rendezvous-refresh');
-        return rendezvous;
-      }
-    }
-    const candidates=mode==='cloud'?[]:mode==='local'?[configuredLocalApi()]:mode==='wifi'?[configuredWifiApi(),configuredLocalApi()]:[configuredLocalApi(),configuredWifiApi()];
-    for(const base of uniqueCandidates(candidates)){
-      try{
-        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
-        const r=await fetch(`${base}/health`,{cache:'no-store',signal:controller.signal});
-        clearTimeout(timer);
-        if(!r.ok)continue;
-        const data=await r.json().catch(()=>({}));
-        if(data?.ok!==true||data?.service!=='bazaar-api')continue;
-        activeApiBase=base;
-        noteConnectionSuccess();
-        setConnection(connectionLabel(base),true,reason);
-        return base;
-      }catch{}
-    }
-    noteConnectionFailure(reason);
-    return '';
+    }catch{}
+    activeApiBase='';noteConnectionFailure(reason);return '';
   })().finally(()=>{recoveryBusy=null});
   return recoveryBusy;
 }
 
 async function api(path,options={}){
+  if(DEMO_MODE)throw new Error('المعاينة التجريبية لا تتصل بأي خادم ولا تنفذ عمليات حقيقية.');
   const {preserveConnection=false,timeoutMs=20000,_retried=false}=options;
   const requestOptions={...options};delete requestOptions.preserveConnection;delete requestOptions.timeoutMs;delete requestOptions._retried;
   const mode=connectionMode();
   let candidates=[];
   const cloud=configuredCloudApi();
-  if(mode==='auto'){
-    // A Cloud endpoint that worked previously never outranks a fresh LAN route.
-    candidates.push(...apiCandidates().filter(v=>normalizeApi(v)!==cloud));
-    if(activeApiBase && normalizeApi(activeApiBase)!==cloud)candidates.push(activeApiBase);
-    if(cloud)candidates.push(cloud);
-  }else{
-    if(activeApiBase)candidates.push(activeApiBase);
-    candidates.push(...apiCandidates());
-  }
+  if(cloud)candidates.push(cloud);
   candidates=uniqueCandidates(candidates);
   let lastError=null;
 
   for(const base of candidates){
+    // The Supabase relay intentionally exposes one authenticated read endpoint
+    // (/mobile/bootstrap), not the Windows REST resource routes. Reuse the
+    // already synchronized snapshot for cloud list reads instead of issuing
+    // unsupported GET /products, /customers, and /catalog/* requests.
+    const requestMethod=String(requestOptions.method||'GET').toUpperCase();
+    if(base===cloud && requestMethod==='GET'){
+      const route=String(path).split('?')[0].replace(/\/+$/,'');
+      if(route==='/products')return (state.products||[]).filter(row=>row&&row.active!==false);
+      if(route==='/customers'){
+        const status=new URLSearchParams(String(path).split('?')[1]||'').get('status')||'active';
+        return (state.customers||[]).filter(row=>status==='inactive'?row.active===false:row.active!==false);
+      }
+      if(route==='/customers/debts')return Array.isArray(state.debtors)?state.debtors:[];
+      const customerDetail=route.match(/^\/customers\/([^/]+)$/);
+      if(customerDetail){
+        const id=decodeURIComponent(customerDetail[1]);
+        const customer=(state.customers||[]).find(row=>String(row.id)===id);
+        if(!customer)return {customer:null,balance:0,sales:[],payments:[],ledger:[]};
+        const sales=(state.sales||[]).filter(row=>String(row.customer_id||row.customerId||'')===id);
+        const payments=(state.customerPayments||[]).filter(row=>String(row.customer_id||row.customerId||'')===id);
+        return {customer,balance:debtFor(id),sales,payments,ledger:[]};
+      }
+      if(route==='/catalog/categories')return Array.isArray(state.categories)?state.categories:[];
+      if(route==='/catalog/units')return Array.isArray(state.units)?state.units:[];
+    }
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
     try{
       const headers={'Content-Type':'application/json',...(requestOptions.headers||{})};
@@ -907,23 +907,6 @@ async function api(path,options={}){
   throw new Error(lastError?.message||'تعذر الاتصال بالخادم.');
 }
 
-async function login(){
-  const username=$('username').value.trim(),password=$('password').value;
-  if(!username||!password)return setStatus('أدخل اسم المستخدم وكلمة المرور.','error');
-  try{
-    const data=await api('/auth/login',{method:'POST',body:JSON.stringify({username,password})});
-    if(!data?.token)throw new Error('لم يتم استلام جلسة صالحة من الخادم.');
-    localStorage.setItem(TOKEN_KEY,data.token);
-    state.user=data.user;
-    requestFcmRegistration();
-    $('loginView').hidden=true;$('appView').hidden=false;
-    setConnection(connectionLabel(activeApiBase),true,'login-success');
-    setStatus('تم تسجيل الدخول. جارٍ تحميل البيانات…','ok');
-    await bootstrap(true);
-    renderAll();
-    await loadShopHeader();
-  }catch(e){setStatus(e.message,'error')}
-}
 
 async function bootstrap(force=false,silent=false){
   if(!token()||bootstrapBusy)return;
@@ -949,8 +932,32 @@ async function bootstrap(force=false,silent=false){
         if(createdAt>cursorTime)notifyNewMobileSale(sale);
       }
     }
-    state={...state,...data};
-    await cacheBootstrapData(data);
+    // Keep local edits that have not yet been confirmed by the relay. A fresh
+    // Windows snapshot must not erase an offline product/customer change.
+    const mergedData=await mergeBootstrapWithPendingLocalRows(data);
+    state={...state,...mergedData};
+    await cacheBootstrapData(mergedData);
+    // A first-time relay cursor is valid only when the server supplies a
+    // coordinated, complete historical snapshot and its matching relay
+    // high-water sequence. A timestamp-only bootstrap is not such a boundary.
+    const existingRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
+    const relaySnapshot=data?.relaySnapshot;
+    const completeRelaySnapshot=relaySnapshot?.version===1 &&
+      relaySnapshot?.complete===true &&
+      typeof relaySnapshot?.storeId==='string' && relaySnapshot.storeId.trim()!=='' &&
+      Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
+      ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
+    if(!existingRelayCursor && completeRelaySnapshot){
+      await put('meta',{id:RELAY_CURSOR_META_ID,sequence:relaySnapshot.sequence,
+        storeId:relaySnapshot.storeId,source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()});
+      try{window.AndroidAuth?.saveRelayCursor?.(String(relaySnapshot.storeId),Number(relaySnapshot.sequence))}catch{}
+      await put('meta',{id:'mobile-relay-bootstrap',version:1,storeId:relaySnapshot.storeId,
+        sequence:relaySnapshot.sequence,completedAt:new Date().toISOString()});
+    }
+    // Cache a device/store-scoped relay token while Windows is reachable.
+    // Outbound offline creates can then be appended even if a complete inbound
+    // bootstrap cursor is not yet available on this device.
+    if(activeApiBase)await getRelayToken().catch(error=>console.warn('[BAZAAR-RELAY] Token prefetch deferred:',error?.message||error));
     for(const row of await all('queue')){
       if(row.entityType==='sale'){
         const sale=localSaleFromPayload(row,row.payload||{});
@@ -971,67 +978,1252 @@ async function bootstrap(force=false,silent=false){
   }finally{bootstrapBusy=false}
 }
 
+async function importNativeRelayInbox(){
+  try{
+    if(!window.AndroidAuth?.takeRelayInbox)return 0;
+    const batch=JSON.parse(window.AndroidAuth.takeRelayInbox()||'{}');
+    const storeId=String(batch.storeId||'');let sequence=Number(batch.sequence);
+    if(batch.ready!==true||!storeId||!Number.isSafeInteger(sequence)||sequence<0||!Array.isArray(batch.events))return 0;
+    const current=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
+    sequence=Math.max(sequence,Number(current?.sequence)||0);
+    if(current?.storeId&&String(current.storeId)!==storeId)return 0;
+    const existing=await all('relayInbox');
+    const known=new Set(existing.map(row=>String(row.id)));
+    let saved=0;
+    for(const event of batch.events){
+      const eventSequence=Number(event?.sequence);
+      if(String(event?.store_id||'')!==storeId||!String(event?.operation_id||'')||
+        !Number.isSafeInteger(eventSequence)||eventSequence<=0||eventSequence>sequence||
+        !event?.payload||typeof event.payload!=='object'||Array.isArray(event.payload))return 0;
+      const id=storeId+':'+event.operation_id;
+      if(known.has(id))continue;
+      await put('relayInbox',{...event,id,receivedAt:new Date().toISOString(),applyStatus:'pending'});
+      known.add(id);saved++;
+    }
+    await put('meta',{id:RELAY_CURSOR_META_ID,sequence,storeId,updatedAt:new Date().toISOString(),source:'android-background'});
+    try{window.AndroidAuth.acknowledgeRelayInbox?.(sequence)}catch{}
+    await applyPendingRelayInbox(200);
+    return saved;
+  }catch{return 0}
+}
+async function applyNativeRelayAcknowledgements(){
+  try{
+    if(!window.AndroidAuth?.takeRelayAcknowledgements)return 0;
+    const ids=JSON.parse(window.AndroidAuth.takeRelayAcknowledgements()||'[]');
+    if(!Array.isArray(ids))return 0;
+    let applied=0;
+    for(const id of ids){
+      const row=(await all('queue')).find(item=>String(item.id)===String(id));
+      if(!row)continue;
+      await del('queue',row.id);
+      if(row.entityType==='sale'){
+        const sale=(await all('sales')).find(item=>String(item.id)===String(row.id));
+        if(sale){const updated={...sale,cloud_relayed:true,relay_pending:true,local_pending:true};await put('sales',updated);state.sales=(state.sales||[]).map(item=>String(item.id)===String(updated.id)?updated:item);}
+      }else if(row.entityType==='product_update'||row.entityType==='customer_update'){
+        const store=row.entityType==='product_update'?'products':'customers';
+        const entity=(await all(store)).find(item=>String(item.id)===String(row.payload?.id));
+        if(entity){
+          const updated={...entity,relay_pending:false,local_pending:true};
+          await put(store,updated);
+          state[store]=(state[store]||[]).map(item=>String(item.id)===String(updated.id)?updated:item);
+        }
+      }
+      applied++;
+    }
+    return applied;
+  }catch{return 0}
+}
 async function loadLocal(){
   for(const s of CACHE_DATA_STORES)state[s]=await all(s);
+  await applyNativeRelayAcknowledgements();
+  await importNativeRelayInbox();
 }
 
 async function enqueue(entityType,payload){
+  if(DEMO_MODE)throw new Error('هذه معاينة ببيانات وهمية؛ الحفظ والمزامنة معطّلان.');
   const row={id:uid(),entityType,payload,createdAt:new Date().toISOString(),deviceId:deviceId()};
   await put('queue',row);return row;
 }
 
-async function syncQueue(silent=false){
-  if(!state.online||!activeApiBase)return 0;
-  let totalOk=0;
-  const priorities={product:1,customer:1,customer_payment:2,sale:3,expense:4};
-  const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
-  for(const row of rows){
+// Relay pulls are first persisted as typed inbox envelopes. Only event families
+// with explicit transactional cache handlers are applied; unresolved events
+// remain blocked in sequence rather than being skipped or force-applied.
+const RELAY_TOKEN_META_ID='mobile-relay-token';
+const RELAY_CURSOR_META_ID='mobile-relay-cursor';
+let relayPullBusy=false;
+let relayAccessCredentialMemory=null;
+
+function isTrustedRelayUrl(value){try{const url=new URL(String(value||''));return url.protocol==='https:'&&url.hostname==='sfkexloenuyjkofkrktl.supabase.co'&&url.pathname==='/functions/v1/mobile-sync-relay'&&!url.username&&!url.password&&!url.search&&!url.hash;}catch{return false;}}
+function readNativeRelayCredentials(){try{const raw=window.AndroidAuth?.getRelayCredentials?.();return raw?JSON.parse(raw):null;}catch{return null;}}
+function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&value.refreshToken&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt),String(value.refreshToken),String(value.storeId||''),String(value.deviceId||''),String(value.userId||value.user?.id||''));}catch{}}
+async function cacheRelayAccessCredential(value){if(!isTrustedRelayUrl(value?.relayUrl))throw new Error('Relay endpoint is not trusted.');const cached={id:RELAY_TOKEN_META_ID,expiresAt:value.expiresAt,relayUrl:value.relayUrl,storeId:String(value.storeId||''),deviceId:String(value.deviceId||''),userId:String(value.userId||value.user?.id||'')};await put('meta',cached);persistNativeRelayCredentials(value);relayAccessCredentialMemory={...value};return relayAccessCredentialMemory;}
+async function refreshRelayCredentialOffline(source){
+  if(!window.AndroidAuth?.refreshRelayCredentials)return null;
+  const raw=window.AndroidAuth.refreshRelayCredentials();
+  const issued=raw?JSON.parse(raw):null;
+  if(!issued?.token||!issued?.relayUrl||!issued?.expiresAt)throw new Error('تعذر تجديد صلاحية المزامنة السحابية.');
+  return cacheRelayAccessCredential({id:RELAY_TOKEN_META_ID,...issued});
+}
+async function getRelayToken(forceRefresh=false){
+  let cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
+  if(cached?.token){const sanitized={...cached};delete sanitized.token;await put('meta',sanitized);cached=sanitized;}
+  const native=readNativeRelayCredentials();
+  const candidate=native?.token?native:(relayAccessCredentialMemory?.token?relayAccessCredentialMemory:cached);
+  const source=candidate?.relayUrl&&isTrustedRelayUrl(candidate.relayUrl)?candidate:null;
+  const expiresAt=Date.parse(source?.expiresAt||'')||0;
+  if(!forceRefresh&&source?.token&&expiresAt>Date.now()&&source?.relayUrl){if(native?.refreshToken)persistNativeRelayCredentials(native);return source;}
+  if(state.online&&activeApiBase&&token()){
     try{
-      const result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload}),preserveConnection:true});
-      if(result?.applied||result?.duplicate){await del('queue',row.id);totalOk++;}
-    }catch{}
+      const issued=await api('/mobile/relay-token',{method:'POST',body:JSON.stringify({deviceId:deviceId()}),preserveConnection:true});
+      if(!issued?.token||!issued?.relayUrl||!issued?.expiresAt||!issued?.refreshToken)throw new Error('Relay token response is incomplete.');
+      return await cacheRelayAccessCredential({id:RELAY_TOKEN_META_ID,...issued});
+    }catch(error){
+      if(!window.AndroidAuth?.refreshRelayCredentials&&expiresAt<=Date.now())throw error;
+    }
   }
-  await reconcileLocalReferences().catch(()=>{});
-  await renderQueue();
-  return totalOk;
+  if(source?.token&&source?.relayUrl){
+    try{return await refreshRelayCredentialOffline(source);}
+    catch(error){if(expiresAt<=Date.now())throw error;}
+  }
+  if(source?.token&&expiresAt>Date.now())return source;
+  return null;
 }
 
+async function pullRelayInbox(){
+  if(relayPullBusy||!token())return 0;
+  relayPullBusy=true;
+  let saved=0;
+  try{
+    let cursorRow=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
+    // Never replay historical stock/financial events over a timestamp-only
+    // snapshot. Existing devices retain their durable cursor; a new device
+    // waits for the server's coordinated complete-snapshot contract.
+    if(!cursorRow){
+      console.warn('[BAZAAR-RELAY] Initial pull held: coordinated historical bootstrap is not available yet.');
+      return 0;
+    }
+    // Resume previously persisted inbox work even if the relay is currently
+    // unreachable or the cached relay token has expired.
+    await applyPendingRelayInbox(200);
+    const auth=await getRelayToken();
+    if(!auth?.token||!auth?.relayUrl)return 0;
+    if(cursorRow.storeId && String(cursorRow.storeId)!==String(auth.storeId))
+      throw new Error('Relay bootstrap cursor belongs to a different store.');
+    let cursor=Math.max(0,Number(cursorRow?.sequence)||0);
+    for(let page=0;page<5;page++){
+      const response=await fetch(auth.relayUrl,{
+        method:'POST',cache:'no-store',
+        headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},
+        body:JSON.stringify({action:'pull',after:cursor,limit:100})
+      });
+      const result=await response.json().catch(()=>null);
+      if(!response.ok)throw new Error(result?.error||`Relay pull failed (${response.status}).`);
+      if(!Array.isArray(result?.events)||!Number.isSafeInteger(result?.nextCursor)||
+          Number(result.nextCursor)<cursor)throw new Error('Relay returned an invalid event batch.');
+      const events=result.events;
+      let maxSequence=cursor;
+      for(const event of events){
+        const sequence=Number(event?.sequence);
+        if(!Number.isSafeInteger(sequence)||sequence<=cursor||sequence>Number(result.nextCursor)||
+            String(event?.store_id||'')!==String(auth.storeId)||
+            !String(event?.operation_id||'')||!String(event?.event_type||'')||
+            !event?.payload||typeof event.payload!=='object'||Array.isArray(event.payload)){
+          throw new Error('Relay event envelope validation failed.');
+        }
+        const id=`${auth.storeId}:${event.operation_id}`;
+        await put('relayInbox',{...event,id,receivedAt:new Date().toISOString(),applyStatus:'pending'});
+        maxSequence=Math.max(maxSequence,sequence);
+        saved++;
+      }
+      // Cursor advances only after every event in this batch has been durably
+      // written. Empty/filtered pages may advance to the relay high-water mark.
+      const nextCursor=Number(result.nextCursor);
+      if(events.length&&maxSequence>nextCursor)throw new Error('Relay cursor precedes an event sequence.');
+      if(events.length===100&&nextCursor<=cursor)throw new Error('Relay cursor did not advance.');
+      await put('meta',{id:RELAY_CURSOR_META_ID,sequence:nextCursor,storeId:String(auth.storeId),updatedAt:new Date().toISOString()});
+      try{window.AndroidAuth?.saveRelayCursor?.(String(auth.storeId),Number(nextCursor))}catch{}
+      cursor=nextCursor;
+      if(events.length<100)break;
+    }
+    const applied=await applyPendingRelayInbox(200);
+    if(applied.conflicts)console.warn('[BAZAAR-RELAY] Events awaiting safe handlers:',applied.conflicts);
+    return saved;
+  }catch(error){
+    console.warn('[BAZAAR-RELAY] Inbox pull deferred:',error?.message||error);
+    return saved;
+  }finally{relayPullBusy=false}
+}
+
+// Apply only event families whose complete snapshots and local cache semantics
+// are validated. Each cache mutation and inbox status transition commits in one
+// IndexedDB transaction. Missing dependencies or unsafe financial/stock deltas
+// remain conflicted until an operator reconciles the source records.
+const RELAY_APPLIER_STORES=['relayInbox','products','customers','expenses','sales','inventoryMovements','customerPayments','returns','debtors','catalog'];
+let relayApplyBusy=false;
+
+function relayEventPatch(event){
+  const type=String(event?.event_type||'');
+  const payload=event?.payload||{};
+  if(type.startsWith('category.')||type.startsWith('unit.')){
+    const isCategory=type.startsWith('category.');
+    const kind=isCategory?'category':'unit';
+    const row=payload[kind];
+    if(!row?.id||!row?.name)return {error:kind+' snapshot is incomplete.'};
+    const allowed=[kind+'.created',kind+'.updated',kind+'.deactivated'];
+    if(!allowed.includes(type))return {blocked:true,error:'Unsupported '+kind+' event.'};
+    return {kind:'catalog',catalogType:isCategory?'categories':'units',
+      row:{...row,active:type===kind+'.deactivated'?false:row.active!==false}};
+  }
+  if(type.startsWith('product.')){
+    const row=payload.product;
+    if(!row?.id||!row?.name)return {error:'Product snapshot is incomplete.'};
+    const productRow={...row,barcodes:Array.isArray(payload.barcodes)?payload.barcodes:(Array.isArray(row.barcodes)?row.barcodes:[])};
+    if(type==='product.deleted')return {store:'products',row:{...productRow,active:false,deleted:true}};
+    if(!['product.created','product.updated','product.price_updated'].includes(type))
+      return {error:'Unsupported product event.'};
+    let openingStockMovement=null;
+    if(type==='product.created'&&payload.openingStockMovement){
+      const movement=payload.openingStockMovement,quantity=Number(movement.quantity);
+      if(!movement.id||!Number.isFinite(quantity)||quantity<=0||Math.abs(quantity-Number(row.current_stock||0))>0.000001)
+        return {error:'Product opening stock movement is incomplete or inconsistent.'};
+      openingStockMovement={...movement,id:String(movement.id),product_id:String(row.id),type:'OPENING',quantity};
+    }
+    return {store:'products',row:productRow,openingStockMovement};
+  }
+  if(type.startsWith('customer.')){
+    const row=payload.customer;
+    if(!row?.id||!row?.name)return {error:'Customer snapshot is incomplete.'};
+    if(!['customer.created','customer.updated','customer.activated','customer.deactivated'].includes(type))
+      return {error:'Unsupported customer event.'};
+    return {store:'customers',row:{...row,active:type==='customer.deactivated'?false:
+      (type==='customer.activated'?true:row.active!==false)}};
+  }
+  if(type==='expense.created'||type==='expense.cancelled'){
+    const row=payload.expense;
+    if(!row?.id)return {error:'Expense snapshot is incomplete.'};
+    return {store:'expenses',row:{...row,status:type==='expense.cancelled'?'cancelled':(row.status||'active')}};
+  }
+  if(type==='stock.adjusted'){
+    const movement=payload.movement||{};
+    const productId=payload.productId||movement.product_id||movement.productId;
+    const quantity=Number(payload.quantity??movement.quantity);
+    const movementId=movement.id||event.entity_id;
+    const movementType=movement.type||(quantity>0?'ADJUSTMENT_IN':'ADJUSTMENT_OUT');
+    if(!productId||!movementId||!Number.isFinite(quantity)||quantity===0)
+      return {error:'Stock event requires a stable movement ID, product ID and non-zero quantity.'};
+    return {kind:'stock',productId,movementId:String(movementId),
+      quantity,movement:{...movement,id:String(movementId),product_id:String(productId),type:movementType,quantity}};
+  }
+  if(type==='sale.created'){
+    const sale=payload.sale,items=payload.items,generatedPayments=payload.generatedCustomerPayments;
+    const paymentRows=payload.payments,paymentAllocations=payload.paymentAllocations;
+    if(!sale?.id||!sale.invoice_number||!Array.isArray(items)||!items.length)
+      return {error:'Sale event is missing its stable sale snapshot or items.'};
+    if(items.some(item=>!(item.saleItemId||item.sale_item_id||item.id)))
+      return {error:'Sale event is missing stable sale-item IDs.'};
+    if(!Array.isArray(generatedPayments)||!Array.isArray(paymentRows)||!Array.isArray(paymentAllocations))
+      return {blocked:true,error:'Sale event is missing stable payment or debt-allocation snapshots.'};
+    const normalizedItems=items.map(item=>{
+      const direct=item.itemType==='direct_amount'||item.item_type==='direct_amount'||!(item.productId||item.product_id);
+      const productId=item.productId||item.product_id||null;
+      const quantity=Number(item.quantity);
+      if(!Number.isFinite(quantity)||quantity<=0)return null;
+      return {...item,id:String(item.saleItemId||item.sale_item_id||item.id),product_id:direct?null:String(productId||''),quantity,item_type:direct?'direct_amount':'product'};
+    });
+    if(normalizedItems.some(item=>!item))return {error:'Sale contains an invalid item quantity.'};
+    for(const payment of paymentRows){
+      if(!payment?.id||String(payment.sale_id)!==String(sale.id)||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<0)
+        return {error:'Sale payment snapshot is invalid.'};
+    }
+    const paidTotal=Math.round(paymentRows.reduce((sum,row)=>sum+Number(row.amount||0),0)*100);
+    if(paidTotal!==Math.round(Number(sale.paid||0)*100))return {error:'Sale payment rows do not reconcile with the invoice paid amount.'};
+    for(const payment of generatedPayments){
+      if(!payment?.id||String(payment.source_sale_id)!==String(sale.id)||
+        String(payment.customer_id)!==String(sale.customer_id)||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)
+        return {error:'Sale-generated customer payment has invalid sale/customer linkage or amount.'};
+    }
+    if(generatedPayments.length&&!sale.customer_id)return {error:'Guest sale cannot create customer-ledger payments.'};
+    const normalizedGenerated=generatedPayments.map(payment=>({...payment,
+      allocations:paymentAllocations.filter(row=>String(row.customer_payment_id)===String(payment.id))
+        .map(row=>({saleId:row.sale_id,sale_id:row.sale_id,amount:Number(row.amount)}))
+    }));
+    return {kind:'sale',sale:{...sale,items:normalizedItems,payments:paymentRows},items:normalizedItems,
+      payments:normalizedGenerated,paymentRows,paymentAllocations};
+  }
+  if(type==='sale.updated'){
+    const revision=payload.revision, before=revision?.before, after=revision?.after;
+    if(revision?.contractVersion!==1||!Number.isSafeInteger(Number(revision.revisionNo))||Number(revision.revisionNo)<1||
+      !before?.sale?.id||!after?.sale?.id||String(before.sale.id)!==String(after.sale.id)||
+      !Array.isArray(before.items)||!Array.isArray(after.items)||!Array.isArray(before.payments)||
+      !Array.isArray(after.payments)||!Array.isArray(before.generatedCustomerPayments)||
+      !Array.isArray(after.generatedCustomerPayments)||!Array.isArray(before.paymentAllocations)||
+      !Array.isArray(after.paymentAllocations)||!before.customerLedger||!after.customerLedger||
+      !Array.isArray(before.customerLedger.customerIds)||!Array.isArray(after.customerLedger.customerIds)||
+      !Array.isArray(before.customerLedger.payments)||!Array.isArray(after.customerLedger.payments)||
+      !Array.isArray(before.customerLedger.allocations)||!Array.isArray(after.customerLedger.allocations)||
+      before.items.length>20000||after.items.length>20000||
+      before.customerLedger.payments.length>20000||after.customerLedger.payments.length>20000||
+      before.customerLedger.allocations.length>20000||after.customerLedger.allocations.length>20000)
+      return {blocked:true,error:'Sale update revision contract is incomplete, oversized or unsupported.'};
+    const normalizeItems=rows=>rows.map(item=>({...item,id:String(item.id||item.saleItemId||item.sale_item_id||''),
+      product_id:item.product_id||item.productId||null,item_type:item.item_type||item.itemType||(item.product_id||item.productId?'product':'direct_amount')}));
+    const normalizedBefore={...before,items:normalizeItems(before.items)};
+    const normalizedAfter={...after,items:normalizeItems(after.items)};
+    if(normalizedBefore.items.some(item=>!item.id||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0)||
+      normalizedAfter.items.some(item=>!item.id||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0))
+      return {error:'Sale revision contains invalid or unstable sale-item rows.'};
+    return {kind:'sale-update',revision:{...revision,before:normalizedBefore,after:normalizedAfter}};
+  }
+  if(type==='sale.cancelled'){
+    const sale=payload.sale;
+    if(!sale?.id)return {error:'Sale cancellation is missing its sale identifier.'};
+    return {kind:'sale-cancel',sale};
+  }
+  if(type==='return.created'){
+    const ret=payload.return,saleId=payload.saleId||ret?.sale_id,items=payload.items;
+    if(!ret?.id||!saleId||!Array.isArray(items)||!items.length)return {error:'Return event is missing its return and item snapshots.'};
+    if(!Number.isFinite(Number(ret.total))||Number(ret.total)<0)
+      return {error:'Return total must be a valid non-negative amount.'};
+    if(items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||
+      !Number.isFinite(Number(item.refundTotal??item.refund_total??0))||Number(item.refundTotal??item.refund_total??0)<0))
+      return {error:'Return item requires stable IDs, a positive quantity and a valid refund amount.'};
+    return {kind:'return',return:{...ret,sale_id:saleId,items},saleId,items};
+  }
+  if(type==='product.returned'){
+    const returns=payload.return?.returns;
+    if(!Array.isArray(returns)||!returns.length)return {error:'Product return event is missing return snapshots.'};
+    const patches=returns.map(ret=>({return:ret,saleId:ret.sale_id,items:ret.items}));
+    if(patches.some(x=>!x.return?.id||!x.saleId||!Array.isArray(x.items)||!x.items.length||
+      !Number.isFinite(Number(x.return.total))||Number(x.return.total)<0||
+      x.items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||
+        !Number.isFinite(Number(item.refundTotal??item.refund_total??0))||Number(item.refundTotal??item.refund_total??0)<0)))
+      return {error:'Product return contains an incomplete return or item snapshot.'};
+    return {kind:'returns',returns:patches};
+  }
+  if(type.startsWith('customer_payment.')){
+    const payment=payload.payment,customerId=payload.customerId;
+    if(!customerId||!payment?.id)return {error:'Customer payment event is missing stable IDs.'};
+    if(type!=='customer_payment.deleted'&&(!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0))
+      return {error:'Customer payment amount must be positive.'};
+    if(type==='customer_payment.deleted'&&!payload.deleted)return {error:'Customer payment deletion is missing its tombstone.'};
+    if(!['customer_payment.created','customer_payment.updated','customer_payment.deleted'].includes(type))
+      return {blocked:true,error:'Unsupported customer payment event.'};
+    return {kind:'customer-payment',eventType:type,customerId,payment};
+  }
+  return {blocked:true,error:'This event requires a dedicated transactional handler.'};
+}
+
+
+function relaySnapshotValue(value,kind){
+  if(value===undefined||value===null)return null;
+  if(kind==='number'){const number=Number(value);return Number.isFinite(number)?number:'invalid:'+String(value);}
+  if(kind==='date'){const time=new Date(value).getTime();return Number.isFinite(time)?time:'invalid:'+String(value);}
+  return String(value);
+}
+function relaySnapshotRowsEqual(actual,expected,fields){
+  if(!Array.isArray(actual)||!Array.isArray(expected))return false;
+  const normalize=row=>fields.map(([field,kind])=>relaySnapshotValue(row?.[field],kind));
+  const sort=rows=>rows.map(normalize).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  return JSON.stringify(sort(actual))===JSON.stringify(sort(expected));
+}
+function relaySaleDebtContribution(sale,generatedPayments,customer){
+  if(!sale?.customer_id||customer?.is_default)return 0;
+  const invoiceDebt=Math.max(0,Number(sale.total||0)-Number(sale.paid||0));
+  const generated=(generatedPayments||[]).reduce((sum,row)=>sum+Number(row.amount||0),0);
+  return Math.round((invoiceDebt-generated)*100)/100;
+}
+
+function adjustRelayDebtorTx(tx,customerId,delta){
+  if(!customerId||!Number.isFinite(Number(delta))||Number(delta)===0)return;
+  const store=tx.objectStore('debtors');
+  const req=store.get(customerId);
+  req.onsuccess=()=>{
+    const current=req.result||null;
+    const customer=(state.customers||[]).find(row=>String(row.id)===String(customerId));
+    const balance=Math.max(0,Number(current?.balance||0)+Number(delta));
+    store.put({...(current||{}),id:customerId,name:current?.name||customer?.name||'عميل',balance});
+  };
+}
+
+async function applyOneRelayInboxEvent(event){
+  const patch=relayEventPatch(event);
+  const db=await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(RELAY_APPLIER_STORES,'readwrite');
+    const inbox=tx.objectStore('relayInbox');
+    const target=patch.store?tx.objectStore(patch.store):null;
+    const get=inbox.get(event.id);
+    let outcome='pending';
+    get.onsuccess=()=>{
+      const current=get.result;
+      if(!current||current.applyStatus==='applied'||current.applyStatus==='duplicate'){
+        outcome='applied';return;
+      }
+      if(current.applyStatus==='conflict') {outcome='conflict';return;}
+      if(patch.error){
+        inbox.put({...current,applyStatus:patch.blocked?'blocked':'conflict',applyError:patch.error,
+          appliedAt:new Date().toISOString()});
+        outcome=patch.blocked?'blocked':'conflict';return;
+      }
+      if(patch.kind==='catalog'){
+        const catalogStore=tx.objectStore('catalog');
+        const catalogReq=catalogStore.get('catalog');
+        catalogReq.onsuccess=()=>{
+          const catalog=catalogReq.result||{id:'catalog',categories:[],units:[]};
+          const rows=Array.isArray(catalog[patch.catalogType])?[...catalog[patch.catalogType]]:[];
+          const index=rows.findIndex(row=>String(row.id)===String(patch.row.id));
+          if(patch.row.active===false){
+            if(index>=0)rows.splice(index,1);
+          }else if(index>=0)rows[index]={...rows[index],...patch.row};
+          else rows.push(patch.row);
+          catalogStore.put({...catalog,[patch.catalogType]:rows});
+          inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+          outcome='applied';
+        };
+        return;
+      }
+      if(patch.kind==='stock'){
+        const movementStore=tx.objectStore('inventoryMovements');
+        const movementReq=movementStore.get(patch.movementId);
+        movementReq.onsuccess=()=>{
+          const existingMovement=movementReq.result||null;
+          if(existingMovement){
+            if(String(existingMovement.product_id)!==String(patch.productId)||
+              String(existingMovement.type)!==String(patch.movement.type)||
+              Number(existingMovement.quantity)!==patch.quantity){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Stock movement ID already exists with different data.',appliedAt:new Date().toISOString()});
+              outcome='conflict';return;
+            }
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+            outcome='applied';return;
+          }
+          const productReq=tx.objectStore('products').get(patch.productId);
+          productReq.onsuccess=()=>{
+            const product=productReq.result;
+            if(!product){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Stock adjustment references a product not present locally.',appliedAt:new Date().toISOString()});
+              outcome='conflict';return;
+            }
+            const eventAt=Date.parse(event.created_at||patch.movement.created_at||'');
+            const productAt=Date.parse(product.updated_at||product.updatedAt||'');
+            if(Number.isFinite(eventAt)&&Number.isFinite(productAt)&&productAt>=eventAt){
+              inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString(),
+                applyNote:'Stock snapshot is at least as recent as this movement.'});
+              outcome='applied';return;
+            }
+            const stock=Number(product.current_stock??product.currentStock??0);
+            const next=stock+patch.quantity;
+            if(!Number.isFinite(stock)||next<0){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Stock adjustment would make local stock negative.',appliedAt:new Date().toISOString()});
+              outcome='conflict';return;
+            }
+            tx.objectStore('products').put({...product,current_stock:next});
+            movementStore.put({...patch.movement,appliedAt:new Date().toISOString()});
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+            outcome='applied';
+          };
+        };
+        return;
+      }
+      if(patch.kind==='customer-payment'){
+        const customerReq=tx.objectStore('customers').get(patch.customerId);
+        const paymentStore=tx.objectStore('customerPayments');
+        const paymentReq=paymentStore.get(patch.payment.id);
+        let customerRow=null,oldPayment=null;
+        customerReq.onsuccess=()=>{customerRow=customerReq.result||null;};
+        paymentReq.onsuccess=()=>{oldPayment=paymentReq.result||null;};
+        const settle=()=>{
+          if(customerReq.readyState!=='done'||paymentReq.readyState!=='done')return;
+          if(!customerRow){
+            inbox.put({...current,applyStatus:'conflict',applyError:'Payment references a customer not present locally.',appliedAt:new Date().toISOString()});
+            outcome='conflict';return;
+          }
+          if(patch.eventType==='customer_payment.created'){
+            if(oldPayment){
+              if(String(oldPayment.customer_id)!==String(patch.customerId)||Number(oldPayment.amount)!==Number(patch.payment.amount)||oldPayment.source_sale_id){
+                inbox.put({...current,applyStatus:'conflict',applyError:'Customer payment ID already exists with different financial data.',appliedAt:new Date().toISOString()});outcome='conflict';return;
+              }
+              inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});outcome='applied';return;
+            }
+            const row={...patch.payment,customer_id:patch.customerId};
+            paymentStore.put(row);
+            adjustRelayDebtorTx(tx,patch.customerId,-Number(row.amount));
+          }else if(patch.eventType==='customer_payment.updated'){
+            if(!oldPayment||String(oldPayment.customer_id)!==String(patch.customerId)||oldPayment.source_sale_id){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Manual customer payment to update is missing or is sale-generated.',appliedAt:new Date().toISOString()});outcome='conflict';return;
+            }
+            const row={...oldPayment,...patch.payment,customer_id:patch.customerId};
+            paymentStore.put(row);
+            adjustRelayDebtorTx(tx,patch.customerId,Number(oldPayment.amount)-Number(row.amount));
+          }else{
+            if(!oldPayment){
+              inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString(),applyNote:'Payment already deleted.'});outcome='applied';return;
+            }
+            if(String(oldPayment.customer_id)!==String(patch.customerId)||oldPayment.source_sale_id){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Cannot delete a missing, mismatched, or sale-generated customer payment.',appliedAt:new Date().toISOString()});outcome='conflict';return;
+            }
+            paymentStore.delete(patch.payment.id);
+            adjustRelayDebtorTx(tx,patch.customerId,Number(oldPayment.amount));
+          }
+          inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});outcome='applied';
+        };
+        customerReq.onsuccess=()=>{customerRow=customerReq.result||null;settle();};
+        paymentReq.onsuccess=()=>{oldPayment=paymentReq.result||null;settle();};
+        return;
+      }
+      if(patch.kind==='sale-cancel'){
+        const salesStore=tx.objectStore('sales');
+        const saleReq=salesStore.get(patch.sale.id);
+        saleReq.onsuccess=()=>{
+          const sale=saleReq.result;
+          if(!sale){
+            inbox.put({...current,applyStatus:'conflict',applyError:'Cannot cancel a sale that is not present locally.',appliedAt:new Date().toISOString()});outcome='conflict';return;
+          }
+          if(sale.status==='cancelled'){
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString(),applyNote:'Sale already cancelled.'});outcome='applied';return;
+          }
+          if(sale.status==='returned'||sale.status==='partially_returned'){
+            inbox.put({...current,applyStatus:'conflict',applyError:'Sale snapshot already records returns; local return history is required before cancellation.',appliedAt:new Date().toISOString()});outcome='conflict';return;
+          }
+          const returnsReq=tx.objectStore('returns').getAll();
+          returnsReq.onsuccess=()=>{
+            if(returnsReq.result.some(row=>String(row.sale_id)===String(sale.id))){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Cannot cancel a sale after a return has been recorded.',appliedAt:new Date().toISOString()});outcome='conflict';return;
+            }
+            const items=Array.isArray(sale.items)?sale.items:[];
+            const productLines=items.filter(item=>(item.item_type||item.itemType)!=='direct_amount'&&(item.product_id||item.productId));
+            const productRows=new Map();let remaining=productLines.length;let invalid='';
+            const finish=()=>{
+              if(remaining!==0)return;
+              if(invalid){
+                inbox.put({...current,applyStatus:'conflict',applyError:invalid,appliedAt:new Date().toISOString()});outcome='conflict';return;
+              }
+              for(const item of productLines){
+                const productId=item.product_id||item.productId,product=productRows.get(String(productId));
+                const quantity=Number(item.quantity);
+                const movementId='sale-cancel:'+sale.id+':'+String(item.id||item.sale_item_id||item.saleItemId);
+                tx.objectStore('products').put({...product,current_stock:Number(product.current_stock??product.currentStock??0)+quantity});
+                tx.objectStore('inventoryMovements').put({id:movementId,product_id:productId,type:'CANCEL',quantity,reference_type:'sale',reference_id:sale.id,created_at:new Date().toISOString()});
+              }
+              const paymentsReq=tx.objectStore('customerPayments').getAll();
+              paymentsReq.onsuccess=()=>{
+                let removedAmount=0;
+                for(const payment of paymentsReq.result){
+                  if(String(payment.source_sale_id||'')===String(sale.id)){
+                    removedAmount+=Number(payment.amount||0);tx.objectStore('customerPayments').delete(payment.id);
+                  }
+                }
+                const updated={...sale,status:'cancelled',cancelled_at:patch.sale.cancelled_at||new Date().toISOString(),cancel_reason:patch.sale.cancel_reason||'إلغاء الفاتورة'};
+                salesStore.put(updated);
+                if(sale.customer_id)adjustRelayDebtorTx(tx,sale.customer_id,-Math.max(0,Number(sale.total||0)-Number(sale.paid||0))+removedAmount);
+                inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});outcome='applied';
+              };
+            };
+            for(const item of productLines){
+              const productId=item.product_id||item.productId;
+              const req=tx.objectStore('products').get(productId);
+              req.onsuccess=()=>{
+                if(!req.result)invalid='Cannot restore sale stock because product '+productId+' is missing.';
+                else productRows.set(String(productId),req.result);
+                remaining--;finish();
+              };
+            }
+            finish();
+          };
+        };
+        return;
+      }
+      if(patch.kind==='return'||patch.kind==='returns'){
+        const patches=patch.kind==='return'?[patch]:patch.returns;
+        let index=0,failed=false;
+        const fail=message=>{
+          if(failed)return;failed=true;
+          inbox.put({...current,applyStatus:'conflict',applyError:message,appliedAt:new Date().toISOString()});outcome='conflict';
+        };
+        const nextReturn=()=>{
+          if(failed)return;
+          if(index>=patches.length){
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});outcome='applied';return;
+          }
+          const itemPatch=patches[index++];
+          const ret=itemPatch.return,saleId=itemPatch.saleId;
+          const saleReq=tx.objectStore('sales').get(saleId);
+          saleReq.onsuccess=()=>{
+            const sale=saleReq.result;
+            if(!sale||sale.status==='cancelled'){fail('Return references a missing or cancelled sale.');return;}
+            const returnStore=tx.objectStore('returns');
+            const existingReq=returnStore.get(ret.id);
+            existingReq.onsuccess=()=>{
+              if(existingReq.result){
+                const priorReturn=existingReq.result;
+                const same=String(priorReturn.sale_id)===String(saleId)&&
+                  Number(priorReturn.total)===Number(ret.total)&&
+                  JSON.stringify((priorReturn.items||[]).map(x=>[String(x.saleItemId||x.sale_item_id),Number(x.quantity)]).sort())===
+                  JSON.stringify((itemPatch.items||[]).map(x=>[String(x.saleItemId||x.sale_item_id),Number(x.quantity)]).sort());
+                if(!same){fail('Return ID already exists with different sale, total, or returned quantities.');return;}
+                nextReturn();return;
+              }
+              const allReturnsReq=returnStore.getAll();
+              allReturnsReq.onsuccess=()=>{
+                const previous=allReturnsReq.result;
+                const saleItems=Array.isArray(sale.items)?sale.items:[];
+                const validated=[];
+                for(const item of itemPatch.items){
+                  const sold=saleItems.find(line=>String(line.id||line.sale_item_id||line.saleItemId)===String(item.saleItemId));
+                  if(!sold||(sold.item_type||sold.itemType)==='direct_amount'||
+                    String(sold.product_id||sold.productId)!==String(item.productId)){
+                    fail('Return item does not match a product line in the original sale.');return;
+                  }
+                  const prior=previous.filter(row=>String(row.sale_id)===String(saleId))
+                    .flatMap(row=>row.items||[]).filter(line=>String(line.saleItemId||line.sale_item_id)===String(item.saleItemId))
+                    .reduce((sum,line)=>sum+Number(line.quantity||0),0);
+                  const quantity=Number(item.quantity),soldQuantity=Number(sold.quantity);
+                  if(!Number.isFinite(quantity)||quantity<=0||prior+quantity>soldQuantity){
+                    fail('Return quantity exceeds the remaining quantity sold.');return;
+                  }
+                  validated.push({...item,quantity,product_id:item.productId,
+                    unit_price:Number(item.unitPrice??item.unit_price??sold.unit_price??sold.price??0),
+                    line_total:Number(item.lineTotal??item.line_total??0),
+                    refund_total:Number(item.refundTotal??item.refund_total??0)});
+                }
+                const productRows=new Map();let remaining=validated.length;let bad='';
+                const commitReturn=()=>{
+                  if(remaining!==0||failed)return;
+                  if(bad){fail(bad);return;}
+                  for(const item of validated){
+                    const product=productRows.get(String(item.product_id));
+                    tx.objectStore('products').put({...product,current_stock:Number(product.current_stock??product.currentStock??0)+item.quantity});
+                    const movementId='return:'+ret.id+':'+String(item.saleItemId);
+                    tx.objectStore('inventoryMovements').put({id:movementId,product_id:item.product_id,type:'RETURN',quantity:item.quantity,reference_type:'return',reference_id:ret.id,created_at:new Date().toISOString()});
+                  }
+                  returnStore.put({...ret,id:ret.id,sale_id:saleId,customer_id:sale.customer_id||null,items:validated,total:Number(ret.total||0)});
+                  const totalReturned=previous.filter(row=>String(row.sale_id)===String(saleId)).reduce((sum,row)=>sum+Number(row.total||0),0)+Number(ret.total||0);
+                  const soldProductLines=saleItems.filter(line=>(line.item_type||line.itemType)!=='direct_amount'&&(line.product_id||line.productId));
+                  const allReturned=soldProductLines.length>0&&soldProductLines.every(line=>{
+                    const soldId=String(line.id||line.sale_item_id||line.saleItemId);
+                    const amount=previous.filter(row=>String(row.sale_id)===String(saleId)).flatMap(row=>row.items||[])
+                      .filter(x=>String(x.saleItemId||x.sale_item_id)===soldId).reduce((sum,x)=>sum+Number(x.quantity||0),0)
+                      +validated.filter(x=>String(x.saleItemId)===soldId).reduce((sum,x)=>sum+x.quantity,0);
+                    return amount>=Number(line.quantity||0);
+                  });
+                  salesStore.put({...sale,status:allReturned?'returned':'partially_returned'});
+                  if(sale.customer_id)adjustRelayDebtorTx(tx,sale.customer_id,-Number(ret.total||0));
+                  nextReturn();
+                };
+                for(const item of validated){
+                  const req=tx.objectStore('products').get(item.product_id);
+                  req.onsuccess=()=>{if(!req.result)bad='Returned product '+item.product_id+' is missing.';else productRows.set(String(item.product_id),req.result);remaining--;commitReturn();};
+                }
+              };
+            };
+          };
+        };
+        nextReturn();
+        return;
+      }
+      if(patch.kind==='sale'){
+        const sale=patch.sale;
+        const salesStore=tx.objectStore('sales');
+        const existingSaleReq=salesStore.get(sale.id);
+        existingSaleReq.onsuccess=()=>{
+          const existingSale=existingSaleReq.result||null;
+          if(existingSale){
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString(),applyNote:'Sale ID already exists.'});
+            outcome='applied';return;
+          }
+          const allSalesReq=salesStore.getAll();
+          allSalesReq.onsuccess=()=>{
+            if(allSalesReq.result.some(row=>String(row.invoice_number||'')===String(sale.invoice_number)&&String(row.id)!==String(sale.id))){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Invoice number already belongs to a different local sale.',appliedAt:new Date().toISOString()});
+              outcome='conflict';return;
+            }
+            const existingPaymentsReq=tx.objectStore('customerPayments').getAll();
+            existingPaymentsReq.onsuccess=()=>{
+              const paymentRows=new Map(existingPaymentsReq.result.map(row=>[String(row.id),row]));
+              for(const payment of patch.payments){
+                const prior=paymentRows.get(String(payment.id));
+                if(prior&&(String(prior.customer_id)!==String(payment.customer_id)||
+                  String(prior.source_sale_id)!==String(sale.id)||Number(prior.amount)!==Number(payment.amount))){
+                  inbox.put({...current,applyStatus:'conflict',applyError:'Generated customer payment ID already exists with different data.',appliedAt:new Date().toISOString()});
+                  outcome='conflict';return;
+                }
+              }
+              const productIds=[...new Set(patch.items.filter(item=>item.item_type==='product').map(item=>item.product_id))];
+            const productRows=new Map();
+            let remaining=productIds.length+(sale.customer_id?1:0);
+            let invalid='';
+            const finish=()=>{
+              if(--remaining!==0)return;
+              if(invalid){
+                inbox.put({...current,applyStatus:'conflict',applyError:invalid,appliedAt:new Date().toISOString()});
+                outcome='conflict';return;
+              }
+              const decrements=new Map();
+              for(const item of patch.items){
+                if(item.item_type!=='product')continue;
+                decrements.set(item.product_id,(decrements.get(item.product_id)||0)+item.quantity);
+              }
+              for(const [id,quantity] of decrements){
+                const product=productRows.get(id);
+                const stock=Number(product.current_stock??product.currentStock??0);
+                if(!Number.isFinite(stock)||stock<quantity){
+                  invalid='Sale rejected: local stock is insufficient for product '+id+'.';break;
+                }
+              }
+              if(invalid){
+                inbox.put({...current,applyStatus:'conflict',applyError:invalid,appliedAt:new Date().toISOString()});
+                outcome='conflict';return;
+              }
+              for(const [id,quantity] of decrements){
+                const product=productRows.get(id);
+                tx.objectStore('products').put({...product,current_stock:Number(product.current_stock??product.currentStock??0)-quantity});
+                for(const item of patch.items.filter(line=>line.item_type==='product'&&line.product_id===id)){
+                  const movementId='sale:'+sale.id+':'+item.id;
+                  tx.objectStore('inventoryMovements').put({id:movementId,product_id:id,type:'SALE',quantity:-item.quantity,reference_type:'sale',reference_id:sale.id,created_at:sale.created_at||null});
+                }
+              }
+              salesStore.put({...sale,items:patch.items,payments:patch.paymentRows||[]});
+              let generatedAmount=0;
+              for(const payment of patch.payments){
+                const prior=paymentRows.get(String(payment.id));
+                if(!prior)tx.objectStore('customerPayments').put(payment);
+                generatedAmount+=Number(payment.amount||0);
+              }
+              if(sale.customer_id)adjustRelayDebtorTx(tx,sale.customer_id,Math.max(0,Number(sale.total||0)-Number(sale.paid||0))-generatedAmount);
+              inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+              outcome='applied';
+            };
+            for(const id of productIds){
+              const req=tx.objectStore('products').get(id);
+              req.onsuccess=()=>{
+                if(!req.result)invalid='Sale references product '+id+' that is not present locally.';
+                else productRows.set(id,req.result);
+                finish();
+              };
+            }
+            if(sale.customer_id){
+              const req=tx.objectStore('customers').get(sale.customer_id);
+              req.onsuccess=()=>{if(!req.result)invalid='Sale references a customer not present locally.';finish();};
+            }
+            if(remaining===0){remaining=1;finish();}
+            };
+          };
+        };
+        return;
+      }
+
+      if(patch.kind==='sale-update'){
+        const revision=patch.revision,before=revision.before,after=revision.after;
+        const saleId=String(after.sale.id),salesStore=tx.objectStore('sales');
+        const saleReq=salesStore.get(saleId),customerPaymentsStore=tx.objectStore('customerPayments');
+        const allPaymentsReq=customerPaymentsStore.getAll(),returnsReq=tx.objectStore('returns').getAll();
+        let saleRow=null,allPaymentRows=null,returnRows=null;
+        const applyFailure=message=>{
+          inbox.put({...current,applyStatus:'conflict',applyError:message,appliedAt:new Date().toISOString()});
+          outcome='conflict';
+        };
+        const startApply=()=>{
+          if(saleReq.readyState!=='done'||allPaymentsReq.readyState!=='done'||returnsReq.readyState!=='done')return;
+          if(!saleRow){applyFailure('Sale revision references a sale that is not present locally.');return;}
+          if(saleRow.status==='cancelled'){applyFailure('Cannot revise a cancelled sale.');return;}
+          if(Number(saleRow.sync_revision_no||0)+1!==Number(revision.revisionNo)){
+            applyFailure('Sale revision is out of order; local revision is '+Number(saleRow.sync_revision_no||0)+'.');return;
+          }
+          if(String(saleRow.invoice_number)!==String(after.sale.invoice_number)){
+            applyFailure('Sale revision cannot change the invoice number.');return;
+          }
+          if((returnRows||[]).some(row=>String(row.sale_id)===saleId)){
+            applyFailure('Sale update is blocked because return history exists for this invoice.');return;
+          }
+          const saleFields=[['id','id'],['invoice_number','text'],['customer_id','text'],['payment_method','text'],
+            ['subtotal','number'],['discount','number'],['total','number'],['paid','number'],['change_amount','number'],
+            ['status','text'],['created_at','date']];
+          if(!relaySnapshotRowsEqual([saleRow],[before.sale],saleFields)){
+            applyFailure('Sale header differs from the revision before-snapshot.');return;
+          }
+          const normalizeItem=row=>({...row,id:String(row.id||row.saleItemId||row.sale_item_id||''),
+            sale_id:String(row.sale_id||saleId),product_id:row.product_id||row.productId||null,
+            product_name:row.product_name||row.name||'',unit_price:row.unit_price??row.unitPrice??row.price??0,
+            purchase_price:row.purchase_price??row.purchasePrice??0,line_total:row.line_total??row.lineTotal??0,
+            item_type:row.item_type||row.itemType||((row.product_id||row.productId)?'product':'direct_amount')});
+          const currentItems=(Array.isArray(saleRow.items)?saleRow.items:[]).map(normalizeItem);
+          const beforeItems=before.items.map(normalizeItem);
+          const itemFields=[['id','id'],['sale_id','id'],['product_id','text'],['product_name','text'],['barcode','text'],
+            ['unit_price','number'],['purchase_price','number'],['quantity','number'],['line_total','number'],['item_type','text']];
+          if(!relaySnapshotRowsEqual(currentItems,beforeItems,itemFields)){
+            applyFailure('Sale items differ from the revision before-snapshot.');return;
+          }
+          const paymentFields=[['id','id'],['sale_id','id'],['method','text'],['amount','number'],['created_at','date']];
+          if(!relaySnapshotRowsEqual(saleRow.payments||[],before.payments,paymentFields)){
+            applyFailure('Sale payment rows differ from the revision before-snapshot.');return;
+          }
+          const currentGenerated=(allPaymentRows||[]).filter(row=>String(row.source_sale_id||'')===saleId);
+          const generatedFields=[['id','id'],['customer_id','text'],['amount','number'],['note','text'],['source_sale_id','id'],['created_at','date']];
+          if(!relaySnapshotRowsEqual(currentGenerated,before.generatedCustomerPayments,generatedFields)){
+            applyFailure('Generated customer payments differ from the revision before-snapshot.');return;
+          }
+          const oldCustomerScope=saleRow.customer_id?String(saleRow.customer_id):null;
+          const newCustomerScope=after.sale.customer_id?String(after.sale.customer_id):null;
+          const expectedCustomerScope=[...new Set([oldCustomerScope,newCustomerScope].filter(Boolean))].sort();
+          if(JSON.stringify(before.customerLedger.customerIds.map(String).sort())!==JSON.stringify(expectedCustomerScope)||
+            JSON.stringify(after.customerLedger.customerIds.map(String).sort())!==JSON.stringify(expectedCustomerScope)){
+            applyFailure('Sale revision customer-ledger scope is inconsistent.');return;
+          }
+          const currentLedgerPayments=(allPaymentRows||[]).filter(row=>expectedCustomerScope.includes(String(row.customer_id)));
+          const currentLedgerPaymentIds=new Set(currentLedgerPayments.map(row=>String(row.id)));
+          const allPaymentsById=new Map((allPaymentRows||[]).map(row=>[String(row.id),row]));
+          if(!relaySnapshotRowsEqual(currentLedgerPayments,before.customerLedger.payments,generatedFields)){
+            applyFailure('Affected customer ledger payments differ from the revision before-snapshot.');return;
+          }
+          const allocationFields=[['customer_payment_id','id'],['sale_id','id'],['amount','number']];
+          // Older Android clients may have applied payment events without a full
+          // allocation refresh. Verify the complete payment rows above, then
+          // replace allocations from the authoritative after-ledger snapshot.
+
+          const newCustomerId=after.sale.customer_id?String(after.sale.customer_id):null;
+          const customersReq=tx.objectStore('customers').getAll(),productsReq=tx.objectStore('products').getAll(),
+            salesReq=tx.objectStore('sales').getAll();
+          let customersRows=null,productsRows=null,salesRows=null,lookups=0;
+          const finishLookups=()=>{
+            if(++lookups!==3)return;
+            const customers=new Map((customersRows||[]).map(row=>[String(row.id),row]));
+            const products=new Map((productsRows||[]).map(row=>[String(row.id),row]));
+            const newCustomer=newCustomerId?customers.get(newCustomerId):null;
+            const oldCustomerId=saleRow.customer_id?String(saleRow.customer_id):null;
+            const oldCustomer=oldCustomerId?customers.get(oldCustomerId):null;
+            if(newCustomerId&&!newCustomer){applyFailure('Sale revision references a customer not present locally.');return;}
+            if(oldCustomerId&&!oldCustomer){applyFailure('Existing sale customer is missing from the local ledger.');return;}
+            const quantityMap=items=>{
+              const map=new Map();
+              for(const item of items){
+                const row=normalizeItem(item),productId=row.product_id;
+                if(row.item_type!=='product'||!productId)continue;
+                const quantity=Number(row.quantity);
+                if(!Number.isFinite(quantity)||quantity<=0)return null;
+                map.set(String(productId),(map.get(String(productId))||0)+quantity);
+              }
+              return map;
+            };
+            const oldQuantities=quantityMap(before.items),newQuantities=quantityMap(after.items);
+            if(!oldQuantities||!newQuantities){applyFailure('Sale revision contains an invalid product quantity.');return;}
+            const productIds=[...new Set([...oldQuantities.keys(),...newQuantities.keys()])];
+            const stockDeltas=new Map();
+            for(const productId of productIds){
+              const product=products.get(productId);
+              if(!product){applyFailure('Sale revision references product '+productId+' not present locally.');return;}
+              const delta=(oldQuantities.get(productId)||0)-(newQuantities.get(productId)||0);
+              const stock=Number(product.current_stock??product.currentStock??0);
+              if(!Number.isFinite(stock)||stock+delta<0){applyFailure('Sale revision would make stock negative for product '+productId+'.');return;}
+              stockDeltas.set(productId,delta);
+            }
+            const cents=value=>Math.round(Number(value||0)*100);
+            if(after.sale.status!=='completed'||!Number.isFinite(Number(after.sale.subtotal))||
+              cents(after.sale.subtotal)<0||!Number.isFinite(Number(after.sale.discount))||
+              cents(after.sale.discount)<0||cents(after.sale.discount)>cents(after.sale.subtotal)||
+              cents(after.sale.total)!==cents(after.sale.subtotal)-cents(after.sale.discount)||
+              !Number.isFinite(Number(after.sale.paid))||cents(after.sale.paid)<0){
+              applyFailure('Sale revision after-header totals or status are invalid.');return;
+            }
+            const afterItems=after.items.map(normalizeItem),afterItemIds=new Set();
+            for(const item of afterItems){
+              if(!item.id||afterItemIds.has(String(item.id))||String(item.sale_id)!==saleId||
+                !Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||
+                !Number.isFinite(Number(item.line_total))||cents(item.line_total)<0||
+                !['product','direct_amount'].includes(item.item_type)||
+                (item.item_type==='product'&&!item.product_id)){
+                applyFailure('Sale revision after-items are invalid or missing stable IDs.');return;
+              }
+              afterItemIds.add(String(item.id));
+            }
+            if(afterItems.reduce((sum,item)=>sum+cents(item.line_total),0)!==cents(after.sale.subtotal)){
+              applyFailure('Sale revision line totals do not reconcile to the invoice subtotal.');return;
+            }
+            const afterPaymentIds=new Set();
+            for(const payment of after.payments){
+              if(!payment?.id||afterPaymentIds.has(String(payment.id))||String(payment.sale_id)!==saleId||
+                !Number.isFinite(Number(payment.amount))||Number(payment.amount)<0||!String(payment.method||'').trim()){
+                applyFailure('Sale revision after-payment rows are invalid.');return;
+              }
+              afterPaymentIds.add(String(payment.id));
+            }
+            const afterGeneratedIdsCheck=new Set();
+            for(const payment of after.generatedCustomerPayments){
+              if(!payment?.id||afterGeneratedIdsCheck.has(String(payment.id))||!newCustomerId||
+                String(payment.source_sale_id)!==saleId||String(payment.customer_id)!==newCustomerId||
+                !Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0){
+                applyFailure('Sale revision generated debt-settlement rows are invalid.');return;
+              }
+              afterGeneratedIdsCheck.add(String(payment.id));
+            }
+            if(after.payments.reduce((sum,row)=>sum+cents(row.amount),0)!==cents(after.sale.paid)){
+              applyFailure('Sale payment rows do not reconcile with the paid amount.');return;
+            }
+            const generatedTotal=after.generatedCustomerPayments.reduce((sum,row)=>sum+cents(row.amount),0);
+            if(generatedTotal>Math.max(0,cents(after.sale.paid)-cents(after.sale.total))){
+              applyFailure('Generated debt settlement exceeds invoice overpayment.');return;
+            }
+            const generatedIds=new Set(after.generatedCustomerPayments.map(row=>String(row.id))),allocated=new Map();
+            for(const allocation of after.paymentAllocations){
+              if(!generatedIds.has(String(allocation.customer_payment_id))||
+                !Number.isFinite(Number(allocation.amount))||Number(allocation.amount)<=0){
+                applyFailure('Sale revision contains an invalid debt allocation.');return;
+              }
+              const key=String(allocation.customer_payment_id);
+              allocated.set(key,(allocated.get(key)||0)+cents(allocation.amount));
+            }
+            for(const payment of after.generatedCustomerPayments){
+              if((allocated.get(String(payment.id))||0)>cents(payment.amount)){
+                applyFailure('Sale revision allocates more than the generated payment amount.');return;
+              }
+            }
+            for(const payment of after.generatedCustomerPayments){
+              const prior=(allPaymentRows||[]).find(row=>String(row.id)===String(payment.id));
+              if(prior&&!currentGenerated.some(row=>String(row.id)===String(payment.id))){
+                applyFailure('Generated customer payment ID is already used by another payment.');return;
+              }
+            }
+            const afterSale={...after.sale,id:saleId,items:afterItems,payments:after.payments,
+              sync_revision_no:Number(revision.revisionNo)};
+            const affectedCustomerIds=[...new Set([oldCustomerId,newCustomerId].filter(Boolean))];
+            const salesAfter=(salesRows||[]).map(row=>String(row.id)===saleId?afterSale:row);
+            const afterLedgerPayments=after.customerLedger.payments;
+            const afterLedgerPaymentIds=new Set(afterLedgerPayments.map(row=>String(row.id)));
+            const afterLedgerPaymentsById=new Map(afterLedgerPayments.map(row=>[String(row.id),row]));
+            if(afterLedgerPaymentIds.size!==afterLedgerPayments.length||
+              afterLedgerPayments.some(payment=>!payment?.id||!affectedCustomerIds.includes(String(payment.customer_id))||
+                !Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)){
+              applyFailure('Sale revision after-customer ledger payment rows are invalid.');return;
+            }
+            const beforeLedgerManualIds=before.customerLedger.payments
+              .filter(payment=>String(payment.source_sale_id||'')!==saleId).map(payment=>String(payment.id)).sort();
+            const expectedAfterLedgerIds=[...beforeLedgerManualIds,
+              ...after.generatedCustomerPayments.map(payment=>String(payment.id))].sort();
+            if(JSON.stringify(afterLedgerPayments.map(payment=>String(payment.id)).sort())!==JSON.stringify(expectedAfterLedgerIds)){
+              applyFailure('Sale revision after-customer ledger omitted or introduced unrelated customer payments.');return;
+            }
+            const generatedFromLedger=afterLedgerPayments.filter(payment=>String(payment.source_sale_id||'')===saleId);
+            if(!relaySnapshotRowsEqual(generatedFromLedger,after.generatedCustomerPayments,generatedFields)){
+              applyFailure('Sale-generated payments do not match the complete after-customer ledger.');return;
+            }
+            const afterGeneratedIds=new Set(after.generatedCustomerPayments.map(row=>String(row.id)));
+            const afterGeneratedAllocations=after.customerLedger.allocations.filter(row=>afterGeneratedIds.has(String(row.customer_payment_id)));
+            if(!relaySnapshotRowsEqual(afterGeneratedAllocations,after.paymentAllocations,allocationFields)){
+              applyFailure('Sale-generated allocations do not match the complete after-customer ledger.');return;
+            }
+            const salesById=new Map(salesAfter.map(row=>[String(row.id),row]));
+            const returnedBySale=new Map();
+            for(const ret of (returnRows||[])){
+              const key=String(ret.sale_id);
+              returnedBySale.set(key,(returnedBySale.get(key)||0)+Number(ret.total||0));
+            }
+            const allocatedByPayment=new Map(),allocatedBySale=new Map(),allocationKeys=new Set();
+            for(const allocation of after.customerLedger.allocations){
+              const paymentId=String(allocation.customer_payment_id),saleKey=String(allocation.sale_id);
+              const amount=Number(allocation.amount),key=paymentId+':'+saleKey;
+              const paymentRow=afterLedgerPaymentsById.get(paymentId);
+              const saleRowForAllocation=salesById.get(saleKey);
+              if(!afterLedgerPaymentIds.has(paymentId)||!saleRowForAllocation||
+                String(saleRowForAllocation.customer_id||'')!==String(paymentRow?.customer_id||'')||
+                saleRowForAllocation.status==='cancelled'||
+                !Number.isFinite(amount)||amount<=0||allocationKeys.has(key)){
+                applyFailure('Sale revision contains an invalid or duplicate customer ledger allocation.');return;
+              }
+              allocationKeys.add(key);
+              allocatedByPayment.set(paymentId,(allocatedByPayment.get(paymentId)||0)+cents(amount));
+              allocatedBySale.set(saleKey,(allocatedBySale.get(saleKey)||0)+cents(amount));
+            }
+            for(const payment of afterLedgerPayments){
+              if((allocatedByPayment.get(String(payment.id))||0)>cents(payment.amount)){
+                applyFailure('Sale revision allocates more than a customer payment amount.');return;
+              }
+              const prior=allPaymentsById.get(String(payment.id));
+              if(prior&&!currentLedgerPaymentIds.has(String(payment.id))){
+                applyFailure('Customer payment ID is already used outside the affected customer ledger.');return;
+              }
+            }
+            for(const [saleKey,allocatedAmount] of allocatedBySale){
+              const sale=salesById.get(saleKey);
+              const outstanding=Math.max(0,cents(sale.total)-cents(sale.paid)-cents(returnedBySale.get(saleKey)||0));
+              if(allocatedAmount>outstanding){
+                applyFailure('Sale revision allocates more than the outstanding customer debt.');return;
+              }
+            }
+            const allocationRowsByPayment=new Map();
+            for(const allocation of after.customerLedger.allocations){
+              const key=String(allocation.customer_payment_id);
+              if(!allocationRowsByPayment.has(key))allocationRowsByPayment.set(key,[]);
+              allocationRowsByPayment.get(key).push({saleId:String(allocation.sale_id),sale_id:String(allocation.sale_id),amount:Number(allocation.amount)});
+            }
+            const nextLedgerPayments=afterLedgerPayments.map(payment=>({...payment,
+              allocations:allocationRowsByPayment.get(String(payment.id))||[]
+            }));
+            for(const row of currentLedgerPayments)customerPaymentsStore.delete(row.id);
+            for(const payment of nextLedgerPayments)customerPaymentsStore.put(payment);
+            for(const [productId,delta] of stockDeltas){
+              if(delta===0)continue;
+              const product=products.get(productId);
+              tx.objectStore('products').put({...product,current_stock:Number(product.current_stock??product.currentStock??0)+delta});
+              const movementId='sale-update:'+String(event.operation_id)+':'+productId;
+              tx.objectStore('inventoryMovements').put({id:movementId,product_id:productId,type:'EDIT_SYNC',
+                quantity:delta,reference_type:'sale',reference_id:saleId,created_at:event.created_at||new Date().toISOString()});
+            }
+            salesStore.put(afterSale);
+            const oldContribution=relaySaleDebtContribution(saleRow,currentGenerated,oldCustomer);
+            const newContribution=relaySaleDebtContribution(afterSale,after.generatedCustomerPayments,newCustomer);
+            if(oldCustomerId===newCustomerId){
+              if(oldCustomerId)adjustRelayDebtorTx(tx,oldCustomerId,newContribution-oldContribution);
+            }else{
+              if(oldCustomerId)adjustRelayDebtorTx(tx,oldCustomerId,-oldContribution);
+              if(newCustomerId)adjustRelayDebtorTx(tx,newCustomerId,newContribution);
+            }
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+            outcome='applied';
+          };
+          customersReq.onsuccess=()=>{customersRows=customersReq.result||[];finishLookups();};
+          productsReq.onsuccess=()=>{productsRows=productsReq.result||[];finishLookups();};
+          salesReq.onsuccess=()=>{salesRows=salesReq.result||[];finishLookups();};
+        };
+        saleReq.onsuccess=()=>{saleRow=saleReq.result||null;startApply();};
+        allPaymentsReq.onsuccess=()=>{allPaymentRows=allPaymentsReq.result||[];startApply();};
+        returnsReq.onsuccess=()=>{returnRows=returnsReq.result||[];startApply();};
+        return;
+      }
+
+            const row=patch.row;
+      const existingReq=target.get(row.id);
+      existingReq.onsuccess=()=>{
+        const existing=existingReq.result||null;
+        let next={...(existing||{}),...row,id:row.id,local_pending:false,relay_pending:false};
+        // Absolute stock values from ordinary product edits are not authoritative
+        // for mobile stock. Stock moves only through separately validated events.
+        const incomingAt=Date.parse(row.updated_at||row.updatedAt||event.created_at||'');
+        const existingAt=Date.parse(existing?.updated_at||existing?.updatedAt||existing?.created_at||'');
+        if(existing&&Number.isFinite(incomingAt)&&Number.isFinite(existingAt)&&incomingAt<existingAt){
+          // A snapshot fetched from the Windows API may be newer than an older
+          // relay event still present on the server. Keep the newer local row.
+          inbox.put({...current,applyStatus:'applied',applyError:null,
+            appliedAt:new Date().toISOString(),applyNote:'Older than the cached snapshot.'});
+          outcome='applied';return;
+        }
+        if(patch.store==='products'&&existing){
+          // Stock is never overwritten by product metadata events, including
+          // delayed product.created events after a full bootstrap.
+          next.current_stock=existing.current_stock;
+        }
+        if(patch.store==='products'&&patch.openingStockMovement){
+          const movement=patch.openingStockMovement;
+          const movementStore=tx.objectStore('inventoryMovements');
+          const movementReq=movementStore.get(movement.id);
+          movementReq.onsuccess=()=>{
+            const oldMovement=movementReq.result||null;
+            if(oldMovement&&(String(oldMovement.product_id)!==String(row.id)||
+                String(oldMovement.type)!=='OPENING'||Number(oldMovement.quantity)!==Number(movement.quantity))){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Opening stock movement ID already exists with different data.',appliedAt:new Date().toISOString()});
+              outcome='conflict';return;
+            }
+            target.put(next);
+            if(!oldMovement)movementStore.put({...movement,appliedAt:new Date().toISOString()});
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString()});
+            outcome='applied';
+          };
+          return;
+        }
+        target.put(next);
+        inbox.put({...current,applyStatus:'applied',applyError:null,
+          appliedAt:new Date().toISOString()});
+        outcome='applied';
+      };
+    };
+    tx.oncomplete=()=>resolve(outcome);
+    tx.onerror=()=>reject(tx.error||new Error('Relay event transaction failed.'));
+    tx.onabort=()=>reject(tx.error||new Error('Relay event transaction aborted.'));
+  });
+}
+
+async function applyPendingRelayInbox(limit=100){
+  if(relayApplyBusy)return {applied:0,conflicts:0};
+  relayApplyBusy=true;
+  let applied=0,conflicts=0;
+  try{
+    const rows=(await all('relayInbox'))
+      .filter(row=>row.applyStatus==='pending'||row.applyStatus==='blocked'||row.applyStatus==='conflict')
+      .sort((a,b)=>Number(a.sequence)-Number(b.sequence))
+      .slice(0,Math.max(1,Math.min(500,Number(limit)||100)));
+    for(const row of rows){
+      const outcome=await applyOneRelayInboxEvent(row);
+      if(outcome==='applied')applied++;
+      else{
+        // Relay order is authoritative. A blocked/conflicted earlier event
+        // must stop later events from mutating stock or financial cache state.
+        conflicts++;
+        break;
+      }
+    }
+    if(applied){
+      const cachedCatalog=await get('catalog');
+      if(cachedCatalog)catalogCache={categories:cachedCatalog.categories||[],units:cachedCatalog.units||[]};
+      if(rows.some(row=>/^category\.|^unit\./.test(String(row.event_type||'')))){
+        await loadCatalogMobile().catch(()=>{});
+        await loadCatalogs().catch(()=>{});
+      }
+      state.products=await all('products');
+      state.customers=await all('customers');
+      state.expenses=await all('expenses');
+      state.sales=await all('sales');
+      state.debtors=await all('debtors');
+    }
+    return {applied,conflicts};
+  }finally{relayApplyBusy=false}
+}
+
+function relayClaims(tokenValue){
+  try{const part=String(tokenValue||'').split('.')[1];if(!part)return null;const value=part.replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(atob(value+'='.repeat((4-value.length%4)%4)))}catch{return null}
+}
+function relayEventForQueueRow(row,auth){
+  const payload=row?.payload||{},userId=String(auth?.userId||auth?.user?.id||'');
+  const invalid=reason=>{lastRelayQueueInvalidReason=reason;return null;};
+  lastRelayQueueInvalidReason='';
+  if(!userId)return invalid('missing_user');
+  if(!auth?.storeId)return invalid('missing_store');
+  if(!auth?.deviceId)return invalid('missing_device');
+  const queuedDeviceId=String(row.deviceId||'');
+  const authenticatedDeviceId=String(auth.deviceId);
+  // IndexedDB rows are installation-local. If the persisted device identity rotated,
+  // bind the queued event to the currently authenticated device instead of dropping it.
+  if(queuedDeviceId&&queuedDeviceId!==authenticatedDeviceId)lastRelayQueueInvalidReason='device_id_rebound';
+  let eventType='',entityType='',entityId='',eventPayload={};
+  if(row.entityType==='customer' || row.entityType==='customer_update'){
+    if(!payload.id||!String(payload.name||'').trim())return invalid('customer_fields');
+    eventType=row.entityType==='customer_update'?'customer.updated':'customer.created';entityType='customer';entityId=String(payload.id);
+    const existing=(state.customers||[]).find(item=>String(item.id)===entityId)||{};
+    eventPayload={customer:{id:String(payload.id),name:String(payload.name).trim(),phone:payload.phone||null,address:payload.address||null,note:payload.note||null,is_default:Boolean(existing.is_default),active:existing.active!==false,created_at:existing.created_at||row.createdAt,updated_at:row.createdAt}};
+  }else if(row.entityType==='sale'){
+    const items=Array.isArray(payload.items)?payload.items:[];
+    if(!items.length||!payload.invoiceNumber||!Array.isArray(payload.payments)||!payload.payments.length)return invalid('sale_fields');
+    const subtotal=items.reduce((sum,item)=>sum+Number(item.price||0)*Number(item.quantity||0),0);
+    const discount=Number(payload.discount||0),total=Math.max(0,subtotal-discount),paid=Number(payload.paid||0);
+    if(!Number.isFinite(subtotal)||!Number.isFinite(discount)||discount<0||discount>subtotal||!Number.isFinite(paid)||paid<0||(!payload.customerId&&paid<total)||(payload.customerId&&paid>total))return null;
+    const saleId=String(row.id);
+    const normalizedItems=items.map(item=>{const quantity=Number(item.quantity),price=Number(item.price||0),purchasePrice=Number(item.productPurchasePrice||0);if(!item.productId||!item.saleItemId||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(price)||price<0||!Number.isFinite(purchasePrice)||purchasePrice<0)return null;return {saleItemId:String(item.saleItemId),productId:String(item.productId),name:String(item.productName||'سلعة'),barcode:item.productBarcode||null,unitPrice:price,purchasePrice,quantity,lineTotal:Math.round(price*quantity*100)/100,itemType:'product'};});
+    if(normalizedItems.some(item=>!item)||normalizedItems.some(item=>item.productId.startsWith('local-')))return null;
+    const paymentRows=payload.payments.map(payment=>({id:String(payment.id),sale_id:saleId,method:String(payment.method||payload.paymentMethod||'cash'),amount:Number(payment.amount),created_at:row.createdAt}));
+    if(paymentRows.some(payment=>!payment.id||!Number.isFinite(payment.amount)||payment.amount<0)||Math.round(paymentRows.reduce((sum,payment)=>sum+payment.amount,0)*100)!==Math.round(paid*100))return null;
+    eventType='sale.created';entityType='sale';entityId=saleId;
+    eventPayload={sale:{id:saleId,invoice_number:String(payload.invoiceNumber),customer_id:payload.customerId||null,created_at:row.createdAt,payment_method:String(payload.paymentMethod||'cash'),subtotal,discount,total,paid,change_amount:Math.max(0,paid-total),status:'completed'},items:normalizedItems,payments:paymentRows,generatedCustomerPayments:[],paymentAllocations:[]};
+  }else if(row.entityType==='return'){
+    const ret=payload.return,saleId=String(payload.saleId||ret?.sale_id||'');
+    const sale=(state.sales||[]).find(item=>String(item.id)===saleId);
+    const items=Array.isArray(payload.items)?payload.items:[];
+    if(!sale?.cloud_relayed||!ret?.id||!saleId||!items.length)return null;
+    if(!Number.isFinite(Number(ret.total))||Number(ret.total)<0||items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||!Number.isFinite(Number(item.unitPrice))||Number(item.unitPrice)<0||!Number.isFinite(Number(item.lineTotal))||Number(item.lineTotal)<0||!Number.isFinite(Number(item.refundTotal))||Number(item.refundTotal)<0)||Math.round(items.reduce((sum,item)=>sum+Number(item.refundTotal),0)*100)!==Math.round(Number(ret.total)*100))return null;
+    eventType='return.created';entityType='return';entityId=String(ret.id);
+    eventPayload={saleId,return:{...ret,sale_id:saleId},items};
+  }else if(row.entityType==='customer_payment'){
+    const payment=payload.payment||{};
+    if(!payload.customerId||!payment.id||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)return invalid('payment_fields');
+    eventType='customer_payment.created';entityType='customer_payment';entityId=String(payment.id);
+    eventPayload={customerId:String(payload.customerId),payment:{id:String(payment.id),amount:Number(payment.amount),note:payment.note||null,user_id:null,created_at:row.createdAt}};
+  }else if(row.entityType==='product' || row.entityType==='product_update'){
+    const stock=Number(payload.stock??payload.current_stock??0);
+    if(!payload.id)return invalid('product_id_missing');
+     if(!String(payload.name||'').trim())return invalid('product_name_missing');
+     if(!Number.isFinite(stock)||stock<0)return invalid('product_stock_invalid');
+    eventType=row.entityType==='product_update'?'product.updated':'product.created';entityType='product';entityId=String(payload.id);
+    const barcode=payload.barcode||null;
+    const barcodes=[...new Set([barcode,...(Array.isArray(payload.barcodes)?payload.barcodes:[])].map(x=>String(x||'').trim()).filter(Boolean))];
+    eventPayload={product:{id:String(payload.id),barcode,name:String(payload.name).trim(),category_id:payload.categoryId||null,unit_id:payload.unitId||null,purchase_price:Number(payload.purchasePrice||0),sale_price:Number(payload.salePrice||0),current_stock:stock,minimum_stock:Number(payload.minimumStock||0),active:payload.active!==false,created_at:row.createdAt,updated_at:row.createdAt},barcodes};
+    if(row.entityType==='product'&&stock>0){
+      const movementId=String(payload.openingStockMovementId||'');if(!movementId)return invalid('opening_stock_id_missing');
+      eventPayload.openingStockMovement={id:movementId,quantity:stock,type:'OPENING',note:'رصيد افتتاحي',created_at:row.createdAt};
+    }
+  }else return invalid('unsupported_entity');
+  return {store_id:String(auth.storeId),device_id:String(auth.deviceId),operation_id:String(row.id),entity_type:entityType,entity_id:entityId,event_type:eventType,schema_version:1,aggregate_version:null,payload:eventPayload,actor_user_id:userId,created_at:row.createdAt};
+}
+let lastRelayQueueDiagnostic='not_checked';
+let lastRelayQueueRows=0;
+let lastRelayQueueInvalidReason='';
+async function appendRelayQueueRow(row){
+  if(!['product','product_update','customer','customer_update','sale','customer_payment','return'].includes(row?.entityType)){lastRelayQueueDiagnostic='unsupported_type';return false;}
+  const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl){lastRelayQueueDiagnostic='auth_missing';return false;}
+  const event=relayEventForQueueRow(row,auth);if(!event){lastRelayQueueDiagnostic='event_invalid:'+lastRelayQueueInvalidReason;return false;}
+  // On Android, the native WorkManager outbox is the sole network sender.
+  // Keep the IndexedDB operation pending until its durable native ACK returns;
+  // never race a WebView POST against the background worker.
+  if(window.AndroidAuth?.enqueueRelayEvent){
+    let accepted=false;
+    try{accepted=window.AndroidAuth.enqueueRelayEvent(JSON.stringify(event))===true}catch{}
+    if(!accepted){lastRelayQueueDiagnostic='native_rejected';throw new Error('تعذر حفظ العملية في طابور المزامنة الآمن؛ ستبقى محفوظة محليًا.');}
+    lastRelayQueueDiagnostic='native_enqueued';
+    return false;
+  }
+  lastRelayQueueDiagnostic='webview_post';
+  const response=await fetch(auth.relayUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},body:JSON.stringify({action:'append',event})});
+  const result=await response.json().catch(()=>null);
+  if(!response.ok||String(result?.event?.operation_id||'')!==String(row.id)||String(result?.event?.event_type||'')!==event.event_type||String(result?.event?.store_id||'')!==String(auth.storeId))throw new Error(result?.error||'Cloud relay did not confirm the queued operation.');
+  await del('queue',row.id);
+  lastRelayQueueDiagnostic='relay_ack';
+  try{window.AndroidAuth?.acknowledgeRelayEvent?.(String(row.id))}catch{}
+  const store=row.entityType==='product'?'products':row.entityType==='customer'?'customers':row.entityType==='sale'?'sales':null;
+  if(store){const local=(await all(store)).find(item=>String(item.id)===String(event.entity_id));if(local){const updated={...local,relay_pending:true,cloud_relayed:row.entityType==='sale'?true:local.cloud_relayed,local_pending:true};await put(store,updated);if(row.entityType==='sale')state.sales=(state.sales||[]).map(item=>String(item.id)===String(updated.id)?updated:item);}}
+  return true;
+}
+async function syncQueue(silent=false){
+  await applyNativeRelayAcknowledgements();
+  let totalOk=0;
+  const priorities={product:1,product_update:1,customer:1,customer_update:1,customer_payment:2,sale:3,expense:4};
+  const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
+  lastRelayQueueRows=rows.length;
+  lastRelayQueueDiagnostic=rows.length?'processing':'indexeddb_empty';
+  // The desktop REST API is only a LAN transport. The Supabase Cloud route
+  // accepts relay actions, not /api/sync; sending REST operations there yields
+  // 400s and can mask the durable native relay outbox.
+  const cloudRoute=connectionMode()==='cloud' ||
+    (activeApiBase && normalizeApi(activeApiBase)===normalizeApi(configuredCloudApi()));
+  for(const row of rows){
+    let applied=false;
+    if(activeApiBase && !cloudRoute){
+      try{const result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload}),preserveConnection:true});if(result?.applied||result?.duplicate)applied=true}catch{}
+    }
+    if(!applied){try{applied=await appendRelayQueueRow(row)}catch(error){console.warn('[BAZAAR-RELAY] Outbound queue item deferred:',error?.message||error)}}
+    if(applied){if((await all('queue')).some(item=>String(item.id)===String(row.id)))await del('queue',row.id);totalOk++}
+  }
+  await reconcileLocalReferences().catch(()=>{});
+  await renderQueue();return totalOk;
+}
+
+function nativeRelayDiagnosticSuffix(){
+  try{
+    if(!window.AndroidAuth?.getRelaySyncStatus)return '';
+    const d=JSON.parse(window.AndroidAuth.getRelaySyncStatus()||'{}');
+    const stage=String(d.stage||'not_run');
+    const status=Number(d.httpStatus||0);
+    const queued=Number(d.queuedEvents??-1);
+    return ` | Relay: ${stage}${status?' / HTTP '+status:''}${queued>=0?' / queue '+queued:''} | Local queue: ${lastRelayQueueRows} / ${lastRelayQueueDiagnostic}`;
+  }catch{return ''}
+}
 async function syncNow(){
-  // Manual sync: prefer the Android-native LAN endpoint. This avoids
-  // WebView Internet/mixed-content state from blocking a valid hotspot LAN.
-  let reachable=activeApiBase&&state.online ? activeApiBase : '';
+  const reachable=await recoverConnection('manual-sync');
+  const sent=await syncQueue(true);
+  try{
+    window.AndroidAuth?.runRelaySyncNow?.();
+    await new Promise(resolve=>setTimeout(resolve,1800));
+  }catch{} 
   if(!reachable){
-    const native=nativeDiscoverComputer();
-    if(native){
-      reachable=normalizeApi(native);
-      activeApiBase=reachable;
-      noteConnectionSuccess();
-      setConnection(localLabel(reachable),true,'manual-sync-native');
-    }
+    const received=await pullRelayInbox();
+    if(received||sent){renderAll();return setStatus(sent?'تم إرسال العمليات المتاحة إلى السحابة.':'تم استلام تحديثات جديدة وحفظها محليًا.','ok',{action:true});}
+    return setStatus('لا يمكن الوصول إلى Supabase حاليًا. ستبقى العمليات محفوظة محليًا حتى عودة الاتصال.'+nativeRelayDiagnosticSuffix(),'warn');
   }
-  if(!reachable)reachable=await recoverConnection('manual-sync');
-  if(!reachable){
-    // A configured local endpoint is still preferable to falsely reporting
-    // the server as unreachable when the UI is already in Local mode.
-    const local=configuredLocalApi()||configuredWifiApi();
-    if(local){
-      reachable=local;
-      activeApiBase=local;
-      setConnection(localLabel(local),true,'manual-sync-configured-local');
-    }
-  }
-  if(!reachable)return setStatus('لا يمكن الوصول إلى خادم نقطة البيع حاليًا.','warn');
-  await syncQueue(false);
   await bootstrap(false,true);
+  const received=await pullRelayInbox();
   renderAll();
-  setStatus('تمت المزامنة','ok',{action:true});
+  setStatus((received?'تم استلام وتطبيق التحديثات المتاحة.':'اكتملت محاولة المزامنة السحابية.')+nativeRelayDiagnosticSuffix(),{action:true});
 }
 function renderAll(){
   // Preserve the debt-payment form while background sync refreshes the data.
   const paymentCustomer=$('paymentCustomer')?.value||'';
   const paymentAmount=$('paymentAmount')?.value??'';
   const paymentNote=$('paymentNote')?.value??'';
-  renderProducts();renderFavoriteProducts();renderInventory();renderCustomers();renderSales();renderDebtors();renderHomeExtras();renderExpenses();renderQueue();renderOnline();renderStats();populateSelectors();applyPermissionVisibility();
+  renderProducts();renderFavoriteProducts();renderInventory();renderCustomers();renderSales();renderDebtors();renderHomeExtras();renderExpenses();renderQueue();renderOnline();renderStats();populateSelectors();applyPermissionVisibility();applyMobileModuleVisibility();
   if($('paymentCustomer') && paymentCustomer && [...$('paymentCustomer').options].some(o=>o.value===paymentCustomer)) $('paymentCustomer').value=paymentCustomer;
   if($('paymentAmount')) $('paymentAmount').value=paymentAmount;
   if($('paymentNote')) $('paymentNote').value=paymentNote;
@@ -1066,12 +2258,12 @@ function renderStats(){
 async function loadShopHeader(){try{const x=await api('/settings',{preserveConnection:true});const name=x?.store?.store_name||x?.store?.name||'';if(name&&$('shopNameLabel'))$('shopNameLabel').textContent=name;}catch{}}
 
 function renderOnline(){
-  const label=state.online
+  const label=state.connection==='معاينة تجريبية'?'تجريبي':state.online
     ? (state.connection==='سحابي'?'سحابي':state.connection==='شبكي'?'شبكي':'محلي')
     : 'غير متصل';
   $('online').textContent=label;
-  $('online').className=`pill topConnection ${state.online?'ok':'warn'}`;
-  if($('connectionModeLabel')) $('connectionModeLabel').textContent=`الوضع: ${connectionMode()==='auto'?'تلقائي':connectionMode()==='local'?'محلي':connectionMode()==='wifi'?'Wi-Fi':'سحابي'}`;
+  $('online').className=`pill topConnection ${state.connection==='معاينة تجريبية'?'warn':state.online?'ok':'warn'}`;
+  if($('connectionModeLabel')) $('connectionModeLabel').textContent='الاتصال السحابي عبر Supabase فقط';
 }
 async function renderQueue(){const el=$('queueCount');if(el)el.textContent=String((await all('queue')).length)}
 function favoriteIds(){return new Set((state.favorites||[]).map(x=>String(x.product_id??x.productId??x.id)));}
@@ -1113,6 +2305,7 @@ function renderFavoriteProducts(){
   const el=$('favoriteProducts');if(!el)return;
   const ids=favoriteIds();const rows=(state.products||[]).filter(p=>ids.has(String(p.id))).slice(0,12);
   el.innerHTML=rows.map(p=>`<button class="favoriteProductChip" data-id="${esc(p.id)}" type="button"><span>${esc(p.name)}</span><b>${money(p.sale_price)} دج</b></button>`).join('')||'<span class="subtle">لا توجد سلع مفضلة بعد.</span>';
+  const count=$('favoriteProductsCount');if(count)count.textContent=String(rows.length);
 }
 async function toggleFavoriteMobile(productId){
   if(!can('products.view'))return setStatus('ليس لديك صلاحية عرض السلع.','warn');
@@ -1536,6 +2729,7 @@ async function refreshActiveScreenMobile(){
 }
 
 function showScreen(id,push=true){
+  if(!mobileModuleEnabledForScreen(id)){id='homeScreen';setStatus('هذا القسم مخفي من إعدادات واجهة الهاتف.','warn')}
   document.querySelectorAll('.screen').forEach(x=>x.hidden=true);
   const target=$(id);if(target)target.hidden=false;
   const home=id==='homeScreen';document.body.classList.toggle('nonHomeView',!home);
@@ -1667,7 +2861,7 @@ function addToCart(productId){
 function renderCart(){
   syncActiveCart();
   const total=cart.reduce((s,x)=>s+x.quantity*x.price,0),count=cart.reduce((s,x)=>s+x.quantity,0);
-  $('cartList').innerHTML=cart.map((x,i)=>`<div class="cartItem"><div class="cartProductName"><b>${esc(x.name)}</b></div><button class="cartQtyButton" data-qty="${i}" type="button" title="تعديل الكمية">${x.quantity}</button><div class="cartUnitPrice">${money(x.price)} دج</div><button class="cartRemoveBtn" data-remove-cart="${i}" type="button" title="حذف">×</button></div>`).join('');
+  $('cartList').innerHTML=cart.map((x,i)=>`<div class="cartItem"><div class="cartProductName"><b>${esc(x.name)}</b></div><div class="cartQtyControls"><button class="cartQtyStep" data-cart-step="-1" data-cart-index="${i}" type="button" aria-label="تقليل الكمية">−</button><input class="cartQuantityInputInline" data-cart-quantity="${i}" type="number" min="1" step="1" inputmode="numeric" value="${x.quantity}" aria-label="كمية ${esc(x.name)}"><button class="cartQtyStep" data-cart-step="1" data-cart-index="${i}" type="button" aria-label="زيادة الكمية">＋</button></div><div class="cartUnitPrice">${money(x.price)} دج</div><button class="cartRemoveBtn" data-remove-cart="${i}" type="button" title="حذف">×</button></div>`).join('');
   $('cartTotal').textContent=`${money(total)} دج`; $('cartCount').textContent=String(count);
   const empty=$('cartEmpty');if(empty)empty.hidden=cart.length>0; renderCartTabs();
 }
@@ -1710,12 +2904,15 @@ async function createSale(){
   const confirmBtn=$('confirmSaleBtn'); if(confirmBtn)confirmBtn.disabled=true;
   try{
     const customerId=$('saleCustomer').value||null, paid=Number($('salePaid').value||0);
-    const saleCustomer=customerId?state.customers.find(c=>String(c.id)===String(customerId)):null; const payload={customerId,customerName:saleCustomer?.name||'زبون',customerPhone:saleCustomer?.phone||null,invoiceType:customerId?'customer':'guest',items:cart.map(x=>{const p=state.products.find(v=>String(v.id)===String(x.productId));return {productId:x.productId,productBarcode:p?.barcode||null,productName:p?.name||x.name||'سلعة',quantity:x.quantity,price:x.price}}),discount:Number($('saleDiscount').value||0),paid,paymentMethod:$('saleMethod').value||'cash'};
+    const saleCustomer=customerId?state.customers.find(c=>String(c.id)===String(customerId)):null; const payload={customerId,customerName:saleCustomer?.name||'زبون',customerPhone:saleCustomer?.phone||null,invoiceType:customerId?'customer':'guest',items:cart.map(x=>{const p=state.products.find(v=>String(v.id)===String(x.productId));return {productId:x.productId,productBarcode:p?.barcode||null,productName:p?.name||x.name||'سلعة',productPurchasePrice:Number(p?.purchase_price||0),quantity:x.quantity,price:x.price}}),discount:Number($('saleDiscount').value||0),paid,paymentMethod:$('saleMethod').value||'cash'};
     const wasEditing=!!editingSaleId;
     if(wasEditing){
       if(!bazaarConnected())throw new Error('تعديل الفاتورة يحتاج اتصالًا بالخادم.');
       await api(`/sales/${encodeURIComponent(editingSaleId)}`,{method:'PATCH',body:JSON.stringify(payload)});
     }else{
+      payload.invoiceNumber='M-'+String(deviceId()).slice(-6)+'-'+String(uid()).slice(0,8);
+      payload.items=payload.items.map(item=>({...item,saleItemId:uid()}));
+      payload.payments=[{id:uid(),method:payload.paymentMethod||'cash',amount:Number(payload.paid||0)}];
       const op=await enqueue('sale',payload);
       const localSale=localSaleFromPayload(op,payload);
       state.sales=[localSale,...(state.sales||[])];
@@ -1734,10 +2931,9 @@ async function createSale(){
     carts[activeCart]=[];cart=[];editingSaleId=null;renderCart();renderAll();
     setStatus(wasEditing?'تم تعديل الفاتورة.':'تم البيع — محفوظ محليًا.','ok',{action:true});
     notifyNative(wasEditing?'تعديل فاتورة':'تم البيع', `${wasEditing?'تم تعديل':'تم تسجيل'} العملية بقيمة ${money(Math.max(0,saleTotal))} دج.`);
-    if(!wasEditing && bazaarConnected()){
+    if(!wasEditing){
       await syncQueue(true);
-      await incrementalRefresh(true);
-      renderAll();
+      if(bazaarConnected()){await incrementalRefresh(true);renderAll();}
     }
   }catch(e){setStatus(e.message||'تعذر إتمام البيع.','error')}
   finally{saleSubmitting=false;if(confirmBtn)confirmBtn.disabled=false;}
@@ -1745,8 +2941,9 @@ async function createSale(){
 async function addCustomer(){
   const name=$('newCustomerName').value.trim();if(!name)return;
   const phone=$('newCustomerPhone').value.trim()||null;
-  const op=await enqueue('customer',{name,phone,address:null,note:null});
-  const localId=`local-${op.id}`;
+  const payload={id:uid(),name,phone,address:null,note:null};
+  const op=await enqueue('customer',payload);
+  const localId=payload.id;
   const customer={id:localId,name,phone,address:null,note:null,active:true,local_pending:true};
   state.customers=[customer,...(state.customers||[])];
   await put('customers',customer);
@@ -1755,19 +2952,21 @@ async function addCustomer(){
   setStatus('تمت إضافة العميل محليًا. ستتم مزامنته تلقائيًا.','ok',{action:true});
   notifyNative('عميل جديد', `تمت إضافة ${name}.`);
   customerDirectoryLoaded=false;
-  if(bazaarConnected()){await syncQueue(true);await bootstrap(true,true);renderAll();await loadCustomerDirectoryMobile();}
+  await syncQueue(true);
+  if(bazaarConnected()){await bootstrap(true,true);renderAll();await loadCustomerDirectoryMobile();}
   else renderCustomers();
 }
 async function payDebt(){
   const customerId=$('paymentCustomer').value, amount=Number($('paymentAmount').value||0);
   if(!customerId||amount<=0)return setStatus('اختر العميل وأدخل مبلغًا صحيحًا.','error');
-  await enqueue('customer_payment',{customerId,amount,note:$('paymentNote').value.trim()||null});
+  await enqueue('customer_payment',{customerId,payment:{id:uid(),amount,note:$('paymentNote').value.trim()||null}});
   updateLocalDebt(customerId,-amount);
   await replaceCacheRows('debtors',state.debtors||[]);
   $('paymentAmount').value='';$('paymentNote').value='';
   setStatus('تم تسجيل الدفع محليًا. ستتم المزامنة تلقائيًا.','ok',{action:true});
   notifyNative('دفعة دين', `تم تسجيل دفعة بقيمة ${money(amount)} دج.`);
-  if(bazaarConnected()){await syncQueue(true);await bootstrap(true,true);}
+  await syncQueue(true);
+  if(bazaarConnected())await bootstrap(true,true);
   customerDirectoryLoaded=false;
   renderAll();
   if($('customersScreen')&&!$('customersScreen').hidden)await loadCustomerDirectoryMobile();
@@ -1782,7 +2981,8 @@ async function addExpense(){
   $('expenseAmount').value='';$('expenseDescription').value='';
   setStatus('تم تسجيل المصروف محليًا. ستتم المزامنة تلقائيًا.','ok',{action:true});
   notifyNative('مصروف جديد', `تم تسجيل مصروف بقيمة ${money(amount)} دج.`);
-  if(bazaarConnected()){await syncQueue(true);await bootstrap(true,true);}
+  await syncQueue(true);
+  if(bazaarConnected())await bootstrap(true,true);
   renderAll();
 }
 let productEditId=null;
@@ -1827,24 +3027,27 @@ async function saveProduct(){
   const name=$('productName').value.trim();
   if(!name)return setStatus('أدخل اسم السلعة.','error');
   const payload={
-    name,barcode:$('productBarcode').value.trim()||null,
+    id:productEditId||uid(),name,barcode:$('productBarcode').value.trim()||null,
     barcodes:[...new Set([$('productBarcode').value.trim(),...String($('productBarcodesExtra')?.value||'').split(/[\n,;]+/).map(x=>x.trim())].filter(Boolean))],
     categoryId:$('productCategory').value||null,unitId:$('productUnit').value||null,
     purchasePrice:Number($('productPurchase').value||0),salePrice:Number($('productSale').value||0),
-    stock:Number($('productStock').value||0),minimumStock:Number($('productMinimum').value||0),active:true
+    stock:Number($('productStock').value||0),minimumStock:Number($('productMinimum').value||0),
+    openingStockMovementId:productEditId?null:(Number($('productStock').value||0)>0?uid():null),active:true
   };
   try{
     if(productEditId){
-      if(!bazaarConnected())return setStatus('تعديل السلعة يحتاج اتصالًا بالخادم.','warn');
-      const data=await api(`/products/${encodeURIComponent(productEditId)}`,{method:'PUT',body:JSON.stringify(payload)});
-      const i=state.products.findIndex(x=>String(x.id)===productEditId);
-      if(i>=0)state.products[i]={...state.products[i],...data};
-      await put('products',state.products[i]);
-      setStatus('تم','ok',{action:true});
+      const existing=state.products.find(x=>String(x.id)===String(productEditId));
+      if(!existing)throw new Error('السلعة غير موجودة في النسخة المحلية. حدّث البيانات ثم أعد المحاولة.');
+      await enqueue('product_update',payload);
+      const updated={...existing,...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,updated_at:new Date().toISOString(),local_pending:true,relay_pending:true};
+      state.products=state.products.map(x=>String(x.id)===String(productEditId)?updated:x);
+      await put('products',updated);
+      setStatus('تم حفظ التعديل محليًا وسيُرسل إلى السحابة تلقائيًا.','ok',{action:true});
       notifyNative('تعديل سلعة', `تم تعديل ${name}.`);
+      await syncQueue(true);
     }else{
       const op=await enqueue('product',payload);
-      const temp={id:`local-${op.id}`,...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,category:'',unit:'',active:true};
+      const temp={...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,category:'',unit:'',active:true};
       state.products=[temp,...state.products];await put('products',temp);
       setStatus('تم','ok',{action:true});
       if(bazaarConnected())await syncQueue(true);
@@ -2246,26 +3449,70 @@ async function editSaleMobile(id){
 }
 
 async function returnSaleMobile(id){
-  const s=(state.sales||[]).find(x=>String(x.id)===String(id));if(!s)return;
-  if(!saleStatusMetaMobile(s).canReturn)return setStatus('لا يمكن إرجاع فاتورة ملغاة أو مرتجعة بالكامل.','warn');
-  if(!bazaarConnected())return setStatus('المرتجع يحتاج اتصالًا بالخادم.','warn');
-  let full=s;
-  try{
-    const rows=await api(`/sales?limit=500&search=${encodeURIComponent(s.invoice_number||s.id)}`);
-    full=(rows||[]).find(x=>String(x.id)===String(id))||s;
-    state.sales=(state.sales||[]).map(x=>String(x.id)===String(id)?full:x);
-  }catch{}
+  const sale=(state.sales||[]).find(x=>String(x.id)===String(id));if(!sale)return;
+  if(!saleStatusMetaMobile(sale).canReturn)return setStatus('لا يمكن إرجاع فاتورة ملغاة أو مرتجعة بالكامل.','warn');
+  const connected=bazaarConnected();
+  if(!connected&&!sale.cloud_relayed)return setStatus('لا يمكن تسجيل مرتجع دون اتصال إلا بعد تأكيد وصول الفاتورة إلى السحابة.','warn');
+  let full=sale;
+  if(connected){
+    try{
+      const rows=await api('/sales?limit=500&search='+encodeURIComponent(sale.invoice_number||sale.id));
+      full=(rows||[]).find(x=>String(x.id)===String(id))||sale;
+      state.sales=(state.sales||[]).map(x=>String(x.id)===String(id)?full:x);
+    }catch{}
+  }
   if(!saleStatusMetaMobile(full).canReturn)return setStatus('حالة الفاتورة لا تسمح بتسجيل مرتجع جديد.','warn');
   const items=Array.isArray(full.items)?full.items:[];
   if(!items.length)return setStatus('لا توجد تفاصيل للمرتجع في الفاتورة.','error');
-  const text=items.map((x,i)=>`${i+1}. ${x.name||'سلعة'} — الكمية ${x.quantity}`).join('\n');
-  const raw=prompt(`أدخل كميات المرتجع بنفس ترتيب المنتجات، مفصولة بفواصل.\n\n${text}`,'0'.repeat(items.length).split('').join(','));
+  const promptText=items.map((x,i)=>(i+1)+'. '+(x.name||x.product_name||'سلعة')+' — الكمية '+x.quantity).join('\n');
+  const raw=prompt('أدخل كميات المرتجع بنفس ترتيب المنتجات، مفصولة بفواصل.\n\n'+promptText,'0'.repeat(items.length).split('').join(','));
   if(raw===null)return;
-  const qtys=raw.split(',').map(v=>Math.max(0,Math.floor(Number(v.trim()||0))));
-  const ret=items.map((it,i)=>({saleItemId:it.id,quantity:Math.min(qtys[i]||0,Number(it.quantity||0))})).filter(x=>x.quantity>0);
-  if(!ret.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
-  try{await api(`/sales/${encodeURIComponent(id)}/return`,{method:'POST',body:JSON.stringify({items:ret,reason:'مرتجع من تطبيق Android'})});setStatus('تم تسجيل المرتجع وإعادة الكمية للمخزون','ok',{action:true});await bootstrap(true,true);renderAll();renderSalesManagement();}
-  catch(e){setStatus(e.message,'error')}
+  const quantities=raw.split(',').map(value=>Math.max(0,Math.floor(Number(value.trim()||0))));
+  const alreadyReturned=new Map();
+  for(const prior of state.returns||[])if(String(prior.sale_id||prior.saleId)===String(full.id))for(const row of prior.items||[]){const key=String(row.saleItemId||row.sale_item_id);alreadyReturned.set(key,(alreadyReturned.get(key)||0)+Number(row.quantity||0));}
+  const selected=items.map((item,index)=>{const key=String(item.saleItemId||item.sale_item_id||item.id);const remaining=Math.max(0,Number(item.quantity||0)-(alreadyReturned.get(key)||0));return {item,quantity:Math.min(quantities[index]||0,remaining)}}).filter(row=>row.quantity>0);
+  if(!selected.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
+  if(!connected){
+    const subtotal=Number(full.subtotal||0),saleTotal=Number(full.total||0);
+    const discountFactor=subtotal>0?Math.max(0,Math.min(1,saleTotal/subtotal)):0;
+    const returnItems=selected.map(({item,quantity})=>{
+      const saleItemId=String(item.saleItemId||item.sale_item_id||item.id||'');
+      const productId=String(item.productId||item.product_id||'');
+      const unitPrice=Number(item.unitPrice??item.unit_price??item.price);
+      const lineTotal=Number((unitPrice*quantity).toFixed(2));
+      const refundTotal=Number((lineTotal*discountFactor).toFixed(2));
+      if(!saleItemId||!productId||productId.startsWith('local-')||!Number.isFinite(unitPrice)||unitPrice<0)return null;
+      return {saleItemId,productId,quantity,unitPrice,lineTotal,refundTotal};
+    });
+    if(returnItems.some(item=>!item))return setStatus('بيانات الفاتورة المحلية غير مكتملة؛ لم نسجل المرتجع لتجنب تغيير المخزون خطأً.','error');
+    const total=Number(returnItems.reduce((sum,item)=>sum+item.refundTotal,0).toFixed(2));
+    const returnId=uid(),reason='مرتجع من تطبيق Android';
+    const ret={id:returnId,sale_id:String(full.id),total,reason,created_at:new Date().toISOString()};
+    const operation=await enqueue('return',{saleId:String(full.id),return:ret,items:returnItems});
+    const returnedByItem=new Map();
+    for(const prior of state.returns||[])for(const row of prior.items||[])if(String(prior.sale_id||prior.saleId)===String(full.id))returnedByItem.set(String(row.saleItemId||row.sale_item_id),(returnedByItem.get(String(row.saleItemId||row.sale_item_id))||0)+Number(row.quantity||0));
+    for(const item of returnItems){
+      returnedByItem.set(item.saleItemId,(returnedByItem.get(item.saleItemId)||0)+item.quantity);
+      const product=(state.products||[]).find(row=>String(row.id)===item.productId);
+      if(product){product.current_stock=Number(product.current_stock||0)+item.quantity;await put('products',product);}
+    }
+    const productItems=items.filter(item=>item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId));
+    const complete=productItems.length>0&&productItems.every(item=>(returnedByItem.get(String(item.saleItemId||item.sale_item_id||item.id))||0)>=Number(item.quantity||0));
+    const updatedSale={...full,status:complete?'returned':'partially_returned',local_pending:true};
+    state.sales=(state.sales||[]).map(row=>String(row.id)===String(full.id)?updatedSale:row);
+    await put('sales',updatedSale);
+    const cachedReturn={...ret,items:returnItems,local_pending:true,operation_id:operation.id};
+    state.returns=[cachedReturn,...(state.returns||[])];await put('returns',cachedReturn);
+    await syncQueue(true);
+    renderAll();renderSalesManagement();
+    setStatus('تم حفظ المرتجع محليًا وسيُرسل إلى السحابة عند توفر الإنترنت.','ok',{action:true});
+    return;
+  }
+  try{
+    await api('/sales/'+encodeURIComponent(id)+'/return',{method:'POST',body:JSON.stringify({items:selected.map(({item,quantity})=>({saleItemId:item.id,quantity})),reason:'مرتجع من تطبيق Android'})});
+    setStatus('تم تسجيل المرتجع وإعادة الكمية للمخزون','ok',{action:true});
+    await bootstrap(true,true);renderAll();renderSalesManagement();
+  }catch(error){setStatus(error.message,'error')}
 }
 async function deleteCustomerMobile(id){
   const c=(state.customers||[]).find(x=>String(x.id)===String(id)); if(!c)return;
@@ -2387,8 +3634,19 @@ async function openCustomerDetail(id){
     $('saveCustomerEditBtn').onclick=async()=>{
       const payload={name:$('editCustomerName').value.trim(),phone:$('editCustomerPhone').value.trim()||null,address:$('editCustomerAddress').value.trim()||null,note:$('editCustomerNote').value.trim()||null};
       if(!payload.name)return setStatus('أدخل اسم العميل.','error');
-      if(!bazaarConnected())return setStatus('تعديل بيانات العميل يحتاج اتصالًا بالخادم حاليًا.','warn');
-      try{await api(`/customers/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)});setStatus('تم تحديث بيانات العميل.','ok',{action:true});await bootstrap(true,true);await loadCustomerDirectoryMobile();await openCustomerDetail(id)}catch(e){setStatus(e.message,'error')}
+      const existing=(state.customers||[]).find(row=>String(row.id)===String(id));
+      if(!existing)return setStatus('العميل غير موجود في النسخة المحلية. حدّث البيانات ثم أعد المحاولة.','warn');
+      try{
+        await enqueue('customer_update',{id:String(id),...payload});
+        const updated={...existing,...payload,updated_at:new Date().toISOString(),local_pending:true,relay_pending:true};
+        state.customers=state.customers.map(row=>String(row.id)===String(id)?updated:row);
+        await put('customers',updated);
+        customerDirectoryRows=customerDirectoryRows.map(row=>String(row.id)===String(id)?updated:row);
+        setStatus('تم حفظ بيانات العميل محليًا وستُرسل إلى السحابة تلقائيًا.','ok',{action:true});
+        await syncQueue(true);
+        await loadCustomerDirectoryMobile();
+        await openCustomerDetail(id);
+      }catch(e){setStatus(e.message,'error')}
     };
     $('customerPaymentFromDetailBtn').onclick=()=>{
       if(customer.active===false){void recordInactiveCustomerPaymentMobile(id,balance);return;}
@@ -2770,6 +4028,7 @@ function esc(v){return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&l
 function fmtDate(v){try{return new Date(v).toLocaleString('ar-DZ')}catch{return ''}}
 
 document.addEventListener('click',e=>{
+  if(e.target?.id==='favoritesModal'){const modal=$('favoritesModal');if(modal){modal.hidden=true;modal.setAttribute('aria-hidden','true');$('toggleFavoriteProductsBtn')?.setAttribute('aria-expanded','false')}return;}
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='saveZakatBtn'){void saveZakatMobile();return;}
   if(b.id==='exportZakatBtn'){exportZakatMobile();return;}
@@ -2791,6 +4050,9 @@ document.addEventListener('click',e=>{
   if(b.dataset.detailReturnSale){void returnSaleMobile(b.dataset.detailReturnSale);return;}
   if(b.dataset.detailCancelSale){void cancelSaleMobile(b.dataset.detailCancelSale);return;}
   if(b.dataset.shareInvoice){void shareInvoiceMobile(b.dataset.shareInvoice);return;}
+  if(b.id==='toggleFavoriteProductsBtn'){const modal=$('favoritesModal');if(modal){modal.hidden=false;modal.setAttribute('aria-hidden','false');b.setAttribute('aria-expanded','true');renderFavoriteProducts()}return;}
+  if(b.id==='closeFavoritesBtn'||b.id==='favoritesModal'){const modal=$('favoritesModal');if(modal&& (b.id==='closeFavoritesBtn'||e.target===modal)){modal.hidden=true;modal.setAttribute('aria-hidden','true');$('toggleFavoriteProductsBtn')?.setAttribute('aria-expanded','false')}return;}
+  if(b.dataset.cartStep!==undefined){const i=Number(b.dataset.cartIndex),item=cart[i];if(item){const p=state.products.find(x=>String(x.id)===String(item.productId));const next=item.quantity+Number(b.dataset.cartStep);const max=Math.max(0,Number(p?.current_stock||0));if(next<1)return setStatus('الكمية لا يمكن أن تقل عن 1.','warn');if(next>max)return setStatus(`المخزون المتاح: ${max}.`,'warn');item.quantity=next;carts[activeCart]=cart;renderCart()}return;}
   if(b.dataset.favoriteProduct){void toggleFavoriteMobile(b.dataset.favoriteProduct);return;}
   if(b.dataset.addProduct){addToCart(b.dataset.addProduct);const search=$('productSearch');if(search){search.value='';search.focus()}renderProducts();return;}
   if(b.id==='exportInventoryHistoryBtn'){exportInventoryHistoryMobile();return;}
@@ -2798,7 +4060,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.removeCart!=null){removeCartItem(b.dataset.removeCart);return;}
   if(b.dataset.barcodeProduct){selectedBarcodeProductId=b.dataset.barcodeProduct;renderBarcodeLabelsMobile();return;}
   if(b.dataset.permissionRole){permissionRole=b.dataset.permissionRole;renderPermissionsMobile();return;}
-  if(b.classList.contains('favoriteProductChip')&&b.dataset.id){addToCart(b.dataset.id);return;}
+  if(b.classList.contains('favoriteProductChip')&&b.dataset.id){addToCart(b.dataset.id);const modal=$('favoritesModal');if(modal){modal.hidden=true;modal.setAttribute('aria-hidden','true');$('toggleFavoriteProductsBtn')?.setAttribute('aria-expanded','false')}return;}
   if(b.hasAttribute('data-select-product')){e.preventDefault();const id=String(b.getAttribute('data-select-product')??'');if(!id)return;if(selectedInventoryProducts.has(id))selectedInventoryProducts.delete(id);else selectedInventoryProducts.add(id);renderInventory();return;}
   if(b.id==='selectVisibleProductsBtn'){e.preventDefault();selectVisibleInventoryProductsMobile();return;}
   if(b.id==='clearSelectedProductsBtn'){e.preventDefault();clearSelectedInventoryProductsMobile();return;}
@@ -2837,6 +4099,16 @@ document.addEventListener('click',e=>{
   if(b.hasAttribute('data-refresh-zakat')){void loadZakatMobile();return;}
   if(b.hasAttribute('data-refresh-stocktake')){void loadStocktakeMobile();return;}
   if(b.hasAttribute('data-refresh-suppliers')){void loadSuppliersMobile();return;}
+});
+
+document.addEventListener('change',e=>{
+  const input=e.target.closest('[data-cart-quantity]');if(!input)return;
+  const index=Number(input.dataset.cartQuantity),item=cart[index];if(!item)return;
+  const product=state.products.find(p=>String(p.id)===String(item.productId));
+  const qty=Math.floor(Number(input.value||0)),max=Math.max(0,Number(product?.current_stock||0));
+  if(!Number.isFinite(qty)||qty<1){input.value=String(item.quantity);return setStatus('أدخل كمية صحيحة.','warn')}
+  if(qty>max){input.value=String(item.quantity);return setStatus(`المخزون المتاح: ${max}.`,'warn')}
+  item.quantity=qty;carts[activeCart]=cart;renderCart();
 });
 
 let scannerStream=null,scannerTimer=null,scannerTorchTimer=null,scannerTorchSupported=false,scannerTorchOn=false,scannerLightCanvas=null,scannerLightCtx=null;
@@ -3112,106 +4384,92 @@ async function autoDiscoverComputer(){
 }
 
 function renderConnectionModes(){
-  const mode=connectionMode();
-  // Android login is native, so keep the cloud endpoint in native storage too.
-  const savedCloud=configuredCloudApi();
-  if(savedCloud&&window.AndroidAuth?.saveCloudApi){
-    try{window.AndroidAuth.saveCloudApi(savedCloud)}catch{}
-  }
-  document.querySelectorAll('.connectionModeBtn').forEach(b=>b.classList.toggle('active',b.dataset.connectionMode===mode));
-  const li=$('localApiInput'), wi=$('wifiApiInput'), cl=$('cloudApiInput');
-  if(li)li.value=configuredLocalApi();
-  if(wi)wi.value=configuredWifiApi();
-  if(cl)cl.value=configuredCloudApi();
-  if($('connectionModeLabel'))$('connectionModeLabel').textContent=`الوضع: ${mode==='auto'?'تلقائي':mode==='local'?'محلي':mode==='wifi'?'Wi-Fi':'سحابي'}`;
+  localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
+  localStorage.removeItem(LOCAL_API_KEY);
+  localStorage.removeItem(WIFI_API_KEY);
+  localStorage.removeItem(API_KEY);
+  localStorage.removeItem(CLOUD_API_KEY);
+  if(window.AndroidAuth?.setConnectionMode){try{window.AndroidAuth.setConnectionMode('cloud')}catch{}}
+  document.querySelectorAll('.connectionModeBtn').forEach(b=>b.classList.toggle('active',b.dataset.connectionMode==='cloud'));
+  if($('connectionModeLabel'))$('connectionModeLabel').textContent='الاتصال السحابي عبر Supabase فقط';
 }
-function initConnectionModes(){
-  const adb=$('autoDiscoverBtn'); if(adb) adb.onclick=autoDiscoverComputer;
-  renderConnectionModes();
-  document.addEventListener('click',e=>{
-    const b=e.target.closest('.connectionModeBtn');
-    if(!b)return;
-    const nextMode=b.dataset.connectionMode;
-    localStorage.setItem(CONNECTION_MODE_KEY,nextMode);
-    if(window.AndroidAuth?.setConnectionMode){
-      try{window.AndroidAuth.setConnectionMode(nextMode)}catch{}
-    }
-    activeApiBase='';
-    renderConnectionModes();
-    setStatus('جاري تبديل الاتصال…','info',{action:true});
-    void recoverConnection('manual-mode-change').then(async found=>{
-      if(found){ await syncQueue(true); await bootstrap(true,true); renderAll(); setStatus(`تم الاتصال عبر ${connectionLabel(found)}`,'ok',{action:true}); }
-      else { renderOnline(); setStatus('تعذر الاتصال بالمسار المحدد.','warn',{action:true}); }
-    });
-  });
-  const discover=$('discoverComputerBtn');
-  if(discover)discover.onclick=async()=>{
-    discover.disabled=true;
-    setStatus('جاري اختبار عنوان الكمبيوتر المحلي…','info',{action:true});
-    const found=await discoverComputer();
-    discover.disabled=false;
-    if(found){
-      renderConnectionModes();
-      setStatus(`نجح الاتصال بالخادم المحلي: ${found}`,'ok',{action:true});
-      try{await syncQueue(true);await bootstrap(true,true);renderAll()}catch(e){setStatus(`تم الاتصال لكن تعذر تحديث البيانات: ${e.message}`,'warn')}
-    }else setStatus('تعذر الوصول إلى العنوان المحلي. تحقق من عنوان IP والمنفذ 8787 ومن تشغيل خادم الكمبيوتر.','warn',{action:true});
+function initConnectionModes(){renderConnectionModes();}
+
+function seedDemoPreviewData(){
+  const now=new Date(),today=now.toISOString(),day=(n)=>new Date(now.getTime()-n*86400000).toISOString();
+  state={
+    products:[
+      {id:'dp1',name:'زيت المائدة 5 لتر',barcode:'613000100001',barcodes:['613000100001'],category:'مواد غذائية',category_id:'dc1',unit:'قارورة',unit_id:'du1',purchase_price:720,sale_price:850,current_stock:18,minimum_stock:5,active:true},
+      {id:'dp2',name:'سكر أبيض 1 كغ',barcode:'613000100002',category:'مواد غذائية',category_id:'dc1',unit:'كيس',unit_id:'du2',purchase_price:95,sale_price:110,current_stock:42,minimum_stock:10,active:true},
+      {id:'dp3',name:'قهوة مطحونة 250غ',barcode:'613000100003',category:'مشروبات',category_id:'dc2',unit:'علبة',unit_id:'du3',purchase_price:310,sale_price:390,current_stock:4,minimum_stock:8,active:true},
+      {id:'dp4',name:'حليب طويل الأمد',barcode:'613000100004',category:'مشروبات',category_id:'dc2',unit:'علبة',unit_id:'du3',purchase_price:105,sale_price:125,current_stock:26,minimum_stock:8,active:true},
+      {id:'dp5',name:'مناديل ورقية',barcode:'613000100005',category:'منظفات',category_id:'dc3',unit:'حزمة',unit_id:'du4',purchase_price:65,sale_price:85,current_stock:2,minimum_stock:6,active:true}
+    ],
+    customers:[
+      {id:'dcust1',name:'محمد بوعلام',phone:'0550123456',active:true},
+      {id:'dcust2',name:'سمير قادري',phone:'0661234567',active:true},
+      {id:'dcust3',name:'ليلى بن عمر',phone:'0770345678',active:true}
+    ],
+    sales:[
+      {id:'ds1',invoice_number:'INV-2048',customer_name:'محمد بوعلام',customer_id:'dcust1',total:4250,paid:4250,status:'completed',created_at:today,items:[{id:'dsi1',product_id:'dp1',name:'زيت المائدة 5 لتر',quantity:2,price:850,line_total:1700},{id:'dsi2',product_id:'dp2',name:'سكر أبيض 1 كغ',quantity:5,price:110,line_total:550},{id:'dsi3',product_id:'dp3',name:'قهوة مطحونة 250غ',quantity:5,price:400,line_total:2000}]},
+      {id:'ds2',invoice_number:'INV-2047',customer_name:'زبون نقدي',total:1875,paid:1875,status:'completed',created_at:day(0),items:[{id:'dsi4',product_id:'dp4',name:'حليب طويل الأمد',quantity:15,price:125,line_total:1875}]},
+      {id:'ds3',invoice_number:'INV-2046',customer_name:'سمير قادري',customer_id:'dcust2',total:3120,paid:2000,status:'completed',created_at:day(1),items:[{id:'dsi5',product_id:'dp1',name:'زيت المائدة 5 لتر',quantity:2,price:850,line_total:1700},{id:'dsi6',product_id:'dp3',name:'قهوة مطحونة 250غ',quantity:4,price:355,line_total:1420}]}
+    ],
+    debtors:[{id:'dcust1',name:'محمد بوعلام',balance:1250},{id:'dcust2',name:'سمير قادري',balance:1120}],
+    expenses:[{id:'de1',description:'مصاريف نقل',category:'نقل',amount:800,created_at:today},{id:'de2',description:'فاتورة كهرباء',category:'فواتير',amount:1450,created_at:day(1)}],
+    favorites:[],returns:[],customerPayments:[],inventoryMovements:[
+      {id:'dm1',product_id:'dp1',product_name:'زيت المائدة 5 لتر',type:'IN',quantity:10,created_at:day(0),note:'توريد تجريبي'},
+      {id:'dm2',product_id:'dp3',product_name:'قهوة مطحونة 250غ',type:'OUT',quantity:2,created_at:day(0),note:'بيع تجريبي'}
+    ],
+    permissions:[],cash:null,user:{id:'demo-user',name:'مدير تجريبي',username:'demo',role:'مدير'},
+    online:true,connection:'معاينة تجريبية',categories:[{id:'dc1',name:'مواد غذائية'},{id:'dc2',name:'مشروبات'},{id:'dc3',name:'منظفات'}],
+    units:[{id:'du1',name:'قارورة',symbol:'لتر'},{id:'du2',name:'كيس',symbol:'كغ'},{id:'du3',name:'علبة',symbol:'حبة'},{id:'du4',name:'حزمة',symbol:'حزمة'}],
+    settings:{store:{store_name:'بزار كل شيء بالمعقول'}}
   };
-  const save=$('saveConnectionBtn');
-  if(save)save.onclick=()=>{
-    const li=$('localApiInput'),wi=$('wifiApiInput'),cl=$('cloudApiInput');
-    if(li)localStorage.setItem(LOCAL_API_KEY,normalizeApi(li.value));
-    if(wi)localStorage.setItem(WIFI_API_KEY,normalizeApi(wi.value));
-    if(cl){
-      const cloudValue=normalizeApi(cl.value);
-      localStorage.setItem(CLOUD_API_KEY,cloudValue);
-      if(window.AndroidAuth?.saveCloudApi){
-        try{window.AndroidAuth.saveCloudApi(cloudValue)}catch{}
-      }
-    }
-    renderConnectionModes();
-    setStatus('تم حفظ إعدادات الاتصال.','ok',{action:true});
-  };
+  document.body.classList.add('demo-preview');
+  const shell=$('appView');
+  if(shell&&!$('demoPreviewNotice')){
+    const status=document.createElement('div');status.className='demoStatusBar';status.innerHTML='<span>9:41</span><span>● ● ● ▰</span>';
+    shell.prepend(status);
+    const notice=document.createElement('div');notice.id='demoPreviewNotice';notice.className='demoPreviewNotice';
+    notice.textContent='وضع تجريبي · بيانات وهمية · لا يوجد اتصال أو حفظ حقيقي';
+    const topbar=$('appView').querySelector('.topbar');topbar?.after(notice);
+  }
+  if($('shopNameLabel'))$('shopNameLabel').textContent='بزار كل شيء بالمعقول';
+  if($('userLabel'))$('userLabel').textContent='مدير تجريبي';
+  if($('online')){$('online').textContent='تجريبي';$('online').classList.remove('ok');$('online').classList.add('warn')}
 }
 
 async function initMobile(){
-  let nativeCloudSession=false;
   try{
-    // Preserve a successful native Cloud login. The Android login screen already
-    // authenticated against Cloud, so WebView must not immediately overwrite the
-    // native "cloud" mode with "auto" and then render the dashboard as offline.
-    try{
-      const nativeMode=nativeStartupMode();
-      const nativeCloud=nativeStartupCloudApi();
-      if(nativeCloud){
-        localStorage.setItem(CLOUD_API_KEY,nativeCloud);
-      }
-      if(nativeMode==='cloud' && nativeCloud){
-        nativeCloudSession=true;
-        localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
-        activeApiBase=normalizeApi(nativeCloud);
-        noteConnectionSuccess();
-        setConnection('سحابي',true,'native-cloud-login');
-      }else{
-        localStorage.setItem(CONNECTION_MODE_KEY,'auto');
-        window.AndroidAuth?.setConnectionMode?.('auto');
-      }
-    }catch{}
-    initConnectionModes();
-    // A native Cloud token must stay paired with the Cloud API that issued it.
-    const discovered=nativeCloudSession?null:await discoverComputer();
-    if(discovered){
-      activeApiBase=normalizeApi(discovered);
-      const isCloud=normalizeApi(discovered)===normalizeApi(configuredCloudApi());
-      if(!isCloud){
-        // A working LAN discovery always wins over a previously saved Cloud mode.
-        // Keep the mode automatic so future requests continue preferring LAN.
-        localStorage.setItem(CONNECTION_MODE_KEY,'auto');
-        window.AndroidAuth?.setConnectionMode?.('auto');
-      }
-      state.online=true;
-      state.connection=isCloud?'سحابي':localLabel(discovered);
-      renderConnectionModes();
+    // Android owns authentication. The WebView never renders a second login form.
+    if(window.AndroidAuth?.getToken){
+      try{
+        const nativeToken=String(window.AndroidAuth.getToken()||'').trim();
+        if(nativeToken)localStorage.setItem(TOKEN_KEY,nativeToken);
+      }catch(error){console.warn('[BAZAAR-AUTH] Native session read failed:',error?.message||error)}
     }
+    if(!token()){
+      $('appView').hidden=true;
+      if(window.AndroidAuth?.showNativeLogin){window.AndroidAuth.showNativeLogin();return;}
+      throw new Error('يلزم تسجيل الدخول من شاشة Android.');
+    }
+    $('appView').hidden=false;
+    // Render a usable first screen before any network request or asynchronous startup work.
+    const requestedInitialScreen=$(location.hash.slice(1))?location.hash.slice(1):'homeScreen';
+    const initialScreen=mobileModuleEnabledForScreen(requestedInitialScreen)?requestedInitialScreen:'homeScreen';
+    document.querySelectorAll('.screen').forEach(screen=>{screen.hidden=screen.id!==initialScreen;});
+    document.body.classList.toggle('nonHomeView',initialScreen!=='homeScreen');
+    localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
+    localStorage.removeItem(LOCAL_API_KEY);
+    localStorage.removeItem(WIFI_API_KEY);
+    localStorage.removeItem(API_KEY);
+    const cloud=configuredCloudApi();
+    if(window.AndroidAuth?.setConnectionMode){try{window.AndroidAuth.setConnectionMode('cloud')}catch{}}
+    activeApiBase=cloud;
+    initConnectionModes();
+    if(DEMO_MODE){state.online=true;state.connection='معاينة تجريبية';}
+    else await recoverConnection('startup-cloud');
      fixScannerInput('productSearch');
      installScannerKeyNormalization();
     fixScannerInput('productBarcode');
@@ -3338,6 +4596,7 @@ async function initMobile(){
     if($('addCategoryBtn'))$('addCategoryBtn').onclick=()=>{const n=$('catalogCategoryName').value.trim();if(n)void catalogAction('/catalog/categories','POST',{name:n},'تمت إضافة التصنيف');$('catalogCategoryName').value=''};
     if($('addUnitBtn'))$('addUnitBtn').onclick=()=>{const n=$('catalogUnitName').value.trim();if(n)void catalogAction('/catalog/units','POST',{name:n,symbol:$('catalogUnitSymbol').value.trim()||null},'تمت إضافة الوحدة');$('catalogUnitName').value='';$('catalogUnitSymbol').value=''};
     if($('refreshSettingsBtn'))$('refreshSettingsBtn').onclick=loadSettingsMobile;
+    initMobileModuleVisibilityControls();
     if($('refreshConnectionBtn'))$('refreshConnectionBtn').onclick=()=>{renderConnectionModes();setStatus('تم تحديث إعدادات الاتصال.','ok',{action:true})};
     if($('notificationsBtn'))$('notificationsBtn').onclick=()=>openInAppNotifications();
     if($('closeNotificationsBtn'))$('closeNotificationsBtn').onclick=closeInAppNotifications;
@@ -3393,6 +4652,10 @@ async function initMobile(){
     await syncQueue(true);
     await bootstrap(false,true);
   }
+  // If the Windows API is still unavailable, the cached relay token can
+  // send supported creates and receive remote events independently.
+  await syncQueue(true);
+  await pullRelayInbox();
   renderAll()
 });
     window.addEventListener('offline',()=>{
@@ -3408,7 +4671,7 @@ async function initMobile(){
       }catch{}
     }
     if(token()){
-      $('loginView').hidden=true;$('appView').hidden=false;
+      $('appView').hidden=false;
       try{
         if(connectionMode()==='cloud'){
           state.online=true;
@@ -3416,22 +4679,31 @@ async function initMobile(){
         }
       }catch{}
       showScreen($(location.hash.slice(1))?location.hash.slice(1):'homeScreen',false);
-      await loadLocal();renderAll();await bootstrap(); await loadShopHeader();
+      await loadLocal();
+      if(DEMO_MODE){seedDemoPreviewData();showScreen($(location.hash.slice(1))?$(location.hash.slice(1)):'homeScreen',false);renderAll();setStatus('هذه معاينة ببيانات تجريبية فقط؛ لا يتم حفظ أي تغيير أو إرساله إلى خادم.','warn',{autoHide:false});}
+      else {
+      renderAll();await bootstrap(); await applyPendingRelayInbox(200); await loadShopHeader();
       // تحديث تدريجي سريع، مع جلب لقطة كاملة دوريًا كشبكة أمان:
       // بعض تعديلات سطح المكتب قد لا تظهر في سجل /mobile/changes.
       let lastFullSnapshotAt=Date.now();
+      let lastRelayPullAt=0;
       setInterval(async()=>{
         if(!document.hidden && token()){
           try{
             if(connectionMode()==='auto') await recoverConnection('periodic-route-check');
             const pending=(await all('queue')).length;
-            const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=10000;
+            if(pending>0)await syncQueue(true);
+            const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=30000;
             if(fullSnapshotDue && pending===0){
               await bootstrap(true,true);
               await refreshActiveScreenMobile();
               lastFullSnapshotAt=Date.now();
             }else{
               await incrementalRefresh(true);
+            }
+            if(Date.now()-lastRelayPullAt>=5000){
+              await pullRelayInbox();
+              lastRelayPullAt=Date.now();
             }
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
@@ -3443,6 +4715,7 @@ async function initMobile(){
           try{
             if(connectionMode()==='auto') await recoverConnection('visibility-route-check');
             await bootstrap(true,true);
+            await pullRelayInbox();
             await refreshActiveScreenMobile();
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
@@ -3460,13 +4733,21 @@ async function initMobile(){
           }catch{}
         }
       });
+      }
     }
     else {
-      // Native Android activity handles authentication. The WebView must never show its old login screen.
-      $('loginView').hidden=true;$('appView').hidden=true;
+      // If the native session expires during startup, return to Android's login activity.
+      if(window.AndroidAuth?.showNativeLogin)window.AndroidAuth.showNativeLogin();
+      return;
     }
     if(token()) setStatus('تم تسجيل الدخول. جارٍ تحميل البيانات…','ok');
-  }catch(e){console.error(e);setStatus(`خطأ في تشغيل التطبيق: ${e.message}`,'error')}
+  }catch(e){
+    console.error('[BAZAAR-STARTUP] Application initialization failed:',e);
+    $('appView').hidden=false;
+    const home=$('homeScreen');
+    if(home)home.hidden=false;
+    setStatus(`تعذر إكمال تشغيل التطبيق: ${e?.message||e}`,'error');
+  }
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initMobile);else initMobile();
 

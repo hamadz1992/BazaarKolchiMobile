@@ -21,6 +21,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.net.Uri
 import android.util.Base64
+import android.util.Log
 import androidx.core.content.FileProvider
 import java.io.File
 import android.net.ConnectivityManager
@@ -35,6 +36,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import org.json.JSONObject
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -71,6 +79,7 @@ class MainActivity : AppCompatActivity() {
         private const val PREFS = "connection"
         private const val API_URL_KEY = "api_url"
         private const val CLOUD_API_URL_KEY = "cloud_api_url"
+        private const val CLOUD_RELAY_URL = "https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/mobile-sync-relay"
         private const val CONNECTION_MODE_KEY = "connection_mode"
         private const val API_PORT = 8787
         private const val DISCOVERY_PORT = 8788
@@ -136,13 +145,15 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // Create the FCM sales channel before Android receives background messages.
         ensureNotificationChannel()
+        scheduleRelaySync()
+        // Drain any durable outbox entries left pending before the app was closed.
+        scheduleRelaySync(true)
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        // AUTO is the startup policy. A previously selected Cloud/Local route must
-        // never prevent a fresh local discovery when the phone is back on LAN/Wi-Fi.
-        prefs.edit().putString(CONNECTION_MODE_KEY, "auto").apply()
-        // Do not preload a stale Cloud URL into the active API. Local discovery must
-        // be attempted first; Cloud is only the final AUTO fallback.
-        apiUrl = ""
+        // Android now has one supported transport: Supabase Cloud.
+        // Clear legacy LAN/tunnel endpoints so older settings cannot re-enable them.
+        prefs.edit().putString(CONNECTION_MODE_KEY, "cloud")
+            .remove(API_URL_KEY).remove(CLOUD_API_URL_KEY).apply()
+        apiUrl = CLOUD_RELAY_URL
         showLogin()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -157,6 +168,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    private fun scheduleRelaySync(oneTime: Boolean = false) {
+        val manager = WorkManager.getInstance(applicationContext)
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        if (oneTime) {
+            val request = OneTimeWorkRequestBuilder<RelaySyncWorker>().setConstraints(constraints).build()
+            manager.enqueueUniqueWork("bazaar-relay-sync-now", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        } else {
+            val request = PeriodicWorkRequestBuilder<RelaySyncWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .build()
+            manager.enqueueUniquePeriodicWork("bazaar-relay-sync-periodic", ExistingPeriodicWorkPolicy.KEEP, request)
+        }
     }
 
     private fun normalizeBase(value: String?): String = value?.trim()?.trimEnd('/') ?: ""
@@ -414,158 +439,99 @@ class MainActivity : AppCompatActivity() {
 
         val user = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.username_input)
         val pass = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
-        val tailscaleServer = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.tailscale_server_input)
-        val savedServer = getSharedPreferences(PREFS, MODE_PRIVATE).getString(API_URL_KEY, "") ?: ""
-        tailscaleServer.setText(savedServer)
+        findViewById<View>(R.id.tailscale_server_layout).visibility = View.GONE
         val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.login_button)
         val status = findViewById<TextView>(R.id.login_status)
 
         fun showStatus(message: String, isError: Boolean = true) {
             status.text = message
-            status.visibility = if (message.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+            status.visibility = if (message.isBlank()) View.GONE else View.VISIBLE
             status.setTextColor(ContextCompat.getColor(this, if (isError) android.R.color.holo_red_dark else android.R.color.holo_green_dark))
         }
 
         btn.setOnClickListener {
             val username = user.text?.toString()?.trim() ?: ""
             val password = pass.text?.toString() ?: ""
-            if (username.isEmpty() || password.isEmpty()) {
-                showStatus("أدخل اسم المستخدم وكلمة المرور")
+            if (username.isBlank() || !Regex("^\\d{4,15}$").matches(password)) {
+                showStatus("أدخل اسم المستخدم وكلمة المرور الرقمية")
                 return@setOnClickListener
             }
-            val configuredServer = tailscaleServer.text?.toString()?.trim().orEmpty()
-            if (configuredServer.isNotBlank()) {
-                val normalizedServer = normalizeBase(configuredServer)
-                if (!normalizedServer.startsWith("http://") && !normalizedServer.startsWith("https://")) {
-                    showStatus("أدخل العنوان كاملاً، مثل http://100.x.x.x:8787")
-                    return@setOnClickListener
-                }
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString(API_URL_KEY, normalizedServer.trimEnd('/'))
-                    .apply()
-                apiUrl = normalizedServer.trimEnd('/')
-            }
+
             btn.isEnabled = false
             btn.text = "جارٍ الدخول..."
-            showStatus("جاري الاتصال...", false)
+            showStatus("جارٍ الاتصال الآمن بالسحابة...", false)
 
             Thread {
-                var lastError: Exception? = null
+                var connection: HttpURLConnection? = null
                 var successToken = ""
-                var responseCode = 0
                 var errorMessage = ""
-                val requestBody = JSONObject().apply {
-                    put("username", username)
-                    put("password", password)
-                }.toString()
-
-                for (attempt in 0..1) {
-                    var conn: HttpURLConnection? = null
-                    try {
-                        if (attempt == 1) apiUrl = ""
-                        if (apiUrl.isBlank()) {
-                            apiUrl = if (attempt == 0) {
-                                // AUTO login always tries the local computer first.
-                                discoverComputer()?.trimEnd('/') ?: ""
-                            } else {
-                                // Retry local discovery (saved Tailscale endpoint first,
-                                // then LAN). Cloudflare discovery is intentionally disabled.
-                                discoverComputer()?.trimEnd('/') ?: ""
-                            }
+                try {
+                    val relayPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+                    val deviceId = relayPrefs.getString(RelaySyncWorker.KEY_DEVICE_ID, "")?.takeIf { it.isNotBlank() }
+                        ?: java.util.UUID.randomUUID().toString().also {
+                            relayPrefs.edit().putString(RelaySyncWorker.KEY_DEVICE_ID, it).commit()
                         }
-
-                        if (apiUrl.isBlank()) {
-                            throw Exception("Unable to find a reachable Bazaar server")
-                        }
-
-                        val loginUrl = URL("$apiUrl/api/auth/login")
-                        conn = loginUrl.openConnection() as HttpURLConnection
-                        conn.requestMethod = "POST"
-                        conn.setRequestProperty("Content-Type", "application/json")
-                        conn.setRequestProperty("Accept", "application/json")
-                        conn.doOutput = true
-                        conn.connectTimeout = 6000
-                        conn.readTimeout = 10000
-                        conn.outputStream.use { it.write(requestBody.toByteArray(Charsets.UTF_8)) }
-
-                        responseCode = conn.responseCode
-                        val response = if (responseCode in 200..299) {
-                            conn.inputStream.bufferedReader().use { it.readText() }
-                        } else {
-                            conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                        }
-                        val json = JSONObject(if (response.isBlank()) "{}" else response)
-                        val data = json.optJSONObject("data")
-                        successToken = data?.optString("token", "") ?: json.optString("token", "")
-                        val ok = json.optBoolean("ok", false)
-
-                        if (responseCode in 200..299 && ok && successToken.isNotEmpty()) {
-                            val cloudApi = getSharedPreferences(PREFS, MODE_PRIVATE)
-                                .getString(CLOUD_API_URL_KEY, "")?.trimEnd('/') ?: ""
-                            val isCloudLogin = cloudApi.isNotBlank() &&
-                                apiUrl.trimEnd('/') == cloudApi.removeSuffix("/api")
-                            if (isCloudLogin) {
-                                // A session token belongs to the server that issued it.
-                                // Never switch the active API to LAN after Cloud login;
-                                // the local server may have a different signing secret,
-                                // user database, or token audience.
-                                val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-                                prefs.edit()
-                                    .putString(CONNECTION_MODE_KEY, "cloud")
-                                    .putString(CLOUD_API_URL_KEY, "${apiUrl.trimEnd('/')}/api")
-                                    .apply()
-                            } else {
-                                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                    .putString(CONNECTION_MODE_KEY, "local")
-                                    .apply()
-                            }
-                            // Keep Cloud and Local endpoints in separate preferences.
-                            // A successful Cloud login must never be saved as the LAN
-                            // endpoint, otherwise the next AUTO startup can mistake
-                            // the Cloud server for the local POS computer.
-                            if (cloudApi.isNotBlank() &&
-                                apiUrl.trimEnd('/') == cloudApi.removeSuffix("/api")) {
-                                apiUrl = normalizeBase(apiUrl)
-                            } else {
-                                rememberApi(apiUrl)
-                            }
-                            break
-                        }
-
-                        errorMessage = if (responseCode == 401 || responseCode == 403) {
-                            "بيانات الدخول غير صحيحة"
-                        } else {
-                            json.optString("error", json.optString("message", "فشل تسجيل الدخول"))
-                        }
-
-                        // A reachable local POS can have a different database/account
-                        // state from the Cloud server. If the local login is rejected,
-                        // do not stop here: AUTO must still try the Cloud endpoint.
-                        // This is especially important when the user is using Cloud
-                        // login while a different local POS is visible on the LAN.
-                        if (attempt == 0) {
-                            apiUrl = ""
-                            continue
-                        }
-                        break
-                    } catch (e: Exception) {
-                        lastError = e
-                        if (attempt == 0) apiUrl = ""
-                    } finally {
-                        conn?.disconnect()
+                    val body = JSONObject()
+                        .put("action", "login")
+                        .put("username", username)
+                        .put("password", password)
+                        .put("deviceId", deviceId)
+                        .toString()
+                    connection = (URL(CLOUD_RELAY_URL).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 12000
+                        readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Accept", "application/json")
                     }
+                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    val statusCode = connection.responseCode
+                    val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+                    val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val response = JSONObject(if (responseText.isBlank()) "{}" else responseText)
+                    val data = response.optJSONObject("data") ?: JSONObject()
+                    if (statusCode !in 200..299 || !response.optBoolean("ok", false)) {
+                        errorMessage = response.optString("error", "تعذر تسجيل الدخول. تحقق من البيانات والاتصال.")
+                    } else {
+                        successToken = data.optString("token", data.optString("accessToken"))
+                        val refreshToken = data.optString("refreshToken")
+                        val expiresAt = data.optString("expiresAt")
+                        val storeId = data.optString("storeId")
+                        val relayUrl = data.optString("relayUrl", CLOUD_RELAY_URL)
+                        val userId = data.optJSONObject("user")?.optString("id").orEmpty()
+                        if (successToken.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() || userId.isBlank() ||
+                            !RelayCredentialStore.save(this@MainActivity, successToken, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId)) {
+                            successToken = ""
+                            errorMessage = "تم التحقق من الحساب لكن تعذر حفظ جلسة الهاتف الآمنة."
+                        } else {
+                            relayPrefs.edit()
+                                .putString(RelaySyncWorker.KEY_STORE_ID, storeId)
+                                .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
+                                .commit()
+                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putString(CONNECTION_MODE_KEY, "cloud")
+                                .remove(API_URL_KEY)
+                                .remove(CLOUD_API_URL_KEY)
+                                .commit()
+                            apiUrl = CLOUD_RELAY_URL
+                        }
+                    }
+                } catch (error: Exception) {
+                    errorMessage = "تعذر الاتصال بخدمة الدخول السحابية: " + (error.message ?: "خطأ اتصال")
+                } finally {
+                    connection?.disconnect()
                 }
 
                 runOnUiThread {
                     btn.isEnabled = true
                     btn.text = "دخول"
-                    if (successToken.isNotEmpty()) {
+                    if (successToken.isNotBlank()) {
                         getSharedPreferences("auth", MODE_PRIVATE).edit().putString("token", successToken).apply()
+                        scheduleRelaySync()
                         openWebView()
-                    } else if (errorMessage.isNotEmpty()) {
-                        showStatus(errorMessage)
                     } else {
-                        showStatus("خطأ اتصال: ${lastError?.message ?: "تعذر الاتصال بالخادم"}")
+                        showStatus(errorMessage.ifBlank { "فشل تسجيل الدخول." })
                     }
                 }
             }.start()
@@ -651,7 +617,149 @@ class MainActivity : AppCompatActivity() {
 
     private inner class AndroidAuthBridge {
         @JavascriptInterface
+        fun showNativeLogin() {
+            runOnUiThread { showLogin() }
+        }
+
+        @JavascriptInterface
         fun getToken(): String = getSharedPreferences("auth", MODE_PRIVATE).getString("token", "") ?: ""
+
+        @JavascriptInterface
+        fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String, userId: String) {
+            if (token.isBlank() || token.length > 8192 || expiresAt.isBlank() || refreshToken.isBlank() || refreshToken.length > 128) return
+            if (!RelayCredentialStore.isAllowedRelayUrl(relayUrl)) return
+            val credentialSaved = RelayCredentialStore.save(this@MainActivity, token, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId)
+            if (!credentialSaved) return
+            getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
+                .remove("relay_token")
+                .remove("relay_url")
+                .remove("relay_expires_at")
+                .commit()
+            getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
+                .putString(RelaySyncWorker.KEY_STORE_ID, storeId)
+                .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
+                .commit()
+            scheduleRelaySync()
+        }
+
+        @JavascriptInterface
+        fun getRelayCredentials(): String {
+            val credentials = RelayCredentialStore.read(this@MainActivity) ?: return ""
+            credentials.remove("refreshToken")
+            return credentials.toString()
+        }
+
+        @JavascriptInterface
+        fun runRelaySyncNow() {
+            scheduleRelaySync(true)
+        }
+
+        @JavascriptInterface
+        fun getRelaySyncStatus(): String {
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            val queued = try {
+                org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_QUEUE, "[]")).length()
+            } catch (_: Exception) { -1 }
+            return org.json.JSONObject()
+                .put("stage", prefs.getString(RelaySyncWorker.KEY_LAST_STAGE, "not_run"))
+                .put("httpStatus", prefs.getInt(RelaySyncWorker.KEY_LAST_HTTP_STATUS, 0))
+                .put("detail", prefs.getString(RelaySyncWorker.KEY_LAST_DETAIL, ""))
+                .put("at", prefs.getLong(RelaySyncWorker.KEY_LAST_AT, 0L))
+                .put("queuedEvents", queued)
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun refreshRelayCredentials(): String = RelayCredentialStore.refresh(this@MainActivity)?.toString() ?: ""
+
+        @JavascriptInterface
+        fun enqueueRelayEvent(eventJson: String): Boolean {
+            if (eventJson.length > 256_000) return false
+            return try {
+                val event = JSONObject(eventJson)
+                val operationId = event.optString("operation_id")
+                if (operationId.isBlank() || event.optString("store_id").isBlank() ||
+                    event.optString("event_type").isBlank()) return false
+                synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                    val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+                    val queue = org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_QUEUE, "[]"))
+                    for (index in 0 until queue.length()) {
+                        val existing = queue.optJSONObject(index) ?: continue
+                        if (existing.optString("operation_id") == operationId) {
+                            return existing.toString() == event.toString()
+                        }
+                    }
+                    if (queue.length() >= 1000) return false
+                    queue.put(event)
+                    val saved = prefs.edit().putString(RelaySyncWorker.KEY_QUEUE, queue.toString()).commit()
+                    if (saved) scheduleRelaySync(true)
+                    saved
+                }
+            } catch (_: Exception) { false }
+        }
+
+        @JavascriptInterface
+        fun saveRelayCursor(storeId: String, sequence: Long) {
+            if (storeId.isBlank() || sequence < 0) return
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            val existingStore = prefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
+            if (existingStore.isNotBlank() && existingStore != storeId) return
+            val current = prefs.getLong(RelaySyncWorker.KEY_CURSOR, 0L)
+            if (sequence > current || !prefs.getBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, false)) prefs.edit().putLong(RelaySyncWorker.KEY_CURSOR, maxOf(sequence, current)).putBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, true).commit()
+        }
+
+        @JavascriptInterface
+        fun takeRelayInbox(): String {
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                val events = prefs.getString(RelaySyncWorker.KEY_INBOX, "[]") ?: "[]"
+                val cursor = prefs.getLong(RelaySyncWorker.KEY_CURSOR, 0L)
+                val storeId = prefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
+                return JSONObject().put("events", org.json.JSONArray(events))
+                    .put("sequence", cursor).put("storeId", storeId).put("ready", prefs.getBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, false)).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun acknowledgeRelayInbox(sequence: Long) {
+            if (sequence < 0) return
+            synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+                val current = try { org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_INBOX, "[]")) } catch (_: Exception) { org.json.JSONArray() }
+                val remaining = org.json.JSONArray()
+                for (index in 0 until current.length()) {
+                    val event = current.optJSONObject(index) ?: continue
+                    if (event.optLong("sequence", Long.MAX_VALUE) > sequence) remaining.put(event)
+                }
+                prefs.edit().putString(RelaySyncWorker.KEY_INBOX, remaining.toString()).commit()
+            }
+        }
+
+        @JavascriptInterface
+        fun takeRelayAcknowledgements(): String {
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                val value = prefs.getString(RelaySyncWorker.KEY_ACKS, "[]") ?: "[]"
+                prefs.edit().putString(RelaySyncWorker.KEY_ACKS, "[]").commit()
+                return value
+            }
+        }
+
+        @JavascriptInterface
+        fun acknowledgeRelayEvent(operationId: String) {
+            if (operationId.isBlank()) return
+            synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+                val queue = try { org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_QUEUE, "[]")) } catch (_: Exception) { org.json.JSONArray() }
+                val remaining = org.json.JSONArray()
+                for (index in 0 until queue.length()) {
+                    val event = queue.optJSONObject(index) ?: continue
+                    if (event.optString("operation_id") != operationId) remaining.put(event)
+                }
+                prefs.edit().putString(RelaySyncWorker.KEY_QUEUE, remaining.toString()).commit()
+            }
+        }
+
 
         @JavascriptInterface
         fun getFcmToken() {
@@ -671,11 +779,10 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun saveCloudApi(value: String) {
-            val normalized = normalizeBase(value)
-            if (normalized.isBlank()) return
-            val api = if (normalized.endsWith("/api")) normalized else "$normalized/api"
+            // Cloud routing is pinned to the Supabase Edge Function. Ignore and
+            // clear legacy user-entered Cloudflare/Tunnel URLs from older builds.
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString(CLOUD_API_URL_KEY, api)
+                .remove(CLOUD_API_URL_KEY)
                 .apply()
         }
 
@@ -687,8 +794,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun setConnectionMode(mode: String) {
-            val allowed = setOf("auto", "local", "wifi", "cloud")
-            if (mode !in allowed) return
+            if (mode != "cloud") return
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putString(CONNECTION_MODE_KEY, mode)
                 .apply()
@@ -699,8 +805,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getCloudApi(): String {
-            return getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getString(CLOUD_API_URL_KEY, "")?.trimEnd('/') ?: ""
+            return "$CLOUD_RELAY_URL/api"
         }
 
         @JavascriptInterface
@@ -843,6 +948,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun logout() {
             getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
+            Thread { RelayCredentialStore.logout(this@MainActivity) }.start()
             runOnUiThread { showLogin() }
         }
 
@@ -957,6 +1063,11 @@ class MainActivity : AppCompatActivity() {
         webView.settings.allowContentAccess = true
         webView.addJavascriptInterface(AndroidAuthBridge(), "AndroidAuth")
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                Log.e("BAZAAR-WEBVIEW", "console ${message.messageLevel()}: ${message.message()} (${message.sourceId()}:${message.lineNumber()})")
+                return true
+            }
+
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread { handleWebViewCameraRequest(request) }
             }
@@ -1036,8 +1147,46 @@ class MainActivity : AppCompatActivity() {
             override fun shouldInterceptRequest(view: WebView?, url: String?): android.webkit.WebResourceResponse? {
                 return url?.let { assetLoader.shouldInterceptRequest(Uri.parse(it)) }
             }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    Log.e("BAZAAR-WEBVIEW", "main-frame load failed: ${error?.errorCode} ${error?.description} url=${request.url}")
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                Log.i("BAZAAR-WEBVIEW", "page finished: ${url ?: "(null)"}")
+
+                // The native login is authoritative. Ensure its session reaches the
+                // WebView origin after the page has loaded; the JS bridge can be
+                // unavailable during the first document-start initialization.
+                val nativeToken = getSharedPreferences("auth", MODE_PRIVATE)
+                    .getString("token", "")?.trim().orEmpty()
+                if (nativeToken.isNotBlank()) {
+                    val escapedToken = JSONObject.quote(nativeToken)
+                    view?.evaluateJavascript(
+                        """
+                        (function () {
+                            try {
+                                var nativeToken = $escapedToken;
+                                if (localStorage.getItem('bazaar_api_token') !== nativeToken) {
+                                    localStorage.setItem('bazaar_api_token', nativeToken);
+                                    window.location.reload();
+                                }
+                            } catch (error) {
+                                console.error('[BAZAAR-AUTH] Native session handoff failed:', error);
+                            }
+                        })();
+                        """.trimIndent(),
+                        null
+                    )
+                }
 
                 // Keep WebView connection storage synchronized with native mode.
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -1055,6 +1204,8 @@ class MainActivity : AppCompatActivity() {
                             "localStorage.setItem('bazaar_connection_mode', 'auto');"
                     }
                     view?.evaluateJavascript(script, null)
+                } else if (mode == "cloud") {
+                    view?.evaluateJavascript("localStorage.setItem('bazaar_connection_mode','cloud');", null)
                 }
 
                 // The barcode scanner runs inside the WebView. Ask Chromium/WebView

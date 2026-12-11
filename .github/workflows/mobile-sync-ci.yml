@@ -1,0 +1,45 @@
+name: Mobile Sync CI
+
+on:
+  push:
+    branches:
+      - feature/supabase-mobile-sync
+      - feature/supabase-mobile-cloud-mirror
+      - feature/supabase-first-android-auth
+  pull_request:
+    branches:
+      - main
+      - feature/supabase-mobile-cloud-mirror
+  workflow_dispatch:
+
+jobs:
+  mobile-contract-and-android-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run mobile relay contract tests
+        run: node --test tests/*.test.mjs
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android 36 platform
+        run: sdkmanager "platforms;android-36"
+
+      - name: Run Android unit tests (no APK)
+        run: bash ./gradlew testDebugUnitTest

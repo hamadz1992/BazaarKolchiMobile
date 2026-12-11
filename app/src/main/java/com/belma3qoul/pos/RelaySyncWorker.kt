@@ -1,0 +1,225 @@
+package com.belma3qoul.pos
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        fun record(stage: String, httpStatus: Int = 0, detail: String = "") {
+            prefs.edit().putString(KEY_LAST_STAGE, stage).putInt(KEY_LAST_HTTP_STATUS, httpStatus)
+                .putString(KEY_LAST_DETAIL, detail.take(80))
+                .putLong(KEY_LAST_AT, System.currentTimeMillis()).commit()
+        }
+        record("started")
+        // Remove tokens written by pre-encryption versions before any backup or retry.
+        prefs.edit().remove("relay_token").remove("relay_url").remove("relay_expires_at").commit()
+        // Credentials are isolated from the durable event queue so Android backup
+        // and device-transfer rules can exclude bearer tokens without losing events.
+        var credentials = RelayCredentialStore.read(applicationContext)
+            ?: run { record("credentials_missing"); return@withContext Result.success() }
+        var token = credentials.optString("token")
+        val relayUrl = credentials.optString("relayUrl")
+        var expiresAt = credentials.optString("expiresAt")
+        val storeId = prefs.getString(KEY_STORE_ID, "").orEmpty()
+        val deviceId = prefs.getString(KEY_DEVICE_ID, "").orEmpty()
+        if (token.isBlank() || relayUrl.isBlank()) {
+            record("credentials_incomplete")
+            return@withContext Result.success()
+        }
+        if (storeId.isBlank() || deviceId.isBlank() ||
+            credentials.optString("storeId") != storeId || credentials.optString("deviceId") != deviceId) {
+            record("credential_identity_mismatch")
+            return@withContext Result.retry()
+        }
+        val expiryMillis = try {
+            val formats = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX")
+            var parsed: Long? = null
+            for (pattern in formats) {
+                val formatter = SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+                parsed = try { formatter.parse(expiresAt)?.time } catch (_: Exception) { null }
+                if (parsed != null) break
+            }
+            parsed ?: 0L
+        } catch (_: Exception) { 0L }
+        if (expiryMillis <= System.currentTimeMillis() + 120_000L) {
+            val refreshToken = credentials.optString("refreshToken")
+            if (refreshToken.isBlank()) return@withContext Result.retry()
+            var refreshConnection: HttpURLConnection? = null
+            try {
+                refreshConnection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val body = JSONObject()
+                    .put("action", "refresh")
+                    .put("storeId", storeId)
+                    .put("deviceId", deviceId)
+                    .put("refreshToken", refreshToken)
+                    .toString()
+                refreshConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val status = refreshConnection.responseCode
+                val stream = if (status in 200..299) refreshConnection.inputStream else refreshConnection.errorStream
+                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) {
+                    record("refresh_http_error", status)
+                    return@withContext Result.retry()
+                }
+                val envelope = JSONObject(responseText)
+                val refreshed = envelope.optJSONObject("data") ?: envelope
+                if (refreshed.optString("token").isBlank() || refreshed.optString("refreshToken").isBlank() ||
+                    refreshed.optString("storeId") != storeId || refreshed.optString("deviceId") != deviceId) {
+                    return@withContext Result.retry()
+                }
+                refreshed.put("relayUrl", relayUrl)
+                val userId = refreshed.optJSONObject("user")?.optString("id")
+                    ?.takeIf { it.isNotBlank() } ?: credentials.optString("userId")
+                if (userId.isBlank()) return@withContext Result.retry()
+                refreshed.put("userId", userId)
+                if (!RelayCredentialStore.save(applicationContext, refreshed.optString("token"), relayUrl,
+                        refreshed.optString("expiresAt"), refreshed.optString("refreshToken"),
+                        refreshed.optString("storeId"), refreshed.optString("deviceId"), userId)) {
+                    return@withContext Result.retry()
+                }
+                credentials = refreshed
+                token = credentials.optString("token")
+                expiresAt = credentials.optString("expiresAt")
+            } catch (_: Exception) {
+                record("refresh_exception")
+                return@withContext Result.retry()
+            } finally {
+                refreshConnection?.disconnect()
+            }
+        }
+
+        synchronized(QUEUE_LOCK) {
+            var queue = try { JSONArray(prefs.getString(KEY_QUEUE, "[]")) } catch (_: Exception) { JSONArray() }
+            record("queue_loaded", 0, "count=" + queue.length())
+            while (queue.length() > 0) {
+                val event = queue.optJSONObject(0) ?: return@withContext Result.retry()
+                val operationId = event.optString("operation_id")
+                if (operationId.isBlank()) return@withContext Result.retry()
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 12000
+                        readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer $token")
+                    }
+                    val body = JSONObject().put("action", "append").put("event", event).toString()
+                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (status !in 200..299) {
+                        record("append_http_error", status)
+                        return@withContext Result.retry()
+                    }
+                    val confirmed = JSONObject(responseText).optJSONObject("event")
+                    if (confirmed == null || confirmed.optString("operation_id") != operationId ||
+                        confirmed.optString("store_id") != event.optString("store_id") ||
+                        confirmed.optString("event_type") != event.optString("event_type")) {
+                        record("append_ack_mismatch", status)
+                        return@withContext Result.retry()
+                    }
+                    val remaining = JSONArray()
+                    for (queueIndex in 0 until queue.length()) {
+                        val queued = queue.optJSONObject(queueIndex) ?: continue
+                        if (queued.optString("operation_id") != operationId) remaining.put(queued)
+                    }
+                    val acknowledgements = try { JSONArray(prefs.getString(KEY_ACKS, "[]")) } catch (_: Exception) { JSONArray() }
+                    if ((0 until acknowledgements.length()).none { acknowledgements.optString(it) == operationId }) {
+                        acknowledgements.put(operationId)
+                    }
+                    queue = remaining
+                    prefs.edit().putString(KEY_QUEUE, queue.toString())
+                        .putString(KEY_ACKS, acknowledgements.toString()).commit()
+                    record("append_acknowledged", status, "event=" + event.optString("event_type"))
+                } catch (_: Exception) {
+                    record("append_exception")
+                    return@withContext Result.retry()
+                } finally {
+                    connection?.disconnect()
+                }
+            }
+        }
+        if (storeId.isNotBlank() && prefs.getBoolean(KEY_BOOTSTRAP_READY, false)) {
+            var pullConnection: HttpURLConnection? = null
+            try {
+                val cursor = prefs.getLong(KEY_CURSOR, 0L)
+                pullConnection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                val body = JSONObject().put("action", "pull").put("after", cursor).put("limit", 100).toString()
+                pullConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val status = pullConnection.responseCode
+                val stream = if (status in 200..299) pullConnection.inputStream else pullConnection.errorStream
+                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (status in 200..299) {
+                    val response = JSONObject(responseText)
+                    val events = response.optJSONArray("events") ?: JSONArray()
+                    val nextCursor = response.optLong("nextCursor", cursor)
+                    if (nextCursor < cursor) return@withContext Result.retry()
+                    synchronized(QUEUE_LOCK) {
+                        val existing = try { JSONArray(prefs.getString(KEY_INBOX, "[]")) } catch (_: Exception) { JSONArray() }
+                        val known = HashSet<String>()
+                        for (index in 0 until existing.length()) known.add(existing.optJSONObject(index)?.optString("operation_id").orEmpty())
+                        for (index in 0 until events.length()) {
+                            val event = events.optJSONObject(index) ?: continue
+                            val operationId = event.optString("operation_id")
+                            val sequence = event.optLong("sequence", -1L)
+                            if (operationId.isBlank() || event.optString("store_id") != storeId ||
+                                sequence <= cursor || sequence > nextCursor || !event.has("payload")) return@withContext Result.retry()
+                            if (known.add(operationId)) existing.put(event)
+                        }
+                        prefs.edit().putString(KEY_INBOX, existing.toString()).putLong(KEY_CURSOR, maxOf(prefs.getLong(KEY_CURSOR, 0L), nextCursor)).commit()
+                    }
+                } else if (status != 403 && status != 400) {
+                    return@withContext Result.retry()
+                }
+            } catch (_: Exception) {
+                return@withContext Result.retry()
+            } finally {
+                pullConnection?.disconnect()
+            }
+        }
+        Result.success()
+    }
+
+    companion object {
+        const val PREFS = "bazaar_relay_worker"
+        const val KEY_QUEUE = "relay_outbox"
+        const val KEY_ACKS = "relay_acks"
+        const val KEY_STORE_ID = "relay_store_id"
+        const val KEY_DEVICE_ID = "relay_device_id"
+        const val KEY_CURSOR = "relay_cursor"
+        const val KEY_INBOX = "relay_inbox"
+        const val KEY_BOOTSTRAP_READY = "relay_bootstrap_ready"
+        const val KEY_LAST_STAGE = "relay_last_stage"
+        const val KEY_LAST_HTTP_STATUS = "relay_last_http_status"
+        const val KEY_LAST_DETAIL = "relay_last_detail"
+        const val KEY_LAST_AT = "relay_last_at"
+        val QUEUE_LOCK = Any()
+    }
+}
