@@ -1531,3 +1531,48 @@ input:focus,select:focus,textarea:focus{border-color:#5c9b90;box-shadow:0 0 0 3p
   #appView .bkButtonCopy strong{font-size:12px!important}
   #appView .bkButtonCopy small{font-size:9px!important}
 }
+
+
+/* v22: home-only light shimmer; no tap expansion or circular ripple */
+.appShell .bkRippleWave{display:none!important}
+#appView.appShell button:not(:disabled):active,
+#appView.appShell [role="button"]:active,
+#appView.appShell .homeModuleCard:active,
+#appView.appShell input:active,
+#appView.appShell select:active,
+#appView.appShell textarea:active{
+  transform:none!important;
+}
+#appView.appShell button,
+#appView.appShell input,
+#appView.appShell select,
+#appView.appShell textarea{
+  transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease!important;
+}
+#homeScreen .homeModuleCard,
+#homeScreen .bkQuickAction,
+#homeScreen .quickBtn{
+  position:relative!important;isolation:isolate!important;overflow:hidden!important;
+}
+#homeScreen .homeModuleCard::after,
+#homeScreen .bkQuickAction::after,
+#homeScreen .quickBtn::after{
+  content:"";position:absolute;z-index:0;top:-55%;bottom:-55%;left:-78%;width:42%;
+  pointer-events:none;border-radius:inherit;
+  background:linear-gradient(105deg,transparent 0%,rgba(255,255,255,0) 24%,rgba(255,255,255,.16) 48%,rgba(255,255,255,.58) 52%,rgba(255,255,255,.12) 72%,transparent 100%);
+  transform:skewX(-18deg);animation:bkHomeLightWave 4.2s ease-in-out infinite;
+}
+#homeScreen .homeModuleCard>*,
+#homeScreen .bkQuickAction>*,
+#homeScreen .quickBtn>*{position:relative;z-index:1}
+@keyframes bkHomeLightWave{
+  0%,58%{left:-78%;opacity:0}
+  64%{opacity:.85}
+  88%{left:138%;opacity:.55}
+  100%{left:138%;opacity:0}
+}
+@media(prefers-reduced-motion:reduce){
+  #homeScreen .homeModuleCard::after,
+  #homeScreen .bkQuickAction::after,
+  #homeScreen .quickBtn::after{animation:none!important;display:none!important}
+}
