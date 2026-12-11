@@ -2434,3 +2434,16 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 .inventoryBulkControls #selectVisibleProductsBtn{display:inline-flex;flex:1 1 auto;width:auto;min-width:0;min-height:42px;margin:0;align-items:center;justify-content:center;white-space:nowrap}
 .inventoryBulkControls #bulkDeleteProductsBtn{display:inline-flex;flex:0 0 42px;width:42px;height:42px;min-width:42px;min-height:42px;margin:0;padding:0;align-items:center;justify-content:center;border:1px solid #d94848;border-radius:9px;background:#fff;color:#c62828;font-size:16px;font-weight:800;line-height:1}
 .inventoryBulkControls #bulkDeleteProductsBtn:disabled{opacity:.45;cursor:not-allowed}
+
+/* Inventory product cards: clear hierarchy for name, price, stock and actions. */
+body.nonHomeView .inventoryProductRow{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:0!important;padding:0!important;overflow:hidden}
+body.nonHomeView .inventoryProductMain{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:8px!important;width:100%;min-width:0;min-height:0!important;padding:12px 13px!important;text-align:right}
+.inventoryProductIdentity,.inventoryProductMetrics{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;width:100%}
+.inventoryProductIdentity{flex-direction:column;align-items:flex-start;gap:3px}
+.inventoryProductIdentity b{font-size:15px;font-weight:900;line-height:1.4}
+.inventoryProductIdentity small{font-size:11px;color:#718096}
+.inventoryProductMetrics{flex-wrap:wrap;border-top:1px solid #edf0f3;padding-top:7px}
+.inventoryProductPrice{font-size:15px;font-weight:900;color:var(--text,#253047);white-space:nowrap}
+.inventoryProductMetrics .inventoryStockValue{margin:0;font-size:11px;font-weight:800;text-align:left}
+body.nonHomeView .inventoryRowActions{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;gap:7px!important;padding:8px 10px!important;border-right:0!important;border-top:1px solid #edf0f3}
+body.nonHomeView .inventoryRowActions button{flex:0 0 36px;width:36px;min-width:36px;height:36px;min-height:36px;padding:4px!important}
