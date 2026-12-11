@@ -86,7 +86,7 @@
         <input id="productSearch" placeholder="ابحث عن منتج أو باركود" autocomplete="off">
         <button id="barcodeBtn" class="cameraBtn" type="button" title="فتح الكاميرا">⌁</button>
       </div>
-      <div class="favoriteStrip card"><div class="favoriteStripHead"><span>★ المفضلة</span><small>اضغط النجمة بجانب المنتج لإضافته</small></div><div id="favoriteProducts" class="favoriteProducts"></div></div>
+      <div class="favoriteStrip card"><button id="toggleFavoriteProductsBtn" class="favoriteStripHead" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="favoritesModal"><span>★ المفضلة <b id="favoriteProductsCount">0</b></span><span class="favoriteStripToggle" aria-hidden="true">عرض المنتجات ←</span></button></div>
       <div id="productsList" class="posSearchResults"></div>
       <div class="posCart card">
         <div id="cartTabs" class="cartTabs" aria-label="السلال المؤقتة"></div><div id="cartList" class="cart"></div>
@@ -389,6 +389,16 @@
   </main>
 
   <div id="status" class="status"></div>
+</div>
+
+<div id="favoritesModal" class="favoritesOverlay" hidden aria-hidden="true">
+  <section class="favoritesDialog" role="dialog" aria-modal="true" aria-labelledby="favoritesTitle">
+    <header class="favoritesHeader">
+      <div><h2 id="favoritesTitle">المنتجات المفضلة</h2><small>اضغط على أي منتج لإضافته إلى السلة</small></div>
+      <button id="closeFavoritesBtn" type="button" class="topIcon" aria-label="إغلاق">×</button>
+    </header>
+    <div id="favoriteProducts" class="favoriteProducts"></div>
+  </section>
 </div>
 
 <div id="notificationsPanel" class="notificationsOverlay" hidden aria-hidden="true">
