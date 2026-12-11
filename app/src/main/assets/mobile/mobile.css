@@ -2006,3 +2006,55 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
     font-size:11px!important;
   }
 }
+
+
+/* V29: improve spacing, alignment and professional palette for home KPI cards. */
+#homeScreen .statsGrid{
+  margin-top:14px!important;
+  gap:7px!important;
+}
+#homeScreen .statCard,
+#homeScreen .statCard.salesTodayCard{
+  background:#f4f7fb!important;
+  border:1px solid #d9e2ec!important;
+  color:#20364d!important;
+  box-shadow:0 2px 8px rgba(24,48,72,.07)!important;
+}
+#homeScreen .statCard span,
+#homeScreen .statCard.salesTodayCard span{
+  background:#e3edf5!important;
+  color:#315c7a!important;
+}
+#homeScreen .statCard small,
+#homeScreen .statCard.salesTodayCard small{
+  color:#536b80!important;
+  font-size:clamp(7px,2.25vw,10px)!important;
+  font-weight:800!important;
+  line-height:1.15!important;
+  text-align:center!important;
+  white-space:normal!important;
+  min-height:2.3em!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+}
+#homeScreen .statCard strong,
+#homeScreen .statCard.salesTodayCard strong{
+  color:#183b56!important;
+  font-size:clamp(10px,3vw,16px)!important;
+  line-height:1.1!important;
+  text-align:center!important;
+  font-variant-numeric:tabular-nums!important;
+}
+#homeScreen .statCard.salesTodayCard{
+  background:#eaf2f8!important;
+  border-color:#cbdce9!important;
+}
+#homeScreen .statCard.salesTodayCard span{
+  background:#d8e7f2!important;
+  color:#245675!important;
+}
+#homeScreen .statCard.salesTodayCard small,
+#homeScreen .statCard.salesTodayCard strong{
+  color:#183b56!important;
+}
