@@ -331,7 +331,7 @@ test('Android dashboard redesign preserves screen routing and exposes five prima
   const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
   const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
   const nav = html.match(/<nav class="bottomNav"[\s\S]*?<\/nav>/)?.[0] || '';
-  assert.match(html, /class="dashboardHero"/);
+  assert.doesNotMatch(html, /class="dashboardHero"|لوحة التحكم|مرحباً بك|نظرة سريعة على نشاط محلك|class="heroMark"/);
   assert.match(html, /class="dashboardSectionHeading"/);
   assert.match(nav, /data-tab="homeScreen"/);
   assert.match(nav, /data-tab="saleScreen"/);
@@ -342,7 +342,7 @@ test('Android dashboard redesign preserves screen routing and exposes five prima
   assert.match(source, /document\.querySelectorAll\('\.tab'\)\.forEach\(x=>x\.classList\.toggle\('active',x\.dataset\.tab===id\)\)/);
   assert.match(css, /\.bottomNav\{position:fixed/);
   assert.match(css, /\.sectionBar\{display:flex/);
-  assert.match(css, /:root\[data-ui-design="simple"\] \.dashboardHero/);
+  assert.match(css, /:root\[data-ui-design="simple"\]/);
   assert.match(css, /:root\[data-ui-design="professional"\]/);
   for (const id of ['homeScreen','saleScreen','inventoryScreen','customersScreen','reportsScreen','settingsScreen','moreScreen']) {
     assert.match(html, new RegExp('id="' + id + '" class="screen'));
