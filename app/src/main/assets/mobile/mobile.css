@@ -1726,3 +1726,12 @@ body.nonHomeView .topbar{
 #homeScreen .chartLegend span{display:flex;align-items:center;gap:6px}
 #homeScreen .chartLegend i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#159aa0}
 #homeScreen .sectionTitle h3{font-size:15px!important;font-weight:900!important}
+
+/* More menu: keep every module accessible from the single More destination. */
+.moreGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-bottom:12px}
+.moreGrid .homeModuleCard{min-width:0;min-height:112px;box-sizing:border-box;padding:12px 8px;border:1px solid #e2e8ef;border-radius:16px;background:#fff;box-shadow:0 3px 12px rgba(25,45,65,.055);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;color:#162638;font:inherit;cursor:pointer}
+.moreGrid .homeModuleCard .moduleIcon{width:42px;height:42px;border-radius:13px;background:#eef5f8;display:grid;place-items:center;font-size:21px;line-height:1}
+.moreGrid .homeModuleCard b{font-size:12px;line-height:1.2;font-weight:900}
+.moreGrid .homeModuleCard small{font-size:9px;line-height:1.2;color:#7d8895}
+.moreGrid .homeModuleCard:active{transform:scale(.985)}
+@media(min-width:700px){.moreGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
