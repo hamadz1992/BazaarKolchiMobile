@@ -1464,3 +1464,12 @@ body.nonHomeView .topbar{
 @media(max-width:370px){
   .topbar .topConnection.connectionDot{flex-basis:18px!important;width:18px!important;min-width:18px!important;max-width:18px!important;height:18px!important;min-height:18px!important}
 }
+
+
+/* Optical alignment: nudge the centered brand slightly toward notifications. */
+.topbar .topShop{
+  transform:translateX(7px)!important;
+}
+@media(max-width:370px){
+  .topbar .topShop{transform:translateX(5px)!important}
+}
