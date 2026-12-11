@@ -1378,3 +1378,124 @@ button.ghost{background:#172538}
 .status[data-kind=ok]{background:#176b59}
 .status[data-kind=warn]{background:#795b25}
 .status[data-kind=error]{background:#8f343b}
+
+
+/* BazaarKolchi home dashboard — reference-inspired home-only layout */
+body{padding-bottom:calc(82px + var(--safe, 0px))}
+.topbar{
+  min-height:86px;padding:12px 14px;gap:10px;
+  background:linear-gradient(115deg,#061d38,#0b3558 58%,#082746);
+  border:0;border-bottom:2px solid #d5ad59;
+  box-shadow:0 7px 20px rgba(0,0,0,.22)
+}
+.topbarIdentity{justify-content:center;gap:9px}
+.topbarMark{
+  width:44px;height:44px;border-radius:14px;
+  color:#f0c66d;background:rgba(213,173,89,.13);
+  border:1px solid rgba(213,173,89,.48);font-size:25px
+}
+.topShop{align-items:flex-start}
+.topShop strong{font-size:19px;font-weight:950;color:#fff;max-width:46vw}
+.topShop small{font-size:10px;color:#d8e2ec}
+.topbarActions{gap:5px}
+.topbar .topIcon{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.17);color:#fff}
+#homeScreen{padding-top:5px}
+#homeScreen .statsGrid{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:7px 0 12px
+}
+#homeScreen .statCard{
+ min-width:0;min-height:112px;padding:9px 4px;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;gap:5px;text-align:center;
+ border:1px solid #34445a;border-radius:18px;
+ background:linear-gradient(150deg,#182a40,#111e30);
+ box-shadow:0 4px 12px rgba(0,0,0,.17)
+}
+#homeScreen .statCard span{
+ width:42px;height:42px;margin:0;border-radius:13px;display:grid;place-items:center;
+ background:linear-gradient(145deg,#efd38e,#c99b43);color:#102039;font-size:22px
+}
+#homeScreen .statCard:nth-child(2) span{background:linear-gradient(145deg,#087fa1,#07577c);color:#fff}
+#homeScreen .statCard:nth-child(3) span{background:linear-gradient(145deg,#15a7a5,#08777c);color:#fff}
+#homeScreen .statCard:nth-child(4) span{background:linear-gradient(145deg,#ffe7a5,#d6a642);color:#5c410b}
+#homeScreen .statCard small{font-size:10px;color:#d8e1eb;font-weight:850;white-space:nowrap}
+#homeScreen .statCard strong{font-size:18px;line-height:1.05;color:#fff;font-weight:950;overflow-wrap:anywhere}
+#homeScreen .statCard em{display:none}
+#homeScreen .quickCard{
+ margin:0 0 12px;padding:0;overflow:hidden;border:1px solid #34445a;
+ border-radius:18px;background:#121f31;box-shadow:0 4px 12px rgba(0,0,0,.16)
+}
+#homeScreen .quickCard .sectionTitle{
+ margin:0;padding:9px 13px;background:linear-gradient(90deg,#092d55,#061e3c);
+ border-bottom:1px solid rgba(213,173,89,.45)
+}
+#homeScreen .quickCard .sectionTitle h3{font-size:15px;color:#fff}
+#homeScreen .quickGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:7px 3px}
+#homeScreen .quickBtn{
+ min-width:0;min-height:74px;padding:6px 2px;border:0;border-radius:0;
+ background:transparent!important;box-shadow:none!important;color:#edf2f7;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+ white-space:normal;font-size:11px
+}
+#homeScreen .quickBtn:not(:last-child){border-left:1px solid #34445a}
+#homeScreen .bkButtonIcon{font-size:22px}
+#homeScreen .bkButtonCopy{display:grid;gap:2px;text-align:center}
+#homeScreen .bkButtonCopy strong{font-size:10px;color:#f0c66d}
+#homeScreen .bkButtonCopy small{font-size:8px;color:#aab8c8}
+#homeScreen .bkButtonArrow{display:none}
+#homeScreen .homeModulesHeader{margin:3px 2px 9px}
+#homeScreen .homeSlogan{
+ width:100%;padding:12px 14px;border:1px solid rgba(213,173,89,.45);
+ border-radius:15px;background:linear-gradient(110deg,#062b50,#071c34);
+ color:#f0c66d;text-align:center;font-size:13px;font-weight:900
+}
+#homeScreen .homeModuleGrid{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+ grid-auto-rows:minmax(82px,auto);gap:7px;padding:0 1px 12px;overflow:visible
+}
+#homeScreen .homeModuleCard{
+ min-width:0;min-height:82px;padding:8px 6px!important;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+ border:1px solid #34445a;border-radius:16px;
+ background:linear-gradient(145deg,#182a40,#111e30)!important;
+ box-shadow:0 4px 11px rgba(0,0,0,.16);color:#f2f5f8;text-align:center;overflow:hidden
+}
+#homeScreen .homeModuleCard .moduleIcon{
+ width:35px;height:35px;display:grid;place-items:center;border-radius:11px;
+ background:rgba(213,173,89,.13);color:#f0c66d;font-size:21px
+}
+#homeScreen .homeModuleCard b{font-size:10px;line-height:1.3;color:#f5f7fa;font-weight:900}
+#homeScreen .homeModuleCard small{font-size:8px;line-height:1.2;color:#a5b1c0}
+#homeScreen .homeModuleCard.accent{border-color:rgba(213,173,89,.72)!important}
+.bottomNav{
+ position:fixed!important;left:50%!important;bottom:0!important;transform:translateX(-50%)!important;
+ width:min(100%,780px)!important;height:76px!important;min-height:76px!important;z-index:60!important;
+ display:grid!important;grid-template-columns:repeat(5,1fr);
+ padding:7px 8px calc(7px + var(--safe, 0px))!important;
+ border:1px solid #a98542!important;border-bottom:0!important;border-radius:20px 20px 0 0!important;
+ background:linear-gradient(110deg,#06274b,#031b37)!important;
+ box-shadow:0 -5px 18px rgba(0,0,0,.25)!important
+}
+.bottomNav .tab{
+ min-width:0;min-height:58px!important;padding:3px 1px!important;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+ border:0!important;border-radius:12px!important;background:transparent!important;color:#e8edf4!important
+}
+.bottomNav .tab span{font-size:21px;line-height:1.1}
+.bottomNav .tab small{font-size:9px;color:#d7e0eb!important}
+.bottomNav .tab.active{background:rgba(213,173,89,.15)!important;color:#f0c66d!important}
+.bottomNav .tab.active small{color:#f0c66d!important}
+@media(max-width:390px){
+ #homeScreen .statsGrid{gap:5px}
+ #homeScreen .statCard{min-height:104px;border-radius:15px}
+ #homeScreen .statCard span{width:37px;height:37px;font-size:20px}
+ #homeScreen .statCard small{font-size:9px}
+ #homeScreen .statCard strong{font-size:16px}
+ #homeScreen .homeModuleGrid{gap:6px;grid-auto-rows:minmax(76px,auto)}
+ #homeScreen .homeModuleCard{min-height:76px;padding:6px 4px!important}
+ #homeScreen .homeModuleCard b{font-size:9px}
+ .topbar{padding-inline:9px}
+ .topShop strong{font-size:16px}
+}
+@media(min-width:700px){
+ #homeScreen .homeModuleGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
