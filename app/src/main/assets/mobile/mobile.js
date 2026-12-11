@@ -4483,17 +4483,12 @@ function seedDemoPreviewData(){
     settings:{store:{store_name:'بزار كل شيء بالمعقول'}}
   };
   document.body.classList.add('demo-preview');
-  const shell=$('appView');
-  if(shell&&!$('demoPreviewNotice')){
-    const status=document.createElement('div');status.className='demoStatusBar';status.innerHTML='<span>9:41</span><span>● ● ● ▰</span>';
-    shell.prepend(status);
-    const notice=document.createElement('div');notice.id='demoPreviewNotice';notice.className='demoPreviewNotice';
-    notice.textContent='وضع تجريبي · بيانات وهمية · لا يوجد اتصال أو حفظ حقيقي';
-    const topbar=$('appView').querySelector('.topbar');topbar?.after(notice);
-  }
+  // Keep preview data, but do not add fake phone status, demo banners, or demo labels.
+  $('demoPreviewNotice')?.remove();
+  document.querySelector('.demoStatusBar')?.remove();
   if($('shopNameLabel'))$('shopNameLabel').textContent='بزار كل شيء بالمعقول';
-  if($('userLabel'))$('userLabel').textContent='مدير تجريبي';
-  if($('online')){$('online').textContent='تجريبي';$('online').classList.remove('ok');$('online').classList.add('warn')}
+  if($('userLabel'))$('userLabel').textContent='';
+  if($('online'))$('online').hidden=true;
 }
 
 async function initMobile(){
@@ -4737,7 +4732,7 @@ async function initMobile(){
       }catch{}
       showScreen('homeScreen',false);
       await loadLocal();
-      if(DEMO_MODE){seedDemoPreviewData();showScreen('homeScreen',false);renderAll();setStatus('هذه معاينة ببيانات تجريبية فقط؛ لا يتم حفظ أي تغيير أو إرساله إلى خادم.','warn',{autoHide:false});}
+      if(DEMO_MODE){seedDemoPreviewData();showScreen('homeScreen',false);renderAll();}
       else {
       renderAll();await bootstrap(); await applyPendingRelayInbox(200); await loadShopHeader();
       // تحديث تدريجي سريع، مع جلب لقطة كاملة دوريًا كشبكة أمان:
