@@ -2058,3 +2058,50 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 #homeScreen .statCard.salesTodayCard strong{
   color:#183b56!important;
 }
+
+
+/* V30: center today's sales label and amount as one vertical group.
+   Highlight the low-stock KPI only when low-stock items actually exist. */
+#homeScreen .statCard.salesTodayCard{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:5px!important;
+  text-align:center!important;
+  padding:7px 3px!important;
+}
+#homeScreen .statCard.salesTodayCard span{
+  flex:0 0 25px!important;
+  width:25px!important;
+  height:25px!important;
+  font-size:15px!important;
+}
+#homeScreen .statCard.salesTodayCard small,
+#homeScreen .statCard.salesTodayCard strong{
+  width:100%!important;
+  text-align:center!important;
+  justify-content:center!important;
+  align-self:center!important;
+}
+#homeScreen .statCard.lowStockCountCard.is-danger{
+  background:#fff1f1!important;
+  border-color:#ef4444!important;
+  color:#991b1b!important;
+  animation:lowStockDangerPulse 1.15s ease-in-out infinite!important;
+}
+#homeScreen .statCard.lowStockCountCard.is-danger span{
+  background:#fee2e2!important;
+  color:#dc2626!important;
+}
+#homeScreen .statCard.lowStockCountCard.is-danger small,
+#homeScreen .statCard.lowStockCountCard.is-danger strong{
+  color:#b91c1c!important;
+}
+@keyframes lowStockDangerPulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.18);border-color:#ef4444}
+  50%{box-shadow:0 0 0 4px rgba(220,38,38,.16);border-color:#b91c1c}
+}
+@media(prefers-reduced-motion:reduce){
+  #homeScreen .statCard.lowStockCountCard.is-danger{animation:none!important}
+}
