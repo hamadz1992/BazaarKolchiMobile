@@ -2960,7 +2960,7 @@ function renderCart(){
   const total=cart.reduce((s,x)=>s+Number(x.quantity||0)*Number(x.price||0),0),count=cart.reduce((s,x)=>s+(x.isExtraAmount?0:Number(x.quantity||0)),0);
   $('cartList').innerHTML=cart.length?`<div class="cartTableHead"><span>اسم المنتج</span><span>الكمية</span><span>المبلغ</span><span></span></div>`+cart.map((x,i)=>`<div class="cartItem">
     <div class="cartProductName"><b>${esc(x.name)}</b></div>
-    ${x.isExtraAmount?'<span class="cartQtyFixed">1</span>':`<button class="cartQtyEdit" data-edit-cart-quantity="${i}" type="button" aria-label="تحرير كمية ${esc(x.name)}"><strong>${x.quantity}</strong><small>تحرير</small></button>`}
+    ${x.isExtraAmount?'<span class="cartQtyFixed">1</span>':`<button class="cartQtyEdit" data-inline-cart-quantity="${i}" type="button" aria-label="الكمية ${x.quantity}"><strong>${x.quantity}</strong></button>`}
     <div class="cartUnitPrice">${money(Number(x.quantity||0)*Number(x.price||0))} دج</div>
     <button class="cartRemoveBtn" data-remove-cart="${i}" type="button" title="حذف المنتج" aria-label="حذف ${esc(x.name)}">×</button>
   </div>`).join(''):'';
@@ -2969,12 +2969,29 @@ function renderCart(){
 }
 let quantityEditIndex=null;
 function openQuantityModal(index){
-  const item=cart[index];if(!item)return;
-  quantityEditIndex=index;
-  $('quantityProductName').textContent=item.name;
-  $('quantityInput').value=String(item.quantity);
-  $('quantityModal').hidden=false;
-  setTimeout(()=>{$('quantityInput').focus();$('quantityInput').select()},50);
+  const item=cart[index];if(!item||item.isExtraAmount)return;
+  const row=$('cartList').querySelector(`[data-inline-cart-quantity="${index}"]`);
+  if(!row)return;
+  const input=document.createElement('input');
+  input.type='number';input.min='1';input.step='1';input.inputMode='numeric';
+  input.className='cartQtyInlineInput';input.value=String(item.quantity);
+  input.setAttribute('aria-label',`الكمية لـ ${item.name}`);
+  let finished=false;
+  const finish=(save)=>{
+    if(finished)return;finished=true;
+    const qty=Math.floor(Number(input.value||0));
+    if(save){
+      const product=state.products.find(x=>String(x.id)===String(item.productId));
+      const max=Math.max(0,Number(product?.current_stock||0));
+      if(qty<1){setStatus('أدخل كمية صحيحة.','error');renderCart();return}
+      if(qty>max){setStatus(`المخزون المتاح: ${max}.`,'warn');renderCart();return}
+      item.quantity=qty;carts[activeCart]=cart;
+    }
+    renderCart();
+  };
+  input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();finish(true)}else if(e.key==='Escape'){e.preventDefault();finish(false)}});
+  input.addEventListener('blur',()=>finish(true));
+  row.replaceWith(input);input.focus();input.select();
 }
 function closeQuantityModal(){quantityEditIndex=null;$('quantityModal').hidden=true}
 function saveQuantity(){
@@ -4183,7 +4200,7 @@ document.addEventListener('click',e=>{
   if(b.id==='addExtraAmountBtn'){openExtraAmountModal();return;}
   if(b.id==='closeExtraAmountBtn'||b.id==='extraAmountModal'){if(b.id==='closeExtraAmountBtn'||e.target===b)closeExtraAmountModal();return;}
   if(b.id==='saveExtraAmountBtn'){saveExtraAmount();return;}
-  if(b.dataset.editCartQuantity!==undefined){openQuantityModal(Number(b.dataset.editCartQuantity));return;}
+  if(b.dataset.inlineCartQuantity!==undefined){openQuantityModal(Number(b.dataset.inlineCartQuantity));return;}
   if(b.dataset.cartStep!==undefined){const i=Number(b.dataset.cartIndex),item=cart[i];if(item){const p=state.products.find(x=>String(x.id)===String(item.productId));const next=item.quantity+Number(b.dataset.cartStep);const max=Math.max(0,Number(p?.current_stock||0));if(next<1)return setStatus('الكمية لا يمكن أن تقل عن 1.','warn');if(next>max)return setStatus(`المخزون المتاح: ${max}.`,'warn');item.quantity=next;carts[activeCart]=cart;renderCart()}return;}
   if(b.dataset.favoriteProduct){void toggleFavoriteMobile(b.dataset.favoriteProduct);return;}
   if(b.dataset.addProduct){addToCart(b.dataset.addProduct);const search=$('productSearch');if(search){search.value='';search.focus()}renderProducts();return;}
