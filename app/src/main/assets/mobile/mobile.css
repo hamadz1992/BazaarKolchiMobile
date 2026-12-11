@@ -225,7 +225,7 @@ textarea{min-height:88px;resize:vertical;font:inherit;border:1px solid #dce2e7;b
 
 .invoiceDetailActions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}.invoiceDetailActions .smallAction{flex:1;min-width:72px}.dangerText{color:#b42318!important}.expenseMobileRow{grid-template-columns:1fr auto auto;align-items:center}
 
-.inventoryFilters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.inventoryFilters .invoiceFilter{flex:1;min-width:90px}.warnText{color:#b7791f}.dangerText{color:#c53030}
+.inventoryFilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:10px 0;direction:rtl}.inventoryFilters .invoiceFilter{min-width:0;width:100%;padding:9px 3px;font-size:11px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:clip}.warnText{color:#b7791f}.dangerText{color:#c53030}
 
 /* v11 desktop-parity utility screens */
 .printLabel{max-width:360px;margin:12px auto;padding:18px;text-align:center;background:#fff;border:1px dashed #cbd5e1;border-radius:16px;display:grid;gap:8px}.printLabel strong{font-size:18px}.printLabel em{font-style:normal;font-weight:800}.moreDrawerItem[hidden]{display:none!important}
