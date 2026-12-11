@@ -2241,3 +2241,71 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
   font-style:normal!important;
   font-weight:800!important;
 }
+
+
+/* V34: deliberate RTL hierarchy and green profit figure. */
+#homeScreen .netProfitSummaryCard{
+  min-height:76px!important;
+  padding:12px 16px!important;
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  gap:13px!important;
+  text-align:right!important;
+  direction:rtl!important;
+  background:linear-gradient(110deg,#f5f8fb 0%,#edf4f8 100%)!important;
+  border:1px solid #d7e3eb!important;
+  border-radius:15px!important;
+  box-shadow:0 3px 10px rgba(23,50,77,.07)!important;
+}
+#homeScreen .netProfitSummaryIcon{
+  width:39px!important;
+  height:39px!important;
+  flex:0 0 39px!important;
+  border-radius:12px!important;
+  background:#e0f2e8!important;
+  color:#16834b!important;
+  font-size:23px!important;
+  font-weight:900!important;
+}
+#homeScreen .netProfitSummaryCopy{
+  flex:1 1 auto!important;
+  min-width:0!important;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:flex-start!important;
+  justify-content:center!important;
+  gap:5px!important;
+  text-align:right!important;
+}
+#homeScreen .netProfitSummaryCopy small{
+  display:block!important;
+  color:#536b80!important;
+  font-size:12px!important;
+  font-weight:800!important;
+  line-height:1.25!important;
+  text-align:right!important;
+}
+#homeScreen .netProfitSummaryValue{
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:baseline!important;
+  justify-content:flex-start!important;
+  gap:6px!important;
+  direction:rtl!important;
+}
+#homeScreen .netProfitSummaryValue strong{
+  color:#16834b!important;
+  font-size:clamp(21px,5.8vw,27px)!important;
+  font-weight:950!important;
+  line-height:1.05!important;
+  font-variant-numeric:tabular-nums!important;
+  letter-spacing:.15px!important;
+}
+#homeScreen .netProfitSummaryValue em{
+  color:#668071!important;
+  font-size:11px!important;
+  font-style:normal!important;
+  font-weight:800!important;
+}
