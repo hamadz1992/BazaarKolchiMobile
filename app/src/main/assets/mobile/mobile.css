@@ -1034,7 +1034,7 @@ body{background:#f7f3eb;padding-bottom:calc(78px + var(--safe))}
 .topbar .topConnection{position:absolute;left:50%;top:76px;transform:translateX(-50%);padding:6px 18px;border:1px solid #008b99;background:rgba(0,66,82,.62);color:#fff;font-size:12px}
 #homeScreen{display:block!important;min-height:0!important;overflow:visible!important;padding:0!important}
 .content{padding:10px 12px 20px!important;min-height:0!important;height:auto!important;overflow:visible!important}
-#homeScreen .statsGrid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:7px 0 12px}
+#homeScreen .statsGrid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:0 0 12px!important}
 #homeScreen .statCard{min-width:0;min-height:124px;padding:8px 4px 9px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;border:1px solid #e8e0d6;border-radius:23px;background:linear-gradient(150deg,#fffefa,#fff);box-shadow:0 3px 8px rgba(42,35,23,.13);color:#102846}
 #homeScreen .statCard span{order:0;width:49px;height:49px;margin-bottom:2px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#ffdf8c,#f4b93e);color:#8b5b00;font-size:25px;grid-row:auto}
 #homeScreen .statCard:nth-child(2) span{background:linear-gradient(145deg,#087fa1,#07577c);color:white}
@@ -1132,7 +1132,7 @@ body{background:#f7f3eb;padding-bottom:calc(78px + var(--safe))}
 html,body{width:100%;max-width:100%;overflow-x:clip!important}
 body{padding-bottom:calc(12px + var(--nav-safe-bottom))!important}
 .appShell{width:100%!important;max-width:900px!important;min-height:100svh;min-height:100dvh;height:auto!important;overflow:visible!important}
-.content{width:100%;height:auto!important;min-height:0!important;padding:clamp(8px,2.8vw,18px) var(--device-gutter) calc(20px + var(--nav-safe-bottom))!important;overflow:visible!important}
+.content{width:100%;height:auto!important;min-height:0!important;padding:0 var(--device-gutter) calc(20px + var(--nav-safe-bottom))!important;overflow:visible!important}
 .screen{width:100%;max-width:100%;min-width:0}
 .topbar{
   position:relative!important;top:auto!important;
