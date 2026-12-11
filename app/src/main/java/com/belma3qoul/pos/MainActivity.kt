@@ -140,8 +140,10 @@ class MainActivity : AppCompatActivity() {
         // The previous edge-to-edge + manual inset padding combination added
         // a second status-bar-height gap above the WebView header.
         WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = android.graphics.Color.rgb(4, 26, 52)
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+        // Keep the system status bar visually separate from the dark blue app header.
+        // The app header begins below the status bar; use the page background here.
+        window.statusBarColor = android.graphics.Color.rgb(247, 243, 235)
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
         // Create the FCM sales channel before Android receives background messages.
         ensureNotificationChannel()
         scheduleRelaySync()
