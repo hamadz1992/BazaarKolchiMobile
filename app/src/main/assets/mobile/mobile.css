@@ -1909,3 +1909,100 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
   #homeScreen .statCard.salesTodayCard{grid-column:auto!important;min-height:145px!important}
   #homeScreen .statCard:not(.salesTodayCard){min-height:145px!important}
 }
+
+
+/* V28: keep all four key figures together in one compact row under the top bar. */
+#homeScreen .statsGrid{
+  display:grid!important;
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  grid-template-rows:auto!important;
+  gap:6px!important;
+  margin:2px 0 14px!important;
+  padding:0 1px 4px!important;
+}
+#homeScreen .statCard,
+#homeScreen .statCard.salesTodayCard{
+  grid-column:auto!important;
+  min-width:0!important;
+  min-height:86px!important;
+  height:86px!important;
+  box-sizing:border-box!important;
+  padding:7px 3px!important;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:4px!important;
+  text-align:center!important;
+  border:1px solid #dfe8ef!important;
+  border-radius:13px!important;
+  background:#fff!important;
+  color:#17324d!important;
+  box-shadow:0 3px 10px rgba(23,50,77,.06)!important;
+}
+#homeScreen .statCard span,
+#homeScreen .statCard.salesTodayCard span{
+  display:grid!important;
+  place-items:center!important;
+  width:25px!important;
+  height:25px!important;
+  min-width:25px!important;
+  border-radius:8px!important;
+  margin:0!important;
+  background:#edf5f8!important;
+  color:#216b82!important;
+  font-size:15px!important;
+  line-height:1!important;
+}
+#homeScreen .statCard small,
+#homeScreen .statCard.salesTodayCard small{
+  display:block!important;
+  min-width:0!important;
+  color:#607487!important;
+  font-size:clamp(7px,2.25vw,10px)!important;
+  font-weight:800!important;
+  line-height:1.15!important;
+  white-space:nowrap!important;
+}
+#homeScreen .statCard strong,
+#homeScreen .statCard.salesTodayCard strong{
+  display:block!important;
+  min-width:0!important;
+  max-width:100%!important;
+  color:#17324d!important;
+  font-size:clamp(11px,3.2vw,17px)!important;
+  font-weight:900!important;
+  line-height:1.1!important;
+  text-align:center!important;
+  overflow-wrap:anywhere!important;
+}
+#homeScreen .statCard em,
+#homeScreen .statCard.salesTodayCard em{
+  display:none!important;
+}
+#homeScreen .statCard.salesTodayCard{
+  background:linear-gradient(145deg,#17324d,#216b82)!important;
+  border-color:#216b82!important;
+}
+#homeScreen .statCard.salesTodayCard span{
+  background:rgba(255,255,255,.16)!important;
+  color:#fff!important;
+}
+#homeScreen .statCard.salesTodayCard small,
+#homeScreen .statCard.salesTodayCard strong{
+  color:#fff!important;
+}
+@media(max-width:360px){
+  #homeScreen .statsGrid{gap:4px!important}
+  #homeScreen .statCard,#homeScreen .statCard.salesTodayCard{
+    padding:6px 2px!important;
+    height:82px!important;
+    min-height:82px!important;
+  }
+  #homeScreen .statCard small,#homeScreen .statCard.salesTodayCard small{
+    font-size:7px!important;
+  }
+  #homeScreen .statCard strong,#homeScreen .statCard.salesTodayCard strong{
+    font-size:11px!important;
+  }
+}
