@@ -325,3 +325,26 @@ test('Android offers two persistent device-local UI designs without changing bus
   assert.match(css, /:root\[data-ui-design="professional"\]/);
   assert.match(css, /:root\[data-ui-design="simple"\]/);
 });
+
+
+test('Android dashboard redesign preserves screen routing and exposes five primary destinations', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  const nav = html.match(/<nav class="bottomNav"[\s\S]*?<\/nav>/)?.[0] || '';
+  assert.match(html, /class="dashboardHero"/);
+  assert.match(html, /class="dashboardSectionHeading"/);
+  assert.match(nav, /data-tab="homeScreen"/);
+  assert.match(nav, /data-tab="saleScreen"/);
+  assert.match(nav, /data-tab="inventoryScreen"/);
+  assert.match(nav, /data-tab="customersScreen"/);
+  assert.match(nav, /data-tab="moreScreen"/);
+  assert.equal((nav.match(/class="tab/g) || []).length, 5);
+  assert.match(source, /document\.querySelectorAll\('\.tab'\)\.forEach\(x=>x\.classList\.toggle\('active',x\.dataset\.tab===id\)\)/);
+  assert.match(css, /\.bottomNav\{position:fixed/);
+  assert.match(css, /\.sectionBar\{display:flex/);
+  assert.match(css, /:root\[data-ui-design="simple"\] \.dashboardHero/);
+  assert.match(css, /:root\[data-ui-design="professional"\]/);
+  for (const id of ['homeScreen','saleScreen','inventoryScreen','customersScreen','reportsScreen','settingsScreen','moreScreen']) {
+    assert.match(html, new RegExp('id="' + id + '" class="screen'));
+  }
+});
