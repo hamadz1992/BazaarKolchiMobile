@@ -3133,3 +3133,11 @@ body.nonHomeView .topbar{
   .topbar .notificationTop{width:34px!important;min-width:34px!important;max-width:34px!important;height:36px!important;min-height:36px!important}
   .topbar .topShop{gap:3px!important}
 }
+
+
+/* Notification cards: unread subtly darker, read cards white; compact inline read action. */
+.notificationItem{background:#fff!important;border:1px solid #e5e9ee!important;box-shadow:0 1px 3px rgba(20,40,60,.04)!important}
+.notificationItem:not(.read){background:#f0f3f6!important;border-color:#dce3ea!important}
+.notificationItem.read{background:#fff!important}
+.notificationItemHead{display:flex!important;gap:6px 8px!important;flex-wrap:wrap!important;align-items:center!important}
+.notificationReadBtn{min-height:0!important;height:24px!important;padding:2px 7px!important;font-size:10px!important;line-height:1.2!important;border-radius:6px!important;background:#dce6ef!important;color:#23425f!important;margin-inline-start:auto!important;white-space:nowrap!important}
