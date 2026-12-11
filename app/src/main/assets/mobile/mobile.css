@@ -1701,3 +1701,28 @@ body.nonHomeView .topbar{
 /* Main screen is now the full reports and analytics dashboard. */
 #homeScreen .reportPeriods{margin-top:14px!important}
 #homeScreen .reportKpis{margin-bottom:12px!important}
+
+
+/* Analytics dashboard: visible trend chart and stronger report controls. */
+#homeScreen .sectionBar{margin-bottom:12px!important}
+#homeScreen .sectionBar h2{font-size:23px!important;font-weight:900!important}
+#homeScreen .reportPeriods{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important}
+#homeScreen .reportPeriod{min-height:42px!important;border-radius:13px!important;font-size:13px!important;box-shadow:0 3px 10px rgba(23,50,77,.06)!important}
+#homeScreen .reportPeriod.active{background:linear-gradient(135deg,#17324d,#216b82)!important;border-color:#216b82!important}
+#homeScreen .reportKpis{gap:9px!important}
+#homeScreen .reportKpi{position:relative!important;overflow:hidden!important;border-radius:16px!important;border-top:3px solid #159aa0!important;padding:13px 12px!important}
+#homeScreen .reportKpi strong{font-size:clamp(18px,5vw,24px)!important;font-weight:900!important}
+#homeScreen .reportPanelMobile{border:1px solid #e1e9ef!important;border-radius:18px!important;padding:14px!important;box-shadow:0 7px 20px rgba(23,50,77,.055)!important}
+#homeScreen .reportChartSummary{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 8px;color:#6b7d8c;font-size:12px}
+#homeScreen .reportChartSummary strong{color:#17324d;font-size:17px;font-weight:900}
+#homeScreen .reportBars{display:block!important;width:100%;overflow:hidden}
+#homeScreen .reportLineChart{display:block;width:100%;height:auto;overflow:visible}
+#homeScreen .chartGridLine{fill:none;stroke:#e8eef2;stroke-width:1.5;stroke-dasharray:5 6}
+#homeScreen .chartArea{fill:url(#reportAreaFill);stroke:none}
+#homeScreen .chartCurve{fill:none;stroke:#159aa0;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+#homeScreen .chartPoint{fill:#fff;stroke:#159aa0;stroke-width:3}
+#homeScreen .chartAxisLabel{fill:#81909d;font-size:13px;font-weight:700}
+#homeScreen .chartLegend{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;color:#6b7d8c;font-size:11px}
+#homeScreen .chartLegend span{display:flex;align-items:center;gap:6px}
+#homeScreen .chartLegend i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#159aa0}
+#homeScreen .sectionTitle h3{font-size:15px!important;font-weight:900!important}
