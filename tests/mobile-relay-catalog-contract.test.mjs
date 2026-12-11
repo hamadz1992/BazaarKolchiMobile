@@ -366,3 +366,17 @@ test('Android dashboard keeps every module name visible on short phone screens',
   assert.match(css, /homeModuleCard b\{[\s\S]*?overflow:visible!important/);
   assert.match(html, /mobile\.css\?v=20261211-v18/);
 });
+
+
+test('Android action buttons use consistent warehouse styling and pointer-positioned ripple feedback', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  assert.match(css, /\\.appShell button:not\\(\\.bottomNav button\\)/);
+  assert.match(css, /@keyframes bkButtonRipple/);
+  assert.match(css, /\\.bkRippleWave/);
+  assert.match(css, /prefers-reduced-motion:reduce/);
+  assert.match(source, /installBazaarButtonRipples/);
+  assert.match(source, /event\\.clientX-rect\\.left/);
+  assert.match(source, /button\\.appendChild\\(wave\\)/);
+  assert.match(html, /mobile\\.css\\?v=20261211-v19/);
+});
