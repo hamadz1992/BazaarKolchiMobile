@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-  <meta name="theme-color" content="#17324d">
+  <meta name="theme-color" content="#202f50">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http: https:; media-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="mobile.css?v=20260902-v15">
+  <link rel="stylesheet" href="mobile.css?v=20261211-redesign1">
   <title>بزار كل شيء بالمعقول</title>
 </head>
 <body>
 <div id="appView" class="appShell" hidden>
   <header class="topbar">
+    <div class="topbarIdentity"><div class="topbarMark" aria-hidden="true">ب</div><div class="topShop"><strong id="shopNameLabel">بزار</strong><small id="userLabel">متصل</small></div></div>
+    <div class="topbarActions"><span id="online" class="pill topConnection">...</span>
     <button id="notificationsBtn" class="topIcon" type="button" title="الإشعارات" aria-label="الإشعارات">🔔</button>
-    <div class="topShop"><strong id="shopNameLabel">بزار</strong><small id="userLabel">متصل</small></div>
-    <span id="online" class="pill topConnection">...</span>
     <button id="syncBtn" class="topIcon" type="button" title="مزامنة" aria-label="مزامنة">↻</button>
-    <button id="logoutBtn" class="topIcon logout" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج">⇥</button>
+    <button id="logoutBtn" class="topIcon logout" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج">⇥</button></div>
   </header>
 
   <main class="content">
@@ -32,10 +32,10 @@
       <div class="card quickCard">
   <div class="sectionTitle"><span class="sectionIcon">⚡</span><h3>الوصول السريع</h3></div>
   <div class="quickGrid">
-    <button class="quickBtn primary" data-tab="saleScreen">🛒 نقطة البيع</button>
-    <button class="quickBtn" data-tab="inventoryScreen">📦 السلع</button>
-    <button class="quickBtn" data-tab="customersScreen">👥 العملاء</button>
-    <button class="quickBtn" id="homeInvoicesBtn" type="button">🧾 فواتير نقطة البيع</button>
+    <button class="quickBtn primary bkQuickAction" data-tab="saleScreen"><span class="bkButtonIcon">🛒</span><span class="bkButtonCopy"><strong>نقطة البيع</strong><small>بدء عملية بيع</small></span><span class="bkButtonArrow">←</span></button>
+    <button class="quickBtn bkQuickAction" data-tab="inventoryScreen"><span class="bkButtonIcon">📦</span><span class="bkButtonCopy"><strong>السلع</strong><small>إدارة المخزون</small></span><span class="bkButtonArrow">←</span></button>
+    <button class="quickBtn bkQuickAction" data-tab="customersScreen"><span class="bkButtonIcon">👥</span><span class="bkButtonCopy"><strong>العملاء</strong><small>ملفات العملاء</small></span><span class="bkButtonArrow">←</span></button>
+    <button class="quickBtn bkQuickAction" id="homeInvoicesBtn" type="button"><span class="bkButtonIcon">🧾</span><span class="bkButtonCopy"><strong>الفواتير</strong><small>عرض فواتير البيع</small></span><span class="bkButtonArrow">←</span></button>
   </div>
 </div>
 
@@ -65,8 +65,8 @@
 
     <section id="saleScreen" class="screen saleScreen" hidden>
       <div class="posTopActions">
-        <button id="clearCartBtn" class="posAction dangerAction" type="button"><span>⌫</span>مسح السلة</button>
-        <button id="todayInvoicesBtn" class="posAction" type="button"><span>▤</span>فواتير اليوم <b id="todayInvoiceCount">0</b></button>
+        <button id="clearCartBtn" class="posAction dangerAction bkPosAction" type="button"><span class="bkButtonIcon">⌫</span><span class="bkButtonCopy"><strong>مسح السلة</strong><small>إفراغ المنتجات</small></span></button>
+        <button id="todayInvoicesBtn" class="posAction bkPosAction" type="button"><span class="bkButtonIcon">▤</span><span class="bkButtonCopy"><strong>فواتير اليوم</strong><small>مراجعة المبيعات</small></span><b id="todayInvoiceCount">0</b></button>
       </div>
       <div class="posSearch card">
         <input id="productSearch" placeholder="ابحث عن منتج أو باركود" autocomplete="off">
@@ -80,7 +80,7 @@
       </div>
       <div class="posCheckout card">
         <div class="posSummary"><div><span>الإجمالي</span><strong id="cartTotal">0 دج</strong></div><div><span>المنتجات</span><strong id="cartCount">0</strong></div></div>
-        <button id="saleBtn" class="completeSaleBtn" type="button">إتمام البيع</button>
+        <button id="saleBtn" class="completeSaleBtn bkCheckoutAction" type="button"><span class="bkCheckoutIcon">✓</span><span class="bkButtonCopy"><strong>إتمام البيع</strong><small>تأكيد السلة والانتقال للدفع</small></span><span class="bkButtonArrow">←</span></button>
       </div>
     </section>
 
