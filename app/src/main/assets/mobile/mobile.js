@@ -15,30 +15,46 @@ const TOKEN_KEY='bazaar_api_token';
 const DEVICE_KEY='bazaar_device_id';
 const CONNECTION_MODE_KEY='bazaar_connection_mode';
 const MOBILE_MODULE_VISIBILITY_KEY='bazaar_mobile_module_visibility_v1';
-const MOBILE_MODULE_DEFAULTS=Object.freeze({backup:true,movements:true,print:true});
+const MOBILE_MODULES=Object.freeze([
+  ['sale','saleScreen','showSaleModule'],
+  ['connection','connectionScreen','showConnectionModule'],
+  ['inventory','inventoryScreen','showInventoryModule'],
+  ['customers','customersScreen','showCustomersModule'],
+  ['salesManagement','salesManagementScreen','showSalesManagementModule'],
+  ['expenses','expensesScreen','showExpensesModule'],
+  ['reports','reportsScreen','showReportsModule'],
+  ['movements','inventoryMovementsScreen','showMovementsModule'],
+  ['inventoryHistory','inventoryHistoryScreen','showInventoryHistoryModule'],
+  ['catalog','catalogScreen','showCatalogModule'],
+  ['barcodeLabels','barcodeLabelsScreen','showBarcodeLabelsModule'],
+  ['print','printScreen','showPrintModule'],
+  ['settings','settingsScreen','showSettingsModule'],
+  ['users','usersScreen','showUsersModule'],
+  ['permissions','permissionsScreen','showPermissionsModule'],
+  ['zakat','zakatScreen','showZakatModule'],
+  ['stocktake','stocktakeScreen','showStocktakeModule'],
+  ['suppliers','suppliersScreen','showSuppliersModule'],
+  ['backup','backupScreen','showBackupModule']
+]);
+const MOBILE_MODULE_DEFAULTS=Object.freeze(Object.fromEntries(MOBILE_MODULES.map(([key])=>[key,true])));
 function mobileModuleVisibility(){
   try{
     const saved=JSON.parse(localStorage.getItem(MOBILE_MODULE_VISIBILITY_KEY)||'{}');
-    return Object.fromEntries(Object.keys(MOBILE_MODULE_DEFAULTS).map(key=>[key,saved[key]!==false]));
+    return Object.fromEntries(MOBILE_MODULES.map(([key])=>[key,saved[key]!==false]));
   }catch{return {...MOBILE_MODULE_DEFAULTS}}
 }
 function saveMobileModuleVisibility(next){
-  const clean=Object.fromEntries(Object.keys(MOBILE_MODULE_DEFAULTS).map(key=>[key,next[key]!==false]));
+  const clean=Object.fromEntries(MOBILE_MODULES.map(([key])=>[key,next[key]!==false]));
   localStorage.setItem(MOBILE_MODULE_VISIBILITY_KEY,JSON.stringify(clean));
   applyMobileModuleVisibility();
 }
 function mobileModuleEnabledForScreen(screenId){
-  const key={backupScreen:'backup',inventoryMovementsScreen:'movements',printScreen:'print'}[screenId];
-  return !key||mobileModuleVisibility()[key]!==false;
+  const entry=MOBILE_MODULES.find(([,id])=>id===screenId);
+  return !entry||mobileModuleVisibility()[entry[0]]!==false;
 }
 function applyMobileModuleVisibility(){
   const visible=mobileModuleVisibility();
-  const entries=[
-    ['backup','backupScreen'],
-    ['movements','inventoryMovementsScreen'],
-    ['print','printScreen']
-  ];
-  for(const [key,screenId] of entries){
+  for(const [key,screenId] of MOBILE_MODULES){
     document.querySelectorAll('[data-tab="'+screenId+'"]').forEach(el=>{el.hidden=!visible[key]});
   }
   const movementButton=$('moreMovementsBtn');
@@ -46,16 +62,15 @@ function applyMobileModuleVisibility(){
     const card=movementButton.closest('.moduleCard')||movementButton;
     card.hidden=!visible.movements;
   }
-  for(const [key,id] of [['backup','showBackupModule'],['movements','showMovementsModule'],['print','showPrintModule']]){
-    const input=$(id);
+  for(const [key,,inputId] of MOBILE_MODULES){
+    const input=$(inputId);
     if(input)input.checked=visible[key];
   }
 }
 function initMobileModuleVisibilityControls(){
   applyMobileModuleVisibility();
-  const controls=[['backup','showBackupModule'],['movements','showMovementsModule'],['print','showPrintModule']];
-  controls.forEach(([key,id])=>{
-    const input=$(id);
+  for(const [key,,inputId] of MOBILE_MODULES){
+    const input=$(inputId);
     if(input)input.onchange=()=>{
       const next=mobileModuleVisibility();
       next[key]=!!input.checked;
@@ -63,7 +78,7 @@ function initMobileModuleVisibilityControls(){
       const status=$('mobileModulesStatus');
       if(status)status.textContent='تم حفظ تفضيلات واجهة هذا الهاتف.';
     };
-  });
+  }
   const reset=$('resetMobileModulesBtn');
   if(reset)reset.onclick=()=>{
     saveMobileModuleVisibility({...MOBILE_MODULE_DEFAULTS});
