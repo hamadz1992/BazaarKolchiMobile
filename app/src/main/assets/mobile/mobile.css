@@ -3219,3 +3219,91 @@ input,select,textarea,button{max-width:100%;min-width:0}
   .appShell{min-height:100vh}
   @media(max-width:699px){#saleScreen:not([hidden]){bottom:calc(70px + var(--nav-safe-bottom))!important}}
 }
+
+
+/* Responsive layout correction: override legacy fixed viewport dimensions. */
+:root{
+  --bk-header-h:clamp(58px,9dvh,76px);
+  --bk-nav-h:calc(70px + env(safe-area-inset-bottom,0px));
+  --bk-page-gutter:clamp(8px,2.8vw,18px);
+}
+html,body,#appView,.appShell{width:100%!important;max-width:100%!important;min-width:0!important}
+html,body{min-height:100%!important;height:auto!important;overflow-x:hidden!important}
+body{padding-bottom:var(--bk-nav-h)!important}
+.appShell{min-height:100dvh!important;height:auto!important;margin-inline:auto!important;overflow:visible!important}
+.content{width:100%!important;height:auto!important;min-height:0!important;max-width:100%!important;padding:var(--bk-page-gutter)!important;padding-bottom:calc(var(--bk-nav-h) + 12px)!important;overflow:visible!important}
+.screen,.card{min-width:0!important;max-width:100%!important}
+#homeScreen .homeModuleGrid{height:auto!important;min-height:0!important;max-height:none!important;grid-auto-rows:minmax(0,auto)!important}
+#homeScreen .homeModuleCard{min-width:0!important;max-width:100%!important}
+.topbar,body.nonHomeView .topbar{
+  position:sticky!important;top:0!important;z-index:100!important;
+  width:100%!important;height:auto!important;min-height:var(--bk-header-h)!important;
+  max-height:none!important;box-sizing:border-box!important;
+  padding:clamp(6px,1.5dvh,11px) var(--bk-page-gutter)!important;
+  overflow:visible!important;
+}
+.bottomNav{max-width:100%!important;width:100%!important;box-sizing:border-box!important}
+.saleScreen .posCart,#saleScreen .posCart{
+  height:auto!important;min-height:clamp(120px,24dvh,260px)!important;
+  max-height:none!important;flex:1 1 auto!important;
+  display:flex!important;flex-direction:column!important;
+  overflow:hidden!important;box-sizing:border-box!important;
+}
+.saleScreen #cartList,#saleScreen #cartList{
+  flex:1 1 auto!important;height:auto!important;min-height:0!important;
+  max-height:100%!important;overflow-x:hidden!important;overflow-y:auto!important;
+  -webkit-overflow-scrolling:touch!important;
+}
+.saleScreen #cartList .cartItem,#saleScreen #cartList .cartItem{min-width:0!important}
+@media(max-width:699px){
+  #saleScreen:not([hidden]){
+    position:fixed!important;top:var(--bk-header-h)!important;
+    bottom:var(--bk-nav-h)!important;left:0!important;right:0!important;
+    transform:none!important;width:100%!important;max-width:100%!important;
+    height:auto!important;min-height:0!important;max-height:none!important;
+    margin:0!important;padding:var(--bk-page-gutter)!important;
+    display:flex!important;flex-direction:column!important;
+    gap:clamp(5px,1dvh,9px)!important;overflow:hidden!important;
+    box-sizing:border-box!important;
+  }
+  #saleScreen .posTopActions,#saleScreen .posSearch,#saleScreen .posCheckout{
+    position:relative!important;inset:auto!important;transform:none!important;
+    flex:0 0 auto!important;width:100%!important;max-width:100%!important;
+    margin:0!important;box-sizing:border-box!important;
+  }
+  #saleScreen .posTopActions .posAction{min-height:clamp(44px,8dvh,62px)!important}
+  #saleScreen .posSearch{min-height:0!important;padding:5px!important}
+  #saleScreen .posSearch input{min-height:clamp(42px,7dvh,54px)!important}
+  #saleScreen .posCart{
+    flex:1 1 0!important;height:auto!important;min-height:0!important;
+    max-height:none!important;margin:0!important;
+  }
+  #saleScreen #cartList{height:0!important;min-height:0!important;max-height:none!important;flex:1 1 0!important}
+  #saleScreen .posCheckout{padding:clamp(6px,1.2dvh,10px) var(--bk-page-gutter)!important}
+  #saleScreen .posCheckout .posSummary{margin-bottom:5px!important}
+  #saleScreen .posCheckout .completeSaleBtn{
+    min-height:clamp(42px,7dvh,52px)!important;max-height:none!important;
+    height:auto!important;margin:5px auto 0!important;
+  }
+}
+@media(max-width:380px){
+  .content{padding-inline:8px!important}
+  .topbar,body.nonHomeView .topbar{padding-inline:7px!important}
+  .topbar .topShop{min-width:0!important}
+  .topbar .topBrandText strong{font-size:clamp(12px,3.7vw,15px)!important}
+  .topbar .topRightActions{gap:2px!important}
+  #saleScreen #cartList .cartItem{grid-template-columns:minmax(0,1fr) 48px 70px 25px!important;column-gap:3px!important}
+}
+@media(max-height:620px) and (orientation:landscape){
+  :root{--bk-header-h:50px;--bk-nav-h:58px}
+  .topbar,body.nonHomeView .topbar{min-height:50px!important;padding-block:3px!important}
+  #saleScreen .posTopActions .posAction{min-height:38px!important}
+  #saleScreen .posSearch input{min-height:36px!important}
+  #saleScreen .posCheckout{padding-block:4px!important}
+  #saleScreen .posCheckout .completeSaleBtn{min-height:36px!important}
+}
+@media(min-width:700px){
+  .appShell{max-width:900px!important}
+  .content{padding:clamp(16px,2.5vw,28px)!important}
+  .saleScreen .posCart{min-height:240px!important}
+}
