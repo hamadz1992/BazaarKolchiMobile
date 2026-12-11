@@ -2354,3 +2354,10 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 /* V37: show sales growth directly above the weekly chart heading. */
 #homeScreen .weeklyGrowthRow{display:flex;justify-content:flex-start;align-items:center;margin:-5px 0 9px}
 #homeScreen .weeklyGrowthRow .weeklyGrowthBadge{min-width:82px;min-height:40px}
+
+
+/* V38: align the growth badge on the same header row as analytics title. */
+#homeScreen .weeklyPerformanceHeader{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;margin-bottom:17px}
+#homeScreen .weeklyPerformanceHeader>div:first-child{display:grid;gap:3px}
+#homeScreen .weeklyPerformanceHeader>.weeklyGrowthBadge{display:flex;flex:0 0 auto;min-width:82px;min-height:40px;margin:0}
+#homeScreen .weeklyGrowthRow{display:none!important}
