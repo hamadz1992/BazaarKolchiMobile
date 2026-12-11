@@ -2252,6 +2252,8 @@ function renderStats(){
   set('statCustomers',state.customers.length);
   const low=inventoryProductsSnapshot().filter(p=>p.__status==='low').length;
   set('statLowStock',low);
+  const lowStockCard=$('statLowStock')?.closest('.statCard');
+  if(lowStockCard) lowStockCard.classList.toggle('is-danger',low>0);
   const todayKey=new Date().toLocaleDateString('en-CA');
   const sameDay=value=>{const d=new Date(value||0);return Number.isFinite(d.getTime())&&d.toLocaleDateString('en-CA')===todayKey};
   const todayRows=todaySales();
