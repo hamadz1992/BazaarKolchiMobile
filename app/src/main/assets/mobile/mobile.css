@@ -1238,3 +1238,11 @@ img,svg,video,canvas{max-width:100%}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Android status-bar safe area: native content starts below the status bar.
+   Reduce the header by the standard 24dp inset to preserve its total height. */
+.topbar{height:92px!important;min-height:92px!important}
+.topbar .topRightActions,.topbar .notificationTop{top:19px!important}
+.topbar .topConnection{top:52px!important}
+@media(max-height:720px){.topbar{height:84px!important;min-height:84px!important}}
