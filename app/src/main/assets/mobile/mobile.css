@@ -2678,3 +2678,24 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
 .saleScreen #cartList::-webkit-scrollbar{width:7px}
 .saleScreen #cartList::-webkit-scrollbar-track{background:#edf1f5;border-radius:8px}
 .saleScreen #cartList::-webkit-scrollbar-thumb{background:#8b9aaa;border-radius:8px}
+
+
+/* POS: keep cart actions and product search visible while the page scrolls. */
+@media(max-width:699px){
+  .saleScreen .posTopActions{
+    position:sticky!important;
+    top:0!important;
+    z-index:60!important;
+    background:#f7f3eb!important;
+    padding:5px 0 7px!important;
+    margin:0 0 8px!important;
+  }
+  .saleScreen .posSearch{
+    position:sticky!important;
+    top:78px!important;
+    z-index:59!important;
+    background:#fffdf9!important;
+    box-shadow:0 5px 14px rgba(15,35,55,.12)!important;
+    margin-bottom:10px!important;
+  }
+}
