@@ -2464,3 +2464,14 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
 .posSearchResults .productRowPrice{white-space:nowrap!important;font-size:11px!important;font-weight:900!important}
 .posSearchResults .productRowStock{white-space:nowrap!important;font-size:10px!important;font-weight:800!important}
 .posSearchResults .productFavoriteToggle{width:32px!important;min-width:32px!important;height:34px!important;min-height:34px!important;align-self:center!important;padding:0!important;font-size:21px!important}
+
+
+/* POS search results: table-like aligned columns across every product row. */
+#productsList .posResultsHeader{display:grid;grid-template-columns:minmax(0,1fr) 78px 76px 34px;align-items:center;gap:6px;padding:7px 8px;margin:0 0 4px;border-bottom:2px solid #dce5ec;background:#f3f7fa;color:#526477;font-size:10px;font-weight:900;text-align:center;direction:rtl}
+#productsList .posResultsHeader span:first-child{text-align:right;min-width:0}
+#productsList .productRow{display:grid!important;grid-template-columns:minmax(0,1fr) 34px!important;align-items:stretch!important;gap:6px!important;padding:2px 5px!important;border-bottom:1px solid #e8edf1!important;border-radius:0!important;direction:rtl}
+#productsList .productRowAdd{display:grid!important;grid-template-columns:minmax(0,1fr) 78px 76px!important;align-items:center!important;gap:6px!important;min-width:0!important;min-height:42px!important;padding:5px 3px!important;text-align:center!important;direction:rtl}
+#productsList .productRowName{text-align:right!important}
+#productsList .productRowPrice,#productsList .productRowStock{width:100%;text-align:center!important}
+#productsList .productFavoriteToggle{width:32px!important;min-width:32px!important;height:34px!important;min-height:34px!important;align-self:center!important;padding:0!important;font-size:21px!important}
+@media(max-width:380px){#productsList .posResultsHeader,#productsList .productRowAdd{grid-template-columns:minmax(0,1fr) 68px 64px 34px!important}#productsList .productRow{grid-template-columns:minmax(0,1fr) 34px!important}#productsList .productRowAdd{grid-template-columns:minmax(0,1fr) 68px 64px!important}}
