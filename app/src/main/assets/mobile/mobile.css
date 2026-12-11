@@ -2475,3 +2475,23 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
 #productsList .productRowPrice,#productsList .productRowStock{width:100%;text-align:center!important}
 #productsList .productFavoriteToggle{width:32px!important;min-width:32px!important;height:34px!important;min-height:34px!important;align-self:center!important;padding:0!important;font-size:21px!important}
 @media(max-width:380px){#productsList .posResultsHeader,#productsList .productRowAdd{grid-template-columns:minmax(0,1fr) 68px 64px 34px!important}#productsList .productRow{grid-template-columns:minmax(0,1fr) 34px!important}#productsList .productRowAdd{grid-template-columns:minmax(0,1fr) 68px 64px!important}}
+
+
+/* Favorites picker modal and product cards. */
+.favoritesOverlay{position:fixed;inset:0;z-index:1400;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(12,22,35,.72)}
+.favoritesOverlay[hidden]{display:none!important}
+.favoritesDialog{display:flex;flex-direction:column;width:min(100%,560px);max-height:min(82dvh,720px);overflow:hidden;border:1px solid #dbe4ec;border-radius:20px;background:#fff;color:#17212b;box-shadow:0 24px 70px rgba(0,0,0,.3)}
+.favoritesHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 16px;border-bottom:1px solid #e8edf2;background:#f8fafc}
+.favoritesHeader h2{margin:0 0 4px;font-size:17px;font-weight:900}
+.favoritesHeader small{font-size:11px;color:#64748b}
+.favoritesHeader .topIcon{flex:0 0 38px;width:38px;min-width:38px;height:38px;min-height:38px;padding:0;font-size:24px}
+#favoriteProducts.favoriteProducts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;overflow-y:auto;overflow-x:hidden;padding:12px;align-content:start}
+#favoriteProducts .favoriteProductChip{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:7px;min-width:0;min-height:112px;padding:11px;border:1px solid #dce5ed;border-radius:13px;background:#fff;text-align:right;white-space:normal}
+#favoriteProducts .favoriteProductName{display:block;font-size:12px;font-weight:900;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+#favoriteProducts .favoriteProductPrice{display:block;color:#11734c;font-size:13px;font-weight:900}
+#favoriteProducts .favoriteProductStock{display:block;color:#64748b;font-size:10px;font-weight:800}
+#favoriteProducts .favoriteProductStock.out{color:#b42318}
+#favoriteProducts .favoriteProductAdd{display:block;margin-top:auto;padding-top:6px;border-top:1px solid #edf1f4;color:#245b7b;font-size:11px;font-weight:900;text-align:center}
+#favoriteProducts .favoriteProductChip:disabled{opacity:.58;cursor:not-allowed;background:#f6f7f8}
+#favoriteProducts .favoriteEmpty{grid-column:1/-1;margin:10px 4px;text-align:center}
+@media(max-width:360px){#favoriteProducts.favoriteProducts{grid-template-columns:1fr}}
