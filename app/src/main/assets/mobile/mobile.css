@@ -1576,3 +1576,17 @@ input:focus,select:focus,textarea:focus{border-color:#5c9b90;box-shadow:0 0 0 3p
   #homeScreen .bkQuickAction::after,
   #homeScreen .quickBtn::after{animation:none!important;display:none!important}
 }
+
+/* POS favorites v23: collapsed by default, square quick-add tiles when expanded */
+#saleScreen .favoriteStrip{padding:8px 10px!important;margin:0 0 8px!important;border-radius:16px!important}
+#saleScreen .favoriteStripHead{width:100%;display:flex!important;align-items:center;justify-content:space-between;gap:10px;padding:5px 3px!important;border:0!important;background:transparent!important;color:var(--text,#172033)!important;text-align:right!important;font:inherit!important;cursor:pointer}
+#saleScreen .favoriteStripHead>span:first-child{font-weight:850;font-size:14px}
+#saleScreen #favoriteProductsCount{display:inline-grid;place-items:center;min-width:22px;height:22px;margin-inline-start:5px;padding:0 5px;border-radius:20px;background:#e8f3f0;color:#0f766e;font-size:11px}
+#saleScreen .favoriteStripToggle{font-size:19px;font-weight:900;color:#0f766e}
+#saleScreen #favoriteProducts[hidden]{display:none!important}
+#saleScreen .favoriteProducts:not([hidden]){display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:220px;overflow-y:auto;overflow-x:hidden;padding:8px 1px 2px}
+#saleScreen .favoriteProductChip{position:relative;display:flex;min-width:0;min-height:88px;aspect-ratio:1/0.88;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:9px 6px!important;border:1px solid #d8e7e3!important;border-radius:14px!important;background:linear-gradient(155deg,#fff 0%,#f3faf8 100%)!important;text-align:center!important;white-space:normal!important;box-shadow:0 2px 7px rgba(15,55,50,.06)}
+#saleScreen .favoriteProductChip span{display:-webkit-box;width:100%;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:11px;font-weight:800;line-height:1.35;white-space:normal;text-overflow:ellipsis}
+#saleScreen .favoriteProductChip b{font-size:11px;color:#0f766e}
+#saleScreen .favoriteProductChip i{position:absolute;top:5px;inset-inline-end:6px;display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#0f766e;color:#fff;font-size:15px;font-style:normal;font-weight:900}
+@media(max-width:360px){#saleScreen .favoriteProducts:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}}
