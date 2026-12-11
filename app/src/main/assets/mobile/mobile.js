@@ -3452,7 +3452,6 @@ async function chooseExcel(file){
   if(!file)return;
   selectedExcelBase64='';latestExcelPreview=null;
   $('excelPreview').textContent='';$('excelPreviewDetails')?.replaceChildren();
-  $('excelImportBtn').disabled=true;
   if(!/\.xlsx$/i.test(file.name))return setStatus('اختر ملف Excel بصيغة XLSX.','error');
   try{
     setStatus('جارٍ قراءة ملف Excel…');
@@ -3463,13 +3462,13 @@ async function chooseExcel(file){
     $('excelPreview').textContent=`المعاينة: ${preview.rows} صف · ${preview.validRows} صالح · ${preview.errorCount} أخطاء`;
     renderExcelPreviewMobile(preview);
     // مطابقة لسلوك الكمبيوتر: لا يبدأ الاستيراد الجزئي إذا احتوى الملف على أخطاء.
-    $('excelImportBtn').disabled=preview.validRows===0||preview.errorCount>0;
+    // The same import button remains available to choose another file or import a valid preview.
     if(preview.errorCount) setStatus(`المعاينة اكتملت: ${preview.errorCount} صف به أخطاء. نزّل تقرير الأخطاء وصحح الملف قبل الاستيراد.`,'warn');
     else setStatus(`المعاينة جاهزة: ${preview.validRows} صف صالح ويمكن استيرادها.`,'ok');
-  }catch(e){selectedExcelBase64='';latestExcelPreview=null;$('excelImportBtn').disabled=true;setStatus(e.message,'error')}
+  }catch(e){selectedExcelBase64='';latestExcelPreview=null;setStatus(e.message,'error')}
 }
 async function importExcel(){
-  if(!selectedExcelBase64||!latestExcelPreview)return setStatus('اختر ملف Excel واعرض المعاينة أولاً.','error');
+  if(!selectedExcelBase64||!latestExcelPreview){$('excelFile').click();return;}
   if(Number(latestExcelPreview.errorCount||0)>0)return setStatus('لا يمكن الاستيراد قبل تصحيح أخطاء الملف وإعادة المعاينة.','error');
   if(!confirm('استيراد ملف Excel الآن؟ سيتم تحديث السلع المطابقة للباركود وإضافة السلع الجديدة.'))return;
   try{
@@ -3478,7 +3477,7 @@ async function importExcel(){
     $('excelPreview').textContent=`تم الاستيراد: ${result.created} جديدة · ${result.updated} محدثة · ${result.skipped} متجاوزة`;
     $('excelPreviewDetails')?.replaceChildren();
     setStatus('تم الاستيراد بنجاح','ok',{action:true});
-    selectedExcelBase64='';latestExcelPreview=null;$('excelFile').value='';$('excelImportBtn').disabled=true;
+    selectedExcelBase64='';latestExcelPreview=null;$('excelFile').value='';$('excelImportBtn').disabled=false;
     await bootstrap(true,true);renderAll();
   }catch(e){$('excelImportBtn').disabled=false;setStatus(e.message,'error')}
 }
@@ -4631,7 +4630,6 @@ async function initMobile(){
     $('addProductBtn').onclick=()=>openProductForm();
     $('productSaveBtn').onclick=saveProduct;
     $('cancelProductBtn').onclick=resetProductForm;
-    $('excelPickBtn').onclick=()=>$('excelFile').click();
     $('excelFile').onchange=()=>chooseExcel($('excelFile').files[0]);
     $('excelImportBtn').onclick=importExcel;
     if($('exportProductsBtn'))$('exportProductsBtn').onclick=exportProductsMobile;
