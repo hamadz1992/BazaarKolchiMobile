@@ -2699,3 +2699,27 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
     margin-bottom:10px!important;
   }
 }
+
+
+/* POS search results dropdown: overlay the cart area without pushing the cart off-screen. */
+.saleScreen .posSearch{position:sticky!important;z-index:75!important;overflow:visible!important}
+.saleScreen #productsList.posSearchResults{
+  position:absolute!important;
+  top:calc(100% + 5px)!important;
+  inset-inline:0!important;
+  z-index:90!important;
+  display:grid!important;
+  grid-auto-rows:min-content!important;
+  max-height:min(34svh,280px)!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain!important;
+  -webkit-overflow-scrolling:touch!important;
+  margin:0!important;
+  border:1px solid #d7e0e8!important;
+  border-radius:13px!important;
+  background:#fff!important;
+  box-shadow:0 10px 28px rgba(15,35,55,.2)!important;
+}
+.saleScreen #productsList.posSearchResults:empty{display:none!important}
+.saleScreen #productsList .posResultsHeader{position:sticky;top:0;z-index:1}
