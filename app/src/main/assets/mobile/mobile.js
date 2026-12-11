@@ -4620,9 +4620,6 @@ async function initMobile(){
     $('confirmSaleBtn').onclick=async()=>{closePaymentModal();await createSale()};
     $('closePaymentBtn').onclick=closePaymentModal;
     $('closeQuantityBtn').onclick=closeQuantityModal;
-    if($('addExtraAmountBtn'))$('addExtraAmountBtn').onclick=openExtraAmountModal;
-    if($('closeExtraAmountBtn'))$('closeExtraAmountBtn').onclick=closeExtraAmountModal;
-    if($('saveExtraAmountBtn'))$('saveExtraAmountBtn').onclick=saveExtraAmount;
     $('saveQuantityBtn').onclick=saveQuantity;
     $('quantityInput').addEventListener('keydown',e=>{if(e.key==='Enter')saveQuantity();if(e.key==='Escape')closeQuantityModal()});
     $('newCustomerBtn').onclick=addCustomer;
