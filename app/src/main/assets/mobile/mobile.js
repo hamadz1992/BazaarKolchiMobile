@@ -2244,6 +2244,46 @@ function renderHomeExtras(){
   if($('homeDebtTotal')) $('homeDebtTotal').textContent=`${money(debtTotal)} دج`;
 }
 
+function renderWeeklySalesPerformance(){
+  const chart=$('weeklySalesChart'),growthEl=$('weeklySalesGrowth');
+  if(!chart||!growthEl)return;
+  const now=new Date(),start=new Date(now);start.setHours(0,0,0,0);start.setDate(start.getDate()-6);
+  const dayKey=date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+  const totals=Array(7).fill(0),previous=Array(7).fill(0);
+  for(const sale of (state.sales||[])){
+    const date=new Date(sale.created_at||sale.createdAt||0);
+    if(!Number.isFinite(date.getTime()))continue;
+    date.setHours(0,0,0,0);
+    const diff=Math.round((date-start)/86400000);
+    if(diff>=0&&diff<7)totals[diff]+=Number(sale.total||0);
+    else if(diff>=-7&&diff<0)previous[diff+7]+=Number(sale.total||0);
+  }
+  const max=Math.max(1,...totals),left=12,right=308,top=12,bottom=112;
+  const points=totals.map((value,index)=>{
+    const x=left+(right-left)*index/6,y=bottom-(value/max)*(bottom-top);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  const grid=[0,1,2,3].map(i=>{
+    const y=top+(bottom-top)*i/3;
+    return `<line x1="8" y1="${y}" x2="312" y2="${y}" stroke="#e9eef3" stroke-width="1" stroke-dasharray="3 5"/>`;
+  }).join('');
+  const labels=totals.map((_,index)=>{
+    const date=new Date(start);date.setDate(start.getDate()+index);
+    return `<span>${date.toLocaleDateString('ar-DZ',{weekday:'short'})}</span>`;
+  }).join('');
+  chart.innerHTML=`<svg class="weeklySalesSvg" viewBox="0 0 320 124" preserveAspectRatio="none" aria-hidden="true">${grid}<polyline points="${points}" fill="none" stroke="#2877a7" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="weeklyChartDays" dir="rtl">${labels}</div>`;
+  const currentTotal=totals.reduce((sum,value)=>sum+value,0),previousTotal=previous.reduce((sum,value)=>sum+value,0);
+  if(previousTotal>0){
+    const growth=((currentTotal-previousTotal)/previousTotal)*100;
+    growthEl.textContent=`${growth>0?'+':''}${growth.toFixed(1)}٪`;
+    growthEl.classList.toggle('is-positive',growth>=0);
+    growthEl.classList.toggle('is-negative',growth<0);
+  }else{
+    growthEl.textContent=currentTotal>0?'جديد':'0.0٪';
+    growthEl.classList.toggle('is-positive',currentTotal>0);
+    growthEl.classList.remove('is-negative');
+  }
+}
 function renderStats(){
   const set=(id,v)=>{const el=$(id);if(el)el.textContent=String(v)};
   const todayTotal=todaySales().reduce((sum,s)=>sum+Number(s.total||0),0);
@@ -2262,6 +2302,7 @@ function renderStats(){
   const netProfit=todayRows.reduce((sum,sale)=>sum+Number(sale.total||0),0)-salesCost-todayExpenses;
   set('statNetProfit',money(netProfit));
   set('inventoryCount',state.products.length);
+  renderWeeklySalesPerformance();
 }
 
 async function loadShopHeader(){try{const x=await api('/settings',{preserveConnection:true});const name=x?.store?.store_name||x?.store?.name||'';if(name&&$('shopNameLabel'))$('shopNameLabel').textContent=name;}catch{}}
