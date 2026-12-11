@@ -1103,3 +1103,19 @@ body{background:#f7f3eb;padding-bottom:calc(78px + var(--safe))}
 
 /* Preserve screen navigation's hidden state for the home tab. */
 #homeScreen[hidden]{display:none!important}
+
+
+/* Home dashboard refinement: notification placement and persistent navigation */
+.topbar .notificationTop{position:absolute;left:12px;top:43px;z-index:3}
+.topbar .topRightActions{right:12px;top:43px}
+.bottomNav .tab{font-family:inherit}
+.bottomNav .tab.active{font-weight:900}
+#homeScreen .homeModulesHeader{display:flex!important;align-items:center;justify-content:space-between;margin:2px 3px 8px;padding:0 2px}
+#homeScreen .homeModulesHeader .eyebrow{display:block;color:#a27628;font-size:9px;font-weight:900}
+#homeScreen .homeModulesHeader h3{display:block;margin:2px 0;font-size:17px;color:#102846}
+#homeScreen .homeModulesHeader p{display:block;margin:0;color:#7d8793;font-size:9px}
+@media(max-width:420px){
+  .topbar .notificationTop{left:8px;top:43px}
+  .topbar .topRightActions{right:8px;top:43px}
+  #homeScreen .homeModulesHeader{margin-bottom:7px}
+}
