@@ -2943,8 +2943,13 @@ function addToCart(productId){
 }
 function renderCart(){
   syncActiveCart();
-  const total=cart.reduce((s,x)=>s+x.quantity*x.price,0),count=cart.reduce((s,x)=>s+x.quantity,0);
-  $('cartList').innerHTML=cart.map((x,i)=>`<div class="cartItem"><div class="cartProductName"><b>${esc(x.name)}</b></div><div class="cartQtyControls"><button class="cartQtyStep" data-cart-step="-1" data-cart-index="${i}" type="button" aria-label="تقليل الكمية">−</button><input class="cartQuantityInputInline" data-cart-quantity="${i}" type="number" min="1" step="1" inputmode="numeric" value="${x.quantity}" aria-label="كمية ${esc(x.name)}"><button class="cartQtyStep" data-cart-step="1" data-cart-index="${i}" type="button" aria-label="زيادة الكمية">＋</button></div><div class="cartUnitPrice">${money(x.price)} دج</div><button class="cartRemoveBtn" data-remove-cart="${i}" type="button" title="حذف">×</button></div>`).join('');
+  const total=cart.reduce((s,x)=>s+x.quantity*x.price,0),count=cart.reduce((s,x)=>s+Number(x.quantity||0),0);
+  $('cartList').innerHTML=cart.length?`<div class="cartTableHead"><span>اسم المنتج</span><span>الكمية</span><span>المبلغ</span><span></span></div>`+cart.map((x,i)=>`<div class="cartItem">
+    <div class="cartProductName"><b>${esc(x.name)}</b></div>
+    <button class="cartQtyEdit" data-edit-cart-quantity="${i}" type="button" aria-label="تحرير كمية ${esc(x.name)}"><strong>${x.quantity}</strong><small>تحرير</small></button>
+    <div class="cartUnitPrice">${money(Number(x.quantity||0)*Number(x.price||0))} دج</div>
+    <button class="cartRemoveBtn" data-remove-cart="${i}" type="button" title="حذف المنتج" aria-label="حذف ${esc(x.name)}">×</button>
+  </div>`).join(''):'';
   $('cartTotal').textContent=`${money(total)} دج`; $('cartCount').textContent=String(count);
   const empty=$('cartEmpty');if(empty)empty.hidden=cart.length>0; renderCartTabs();
 }
@@ -4161,6 +4166,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.shareInvoice){void shareInvoiceMobile(b.dataset.shareInvoice);return;}
   if(b.id==='toggleFavoriteProductsBtn'){const modal=$('favoritesModal');if(modal){modal.hidden=false;modal.setAttribute('aria-hidden','false');b.setAttribute('aria-expanded','true');renderFavoriteProducts()}return;}
   if(b.id==='closeFavoritesBtn'||b.id==='favoritesModal'){const modal=$('favoritesModal');if(modal&& (b.id==='closeFavoritesBtn'||e.target===modal)){modal.hidden=true;modal.setAttribute('aria-hidden','true');$('toggleFavoriteProductsBtn')?.setAttribute('aria-expanded','false')}return;}
+  if(b.dataset.editCartQuantity!==undefined){openQuantityModal(Number(b.dataset.editCartQuantity));return;}
   if(b.dataset.cartStep!==undefined){const i=Number(b.dataset.cartIndex),item=cart[i];if(item){const p=state.products.find(x=>String(x.id)===String(item.productId));const next=item.quantity+Number(b.dataset.cartStep);const max=Math.max(0,Number(p?.current_stock||0));if(next<1)return setStatus('الكمية لا يمكن أن تقل عن 1.','warn');if(next>max)return setStatus(`المخزون المتاح: ${max}.`,'warn');item.quantity=next;carts[activeCart]=cart;renderCart()}return;}
   if(b.dataset.favoriteProduct){void toggleFavoriteMobile(b.dataset.favoriteProduct);return;}
   if(b.dataset.addProduct){addToCart(b.dataset.addProduct);const search=$('productSearch');if(search){search.value='';search.focus()}renderProducts();return;}
