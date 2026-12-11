@@ -2789,3 +2789,13 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
 @media(max-width:699px) and (max-height:720px){
   #saleScreen:not([hidden]){top:108px!important}
 }
+
+
+/* Center the checkout action horizontally at the bottom of the POS cart. */
+#saleScreen .posCheckout .completeSaleBtn{
+  display:block!important;
+  width:min(92%,520px)!important;
+  margin:10px auto 0!important;
+  justify-self:center!important;
+  text-align:center!important;
+}
