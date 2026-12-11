@@ -1360,3 +1360,17 @@ input:focus,select:focus,textarea:focus{border-color:#5c9b90;box-shadow:0 0 0 3p
   #homeScreen .homeModuleCard b{font-size:11px!important}
   #homeScreen .homeModuleCard small{font-size:9px!important}
 }
+
+
+/* v19: warehouse-style action buttons with tactile press feedback and tap ripples */
+.appShell button:not(.bottomNav button),.appShell .bottomNav button{border-radius:14px;font-weight:800;transition:transform .16s ease,box-shadow .18s ease,border-color .18s ease,filter .18s ease;-webkit-tap-highlight-color:transparent;position:relative;isolation:isolate;overflow:hidden}
+.appShell button:not(.bottomNav button):not(:disabled):hover{filter:brightness(.985);box-shadow:0 5px 14px rgba(28,55,91,.10)}
+.appShell button:not(:disabled):active{transform:translateY(1px) scale(.975);filter:brightness(.97)}
+.appShell button.primary,.appShell .quickBtn.primary,.appShell .completeSaleBtn{background-image:linear-gradient(145deg,#4775d5,#2855b6);border-color:#2855b6;color:#fff;box-shadow:0 7px 16px rgba(40,85,182,.22)}
+.appShell .completeSaleBtn{background-image:linear-gradient(145deg,#26ad70,#138653);border-color:#138653;box-shadow:0 8px 18px rgba(19,134,83,.22)}
+.appShell .homeModuleCard,.appShell .quickBtn,.appShell .statCard{box-shadow:0 3px 10px rgba(28,55,91,.055)}
+.appShell button .bkRippleWave{position:absolute;z-index:0;display:block;width:var(--bk-ripple-size,180px);height:var(--bk-ripple-size,180px);left:var(--bk-ripple-x,50%);top:var(--bk-ripple-y,50%);border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(54,105,205,.24) 0%,rgba(54,105,205,.13) 38%,rgba(54,105,205,0) 72%);transform:translate(-50%,-50%) scale(0);animation:bkButtonRipple .62s ease-out forwards}
+.appShell button.primary .bkRippleWave,.appShell .quickBtn.primary .bkRippleWave,.appShell .completeSaleBtn .bkRippleWave,.appShell .homeModuleCard.accent .bkRippleWave{background:radial-gradient(circle,rgba(255,255,255,.34) 0%,rgba(255,255,255,.17) 40%,rgba(255,255,255,0) 74%)}
+.appShell button>*{position:relative;z-index:1}
+@keyframes bkButtonRipple{0%{opacity:.95;transform:translate(-50%,-50%) scale(0)}65%{opacity:.58}100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
+@media(prefers-reduced-motion:reduce){.appShell button,.appShell button .bkRippleWave{transition:none!important;animation:none!important}}
