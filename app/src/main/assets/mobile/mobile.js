@@ -2578,6 +2578,16 @@ function todaySales(){
 }
 let invoiceFilterMode='all';
 function renderSales(){
+  const recentList=$('homeRecentInvoicesList');
+  if(recentList){
+    const recent=(state.sales||[]).filter(s=>s&&s.status!=='cancelled').slice().sort((a,b)=>new Date(b.created_at||b.createdAt||0)-new Date(a.created_at||a.createdAt||0)).slice(0,5);
+    recentList.innerHTML=recent.map(s=>{
+      const date=new Date(s.created_at||s.createdAt||0);
+      const dateLabel=Number.isFinite(date.getTime())?date.toLocaleString('ar-DZ',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+      const kind=(s.customer_id||s.customerId)?'عميل':'زبون';
+      return `<div class="homeRecentInvoiceRow"><button class="viewInvoice" data-invoice-id="${esc(s.id)}" data-invoice-number="${esc(s.invoice_number||'')}" type="button" aria-label="عرض الفاتورة">⌕</button><div class="homeRecentInvoiceMeta"><strong>#${esc(s.invoice_number||s.id)}</strong><small>${esc(kind)} · ${esc(s.customer_name||'زبون')} · ${esc(dateLabel)}</small></div><b class="homeRecentInvoiceAmount">${money(s.total)} دج</b></div>`;
+    }).join('')||'<p class="empty">لا توجد فواتير بعد.</p>';
+  }
   const allRows=todaySales();
   const search=($('invoiceSearch')?.value||'').trim().toLowerCase();
   const rows=allRows.filter(s=>{
