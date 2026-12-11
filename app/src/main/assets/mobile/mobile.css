@@ -1183,3 +1183,82 @@ input:focus,select:focus,textarea:focus{border-color:#5c9b90;box-shadow:0 0 0 3p
 :root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent .moduleIcon{background:#deeee8;color:#286d63}
 :root[data-ui-design="simple"] .screen .card,:root[data-ui-design="simple"] .screen .reportKpi{box-shadow:none;border-radius:13px}
 :root[data-ui-design="simple"] .screen input,:root[data-ui-design="simple"] .screen select,:root[data-ui-design="simple"] .screen textarea{border-radius:10px;background:#fff}
+
+
+/* Dashboard palette refinement: calm slate surfaces, clear blue actions, orange sale CTA. */
+:root{
+  --bg:#f4f6fa;--surface:#ffffff;--surface-2:#f8f9fc;
+  --text:#202b3b;--muted:#748094;--line:#e5e9f0;
+  --primary:#3157c9;--primary-2:#4169e1;--primary-soft:#edf1ff;
+  --success:#16845b;--warning:#a86b16;--danger:#c3424d;
+  --shadow:0 8px 24px rgba(31,48,78,.055);
+  --shadow-sm:0 3px 12px rgba(31,48,78,.045);
+}
+#homeScreen .dashboardHero{
+  background:linear-gradient(120deg,#202f50 0%,#304d86 66%,#4169b8 100%);
+  box-shadow:0 12px 25px rgba(39,64,116,.16);
+}
+#homeScreen .heroEyebrow{color:#cbd8ff}
+#homeScreen .liveIndicator{background:#e8f6ef;color:#18724e}
+#homeScreen .liveIndicator:before{background:#1d9b68}
+#homeScreen .dashboardSectionHeading small,.eyebrow{color:#4169c9}
+#homeScreen .statCard{border-color:#e7ebf2;box-shadow:0 4px 14px rgba(31,48,78,.04)}
+#homeScreen .statCard span,#homeScreen .sectionIcon,
+#homeScreen .homeModuleCard .moduleIcon{
+  background:#eef2ff;color:#3d5fc0;
+}
+#homeScreen .statCard strong{color:#263a67}
+#homeScreen .quickCard{border-color:#e7ebf2;box-shadow:0 4px 15px rgba(31,48,78,.04)}
+#homeScreen .quickBtn{
+  min-height:50px;border:1px solid #e3e8f2;border-radius:13px;
+  background:#f7f8fc;color:#34435b;box-shadow:none;
+  font-weight:900;transition:background .16s,border-color .16s,transform .16s;
+}
+#homeScreen .quickBtn:active{background:#edf1ff;border-color:#cbd6ff}
+#homeScreen .quickBtn.primary{
+  background:linear-gradient(135deg,#4169e1,#3157c9);
+  border-color:#3157c9;color:#fff;
+  box-shadow:0 6px 14px rgba(49,87,201,.18);
+}
+#homeScreen .quickBtn[data-action*="sale"],
+#homeScreen .quickBtn[data-action*="Sale"],
+#homeScreen .quickBtn.saleAction{
+  background:linear-gradient(135deg,#ed9148,#dc7130);
+  border-color:#dc7130;color:#fff;
+  box-shadow:0 6px 14px rgba(220,113,48,.17);
+}
+#homeScreen .homeModuleCard{
+  border-color:#e7ebf2!important;
+  box-shadow:0 4px 13px rgba(31,48,78,.035)!important;
+  transition:transform .16s,border-color .16s,box-shadow .16s;
+}
+#homeScreen .homeModuleCard:active{transform:scale(.975);border-color:#cbd6ff!important}
+#homeScreen .homeModuleCard.accent{
+  background:linear-gradient(145deg,#3157c9,#4169d8)!important;
+  border-color:#3157c9!important;
+  box-shadow:0 7px 16px rgba(49,87,201,.15)!important;
+}
+#homeScreen .homeModuleCard.accent .moduleIcon{background:rgba(255,255,255,.17);color:#fff}
+#homeScreen .homeModuleCard.accent b,#homeScreen .homeModuleCard.accent small{color:#fff}
+#homeScreen .bottomNav button.active{background:#edf1ff;color:#3157c9}
+#homeScreen .bottomNav button.active:before{background:#4169e1}
+#homeScreen .topbar{
+  background:linear-gradient(120deg,#202f50 0%,#304d86 72%,#4169b8 100%);
+  box-shadow:0 6px 18px rgba(32,47,80,.14);
+}
+#homeScreen .topbar .topIcon{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.2)}
+:root[data-ui-design="simple"] #homeScreen .dashboardHero{
+  background:#fff;color:#26354d;border:1px solid #e4e9f2;box-shadow:none
+}
+:root[data-ui-design="simple"] #homeScreen .dashboardHero h1,
+:root[data-ui-design="simple"] #homeScreen .dashboardHero p{color:#26354d}
+:root[data-ui-design="simple"] #homeScreen .heroEyebrow{color:#4169c9}
+:root[data-ui-design="simple"] #homeScreen .quickBtn.primary{
+  background:#3157c9;border-color:#3157c9;color:#fff
+}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent{
+  background:#edf1ff!important;border-color:#dbe3ff!important;box-shadow:none!important
+}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent b,
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent small{color:#263e7a}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent .moduleIcon{background:#dfe7ff;color:#3157c9}
