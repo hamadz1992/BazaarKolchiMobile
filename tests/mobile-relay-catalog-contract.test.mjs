@@ -332,7 +332,7 @@ test('Android dashboard redesign preserves screen routing and exposes five prima
   const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
   const nav = html.match(/<nav class="bottomNav"[\s\S]*?<\/nav>/)?.[0] || '';
   assert.doesNotMatch(html, /class="dashboardHero"|لوحة التحكم|مرحباً بك|نظرة سريعة على نشاط محلك|class="heroMark"/);
-  assert.match(html, /class="dashboardSectionHeading"/);
+  assert.doesNotMatch(html, /ملخص اليوم|أداء المحل|class="dashboardSectionHeading"/);
   assert.match(nav, /data-tab="homeScreen"/);
   assert.match(nav, /data-tab="saleScreen"/);
   assert.match(nav, /data-tab="inventoryScreen"/);
