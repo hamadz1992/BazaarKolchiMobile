@@ -2626,12 +2626,12 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
   #cartList .cartQtyInlineInput{width:52px!important;min-width:52px!important}
 }
 
-/* Stable POS cart alignment: RTL flex row keeps each value under its header. */
+/* Stable POS cart alignment: LTR flex row keeps each value under its header. */
 #cartList .cartTableHead,
 #cartList .cartItem{
   display:flex!important;
   flex-direction:row!important;
-  direction:rtl!important;
+  direction:ltr!important;
   align-items:center!important;
   gap:7px!important;
   width:100%!important;
@@ -2642,7 +2642,7 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
   order:0!important;
   flex:1 1 0!important;
   min-width:0!important;
-  text-align:right!important;
+  text-align:left!important;
 }
 #cartList .cartTableHead span:nth-child(2),
 #cartList .cartItem>.cartQtyEdit,
