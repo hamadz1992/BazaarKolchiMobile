@@ -4449,7 +4449,7 @@ async function initMobile(){
         if(nativeToken)localStorage.setItem(TOKEN_KEY,nativeToken);
       }catch(error){console.warn('[BAZAAR-AUTH] Native session read failed:',error?.message||error)}
     }
-    if(!token()&&!DEMO_MODE){
+    if(!token()){
       $('appView').hidden=true;
       if(window.AndroidAuth?.showNativeLogin){window.AndroidAuth.showNativeLogin();return;}
       throw new Error('يلزم تسجيل الدخول من شاشة Android.');
