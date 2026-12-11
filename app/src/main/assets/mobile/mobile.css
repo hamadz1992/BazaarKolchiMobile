@@ -2428,3 +2428,9 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 @media(max-width:480px){.productModal{padding:12px}.productModalPanel{max-height:calc(100dvh - 24px);padding:15px;border-radius:19px}}
 
 .inventoryBulkControls{display:flex;align-items:center;gap:8px;margin:10px 0}.inventoryBulkControls #selectVisibleProductsBtn{flex:1;min-width:0}.inventoryDeleteCount{width:42px;height:42px;min-width:42px;padding:0;border:1px solid #d94848;border-radius:9px;background:#fff;color:#c62828;font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center}.inventoryDeleteCount:disabled{opacity:.45;cursor:not-allowed}
+
+/* Align inventory bulk actions: compact delete counter beside visible select action. */
+.inventoryBulkControls{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:8px;width:100%}
+.inventoryBulkControls #selectVisibleProductsBtn{display:inline-flex;flex:1 1 auto;width:auto;min-width:0;min-height:42px;margin:0;align-items:center;justify-content:center;white-space:nowrap}
+.inventoryBulkControls #bulkDeleteProductsBtn{display:inline-flex;flex:0 0 42px;width:42px;height:42px;min-width:42px;min-height:42px;margin:0;padding:0;align-items:center;justify-content:center;border:1px solid #d94848;border-radius:9px;background:#fff;color:#c62828;font-size:16px;font-weight:800;line-height:1}
+.inventoryBulkControls #bulkDeleteProductsBtn:disabled{opacity:.45;cursor:not-allowed}
