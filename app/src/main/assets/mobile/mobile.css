@@ -1111,3 +1111,75 @@ button{border-radius:13px}
 body.nonHomeView .content{padding-top:18px}
 @media(max-width:390px){.topbar{padding-inline:10px}.topbarMark{width:37px;height:37px}.topShop strong{font-size:13px;max-width:42vw}.topbarActions{gap:4px}.topbar .topIcon{width:34px;min-width:34px;height:34px;min-height:34px}.topbar .topConnection{font-size:8px;padding:5px 6px}.dashboardHero{min-height:132px;padding:17px}.dashboardHero h1{font-size:22px}#homeScreen .homeModuleGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}}
 @media(min-width:700px){#homeScreen .homeModuleGrid{grid-template-columns:repeat(4,minmax(0,1fr))}.statsGrid{grid-template-columns:repeat(4,1fr)}}
+
+
+/* Inner screens: consistent card hierarchy, touch targets and form rhythm. */
+.screen{animation:screenReveal .2s ease-out both}
+@keyframes screenReveal{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.sectionBar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 1px 15px;padding:5px 1px 13px;border-bottom:1px solid #e3eaeb}
+.sectionBar>div:first-child{min-width:0}
+.sectionBar h2{margin:4px 0 3px;font-size:22px;line-height:1.3;letter-spacing:-.35px}
+.sectionBar .subtle{margin:4px 0 0;font-size:11px;line-height:1.7}
+.sectionBar .eyebrow{display:inline-block;font-size:10px;font-weight:900;color:#2c8275}
+.sectionBar .iconBtn{width:42px;height:42px;flex:none;border:1px solid #e2e9e9;border-radius:14px;background:#fff;color:#24685f;box-shadow:0 4px 12px rgba(20,45,58,.05)}
+.countBadge{display:inline-flex;align-items:center;justify-content:center;min-width:29px;height:29px;padding:0 8px;margin-inline-end:6px;border-radius:10px;background:#e7f2ef;color:#21685f;font-weight:900}
+.screen>.card,.screen>.splitCards>.card{margin-bottom:12px}
+.screen .card h3{margin:0 0 11px;font-size:15px;font-weight:900;color:#1d3c46}
+.screen .subtle{color:#78878d;line-height:1.75}
+.screen .sectionTitle{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.screen .sectionTitle h3{margin:0}
+.screen .sectionIcon{width:35px;height:35px;display:grid;place-items:center;flex:none;border-radius:12px;background:#eaf3f0;color:#286e65;font-size:17px}
+.formStack{gap:11px}
+.formStack>label,.fieldLabel{display:grid;gap:6px;color:#53666e;font-size:11px;font-weight:800}
+input,select,textarea{width:100%;min-height:46px;padding:11px 13px;border:1px solid #dfe7e8;border-radius:13px;background:#fbfcfc;color:#1b3440;font-size:13px;outline:none;transition:border-color .15s,box-shadow .15s}
+textarea{min-height:82px;resize:vertical}
+input::placeholder,textarea::placeholder{color:#9aa6aa}
+input:focus,select:focus,textarea:focus{border-color:#5c9b90;box-shadow:0 0 0 3px rgba(45,129,115,.1);background:#fff}
+.screen button.primary,.screen button.secondaryAction,.screen button.bigBtn{min-height:44px;padding:10px 14px;border-radius:13px;font-size:12px;font-weight:900}
+.screen button.secondaryAction{background:#f0f5f4;border:1px solid #e0eae7;color:#28665e}
+.screen .list{display:grid;gap:8px;margin-top:10px}
+.screen .list>*{border:1px solid #e8edef;border-radius:14px;background:#fbfcfc;padding:12px}
+.screen .grid2,.screen .splitCards{gap:10px}
+.screen .reportPeriods,.screen .invoiceFilterButtons,.screen .customerDirectoryFilters{display:flex;gap:7px;overflow-x:auto;padding:2px 1px 9px;scrollbar-width:none}
+.screen .reportPeriods button,.screen .invoiceFilterButtons button,.screen .customerDirectoryFilters button{flex:none;min-height:37px;padding:8px 13px;border:1px solid #e4ebeb;border-radius:11px;background:#fff;color:#63747a;font-size:11px;font-weight:800}
+.screen .reportPeriods button.active,.screen .invoiceFilterButtons button.active,.screen .customerDirectoryFilters button.active{background:#e7f2ef;border-color:#cfe4dd;color:#21695f}
+.screen .reportKpis{gap:9px}
+.screen .reportKpi{padding:14px;border:1px solid #e5ecec;border-radius:16px;background:#fff;box-shadow:0 4px 13px rgba(20,45,58,.04)}
+.screen .reportKpi small{font-size:10px;color:#7a898e}
+.screen .reportKpi strong{display:block;margin:7px 0 2px;font-size:20px;font-weight:900;color:#1a4650}
+.screen .customerDirectorySummary,.screen .usersMobileSummary,.screen .permissionSummary{padding:11px 13px;border-radius:13px;background:#f0f6f4;color:#426b65;font-size:11px;font-weight:800}
+.screen .empty{padding:22px 12px;text-align:center;color:#89969a;font-size:12px}
+.screen .checkRow{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid #e7eded;border-radius:13px;background:#fbfcfc;font-size:12px}
+.screen .checkRow input{width:18px;min-height:18px;height:18px;margin:0;accent-color:#27796d}
+.screen .barcodeLabelCard,.screen .inventoryHistoryTools{background:#fff}
+.screen .moreGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.screen .moreGrid .card{margin:0;padding:14px}
+.screen .moreGrid .sectionTitle{align-items:flex-start}
+.screen .moreGrid .sectionIcon{width:38px;height:38px}
+.screen .moreGrid .subtle{font-size:10px;min-height:35px}
+.screen .moreGrid button{width:100%}
+#saleScreen .card,#saleScreen .cartCard{border-radius:18px}
+#saleScreen .productGrid{gap:9px}
+#saleScreen .productCard{border:1px solid #e7eded;border-radius:16px;background:#fff;box-shadow:0 4px 13px rgba(20,45,58,.04)}
+#saleScreen .cartSummary{border-radius:17px;background:#eff6f3;border:1px solid #dcebe5}
+#productForm{border:1px solid #cfe3dd;box-shadow:0 8px 22px rgba(28,100,88,.08)}
+#customerDetailContent .card{border-radius:18px}
+.uiDesignCard,.mobileModulesCard{border-radius:19px}
+@media(max-width:420px){.sectionBar h2{font-size:20px}.screen .moreGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.screen .moreGrid .card{padding:11px}.screen .moreGrid .sectionTitle h3{font-size:12px}.screen .moreGrid .subtle{font-size:9px}}
+:root[data-ui-design="simple"] .dashboardHero{background:#fff;color:#1b3540;border:1px solid #e5ebec;box-shadow:none}
+:root[data-ui-design="simple"] .dashboardHero h1,:root[data-ui-design="simple"] .dashboardHero p{color:#1b3540}
+:root[data-ui-design="simple"] .heroEyebrow{color:#2d786e}
+:root[data-ui-design="simple"] .heroMark{background:#f0f5f4;border-color:#e4ece9;color:#286d63}
+:root[data-ui-design="simple"] .topbar{background:#fff;color:#1b3540;border-bottom:1px solid #e6ecec;box-shadow:none}
+:root[data-ui-design="simple"] .topShop strong{color:#1b3540}
+:root[data-ui-design="simple"] .topShop small{color:#78878d}
+:root[data-ui-design="simple"] .topbarMark{background:#eaf3f0;border-color:#e1ece8;color:#286d63}
+:root[data-ui-design="simple"] .topbar .topIcon{background:#f5f8f7;border-color:#e6ecec;color:#34545c}
+:root[data-ui-design="simple"] .topbar .topConnection{background:#eef5f2;border-color:#e3eeea;color:#28665e}
+:root[data-ui-design="simple"] .statCard,:root[data-ui-design="simple"] .quickCard,:root[data-ui-design="simple"] .card,:root[data-ui-design="simple"] #homeScreen .homeModuleCard{box-shadow:none;border-color:#edf0f0;border-radius:13px}
+:root[data-ui-design="simple"] .bottomNav{box-shadow:none;background:#fff}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent{background:#f0f6f4;border-color:#e1ece8}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent b,:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent small{color:#254b50}
+:root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent .moduleIcon{background:#deeee8;color:#286d63}
+:root[data-ui-design="simple"] .screen .card,:root[data-ui-design="simple"] .screen .reportKpi{box-shadow:none;border-radius:13px}
+:root[data-ui-design="simple"] .screen input,:root[data-ui-design="simple"] .screen select,:root[data-ui-design="simple"] .screen textarea{border-radius:10px;background:#fff}
