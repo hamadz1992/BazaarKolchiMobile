@@ -310,3 +310,18 @@ test('Android module visibility preferences are device-local and hide only selec
   assert.match(html, /id="inventoryMovementsScreen"/);
   assert.match(html, /id="printScreen"/);
 });
+
+
+test('Android offers two persistent device-local UI designs without changing business data', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  assert.match(source, /MOBILE_UI_DESIGN_KEY='bazaar_mobile_ui_design_v1'/);
+  assert.match(source, /function applyMobileUiDesign\(design\)/);
+  assert.match(source, /document\.documentElement\.dataset\.uiDesign=selected/);
+  assert.match(source, /localStorage\.setItem\(MOBILE_UI_DESIGN_KEY,selected\)/);
+  assert.match(source, /initMobileUiDesignControls\(\)/);
+  assert.match(html, /id="uiDesignProfessional"/);
+  assert.match(html, /id="uiDesignSimple"/);
+  assert.match(css, /:root\[data-ui-design="professional"\]/);
+  assert.match(css, /:root\[data-ui-design="simple"\]/);
+});
