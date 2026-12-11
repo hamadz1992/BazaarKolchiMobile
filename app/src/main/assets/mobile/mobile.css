@@ -2584,3 +2584,44 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
     column-gap:4px!important;
   }
 }
+
+
+/* Final cart table alignment: fixed physical columns shared by header and rows.
+   In LTR grid coordinates, product is the rightmost column and delete is leftmost. */
+#cartList .cartTableHead,
+#cartList .cartItem{
+  direction:ltr!important;
+  grid-template-columns:30px 92px 64px minmax(0,1fr)!important;
+  column-gap:7px!important;
+}
+#cartList .cartTableHead span:nth-child(1),
+#cartList .cartItem>.cartProductName{
+  grid-column:4!important;grid-row:1!important;
+  direction:rtl!important;text-align:right!important;
+}
+#cartList .cartTableHead span:nth-child(2),
+#cartList .cartItem>.cartQtyEdit,
+#cartList .cartItem>.cartQtyFixed,
+#cartList .cartItem>.cartQtyInlineInput{
+  grid-column:3!important;grid-row:1!important;
+  justify-self:center!important;text-align:center!important;
+}
+#cartList .cartTableHead span:nth-child(3),
+#cartList .cartItem>.cartUnitPrice{
+  grid-column:2!important;grid-row:1!important;
+  direction:rtl!important;text-align:center!important;
+}
+#cartList .cartTableHead span:nth-child(4),
+#cartList .cartItem>.cartRemoveBtn{
+  grid-column:1!important;grid-row:1!important;
+  justify-self:center!important;
+}
+@media(max-width:360px){
+  #cartList .cartTableHead,
+  #cartList .cartItem{
+    grid-template-columns:26px 78px 56px minmax(0,1fr)!important;
+    column-gap:4px!important;
+  }
+  #cartList .cartQtyEdit,
+  #cartList .cartQtyInlineInput{width:52px!important;min-width:52px!important}
+}
