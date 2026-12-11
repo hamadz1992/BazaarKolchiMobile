@@ -2258,11 +2258,19 @@ function renderStats(){
 async function loadShopHeader(){try{const x=await api('/settings',{preserveConnection:true});const name=x?.store?.store_name||x?.store?.name||'';if(name&&$('shopNameLabel'))$('shopNameLabel').textContent=name;}catch{}}
 
 function renderOnline(){
-  const label=state.connection==='معاينة تجريبية'?'تجريبي':state.online
-    ? (state.connection==='سحابي'?'سحابي':state.connection==='شبكي'?'شبكي':'محلي')
+  const demo=state.connection==='معاينة تجريبية';
+  const connected=!!state.online&&!demo;
+  const label=demo?'معاينة تجريبية':connected
+    ? (state.connection==='سحابي'?'متصل بالسحابة':state.connection==='شبكي'?'متصل بالشبكة':'متصل محلياً')
     : 'غير متصل';
-  $('online').textContent=label;
-  $('online').className=`pill topConnection ${state.connection==='معاينة تجريبية'?'warn':state.online?'ok':'warn'}`;
+  const indicator=$('online');
+  if(indicator){
+    indicator.textContent='';
+    indicator.className=`topConnection connectionDot ${demo?'demo':connected?'isOnline':'isOffline'}`;
+    indicator.setAttribute('role','img');
+    indicator.setAttribute('aria-label',label);
+    indicator.setAttribute('title',label);
+  }
   if($('connectionModeLabel')) $('connectionModeLabel').textContent='الاتصال السحابي عبر Supabase فقط';
 }
 async function renderQueue(){const el=$('queueCount');if(el)el.textContent=String((await all('queue')).length)}
