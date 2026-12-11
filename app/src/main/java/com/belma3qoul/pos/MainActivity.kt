@@ -1284,7 +1284,9 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(android.graphics.Color.WHITE)
+            // Match the exposed Android status-bar inset to the dark brand header.
+            // This prevents the white strip above the logo on edge-to-edge devices.
+            setBackgroundColor(android.graphics.Color.rgb(4, 26, 52))
             addView(
                 webView,
                 FrameLayout.LayoutParams(
