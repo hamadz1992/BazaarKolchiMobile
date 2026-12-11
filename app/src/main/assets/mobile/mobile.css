@@ -1,4 +1,4 @@
-﻿/* Professional mobile UI - keep all existing HTML/JS IDs unchanged */
+/* Professional mobile UI - keep all existing HTML/JS IDs unchanged */
 :root{--bg:#f3f6f9;--surface:#fff;--surface-2:#f8fafc;--text:#142235;--muted:#718096;--line:#e4e9ef;--primary:#17324d;--primary-2:#2d607f;--primary-soft:#eaf2f7;--success:#13764b;--danger:#b42318;--warning:#9a6b00;--shadow:0 8px 28px rgba(20,34,53,.07);--shadow-sm:0 3px 12px rgba(20,34,53,.06);--radius:18px;--safe:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:Tahoma,Arial,sans-serif;-webkit-font-smoothing:antialiased}
@@ -1310,3 +1310,71 @@ button.primary,.primary{background:#176b50;border-color:#176b50}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
  outline:2px solid #65a889;outline-offset:2px;
 }
+
+
+/* BazaarKolchi visual identity — navy / antique gold / teal.
+   Theme-only overrides: preserve DOM, component geometry, responsive grids and behavior. */
+:root{
+  --bg:#0b1220;
+  --surface:#121d2d;
+  --surface-2:#172538;
+  --text:#f2f5f8;
+  --muted:#a5b1c0;
+  --line:#29384b;
+  --primary:#d5ad59;
+  --primary-2:#e8c878;
+  --primary-soft:rgba(213,173,89,.14);
+  --success:#36b89b;
+  --danger:#f07878;
+  --warning:#e8bd65;
+  --shadow:0 12px 32px rgba(0,0,0,.22);
+  --shadow-sm:0 5px 16px rgba(0,0,0,.16);
+}
+html,body{background:var(--bg);color:var(--text)}
+input,select,textarea{
+  background:#101a29;color:var(--text);border-color:#34445a;
+}
+input::placeholder,textarea::placeholder{color:#8291a4}
+input:focus,select:focus,textarea:focus{
+  border-color:var(--primary);box-shadow:0 0 0 3px rgba(213,173,89,.16)
+}
+button{background:#172538;color:var(--text);border-color:#34445a}
+button.primary{
+  color:#101722;border-color:#d5ad59;
+  background:linear-gradient(135deg,#efd38e,#c99b43);
+  box-shadow:0 8px 20px rgba(201,155,67,.2)
+}
+button.ghost{background:#172538}
+.card,.statCard,.row,.quickCard,.moduleCard,.homeModuleCard{
+  background:var(--surface);border-color:var(--line);box-shadow:var(--shadow-sm)
+}
+.topbar,.bottomNav{
+  background:rgba(15,25,40,.96);border-color:var(--line);
+  box-shadow:0 8px 26px rgba(0,0,0,.2)
+}
+.topbar strong,.topBrand strong,.sectionBar h2,.sectionTitle h2,.sectionTitle h3,
+.statCard strong,.row b,.row strong{color:var(--text)}
+.topbar small,.topShop small,.subtle,.row small,.statCard small,.statCard em{color:var(--muted)}
+.pill{background:#223248;color:#c4cfdb}
+.pill.ok{background:rgba(54,184,155,.15);color:#65d5b8}
+.pill.warn{background:rgba(232,189,101,.15);color:#f0cb7b}
+.queueBadge,.countBadge{background:#1b2a3e;border-color:var(--line);color:#c1ccda}
+.sectionIcon,.statCard span,.homeBadge{
+  background:var(--primary-soft);color:var(--primary-2)
+}
+.eyebrow{color:var(--primary-2)}
+.welcome{
+  background:radial-gradient(circle at 100% 0%,rgba(54,184,155,.13),transparent 38%),
+  linear-gradient(145deg,#172538,#111c2c);
+  border-color:#34445a
+}
+.bottomNav button{color:#8e9caf}
+.bottomNav .active{background:rgba(213,173,89,.15);color:#edca7b}
+.row{background:#152236}
+.cartItem{border-color:#29384b}
+.total{border-color:#34445a}
+.loginHint{background:#172538;border-color:var(--line);color:var(--muted)}
+.status{background:#23354a;color:#f5f7fa}
+.status[data-kind=ok]{background:#176b59}
+.status[data-kind=warn]{background:#795b25}
+.status[data-kind=error]{background:#8f343b}
