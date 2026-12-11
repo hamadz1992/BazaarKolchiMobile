@@ -2520,3 +2520,10 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
 #cartList .cartRemoveBtn{width:28px;min-width:28px;height:30px;min-height:30px;padding:0;border-radius:8px;font-size:17px}
 #cartList .cartQtyControls,#cartList .cartQtyStep{display:none!important}
 @media(max-width:360px){#cartList .cartTableHead,#cartList .cartItem{grid-template-columns:minmax(0,1fr) 56px 78px 26px!important;gap:4px!important}#cartList .cartQtyEdit{width:54px;min-width:54px}#cartList .cartUnitPrice{font-size:10px}}
+
+
+/* Extra amount shortcut beside favorites in the POS search bar. */
+.posSearch{grid-template-columns:minmax(0,1fr) 42px 42px 38px!important}
+.posExtraAmountBtn{display:flex;align-items:center;justify-content:center;width:36px;height:42px;min-width:36px;min-height:42px;padding:0;border:0;border-radius:11px;background:#eaf4ee;color:#147447;font-size:25px;font-weight:800;line-height:1}
+#cartList .cartQtyFixed{display:flex;align-items:center;justify-content:center;min-height:34px;color:#64748b;font-size:12px;font-weight:800}
+@media(max-width:360px){.posSearch{grid-template-columns:minmax(0,1fr) 35px 35px 34px!important}.posExtraAmountBtn{width:33px;min-width:33px;height:38px;min-height:38px}}
