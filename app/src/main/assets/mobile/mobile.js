@@ -2448,7 +2448,7 @@ function renderInventory(){
   }).join('')||`<p class="empty">${inventoryFilter==='low'?'لا توجد سلع منخفضة المخزون حسب الحد الأدنى المحدد.':inventoryFilter==='out'?'لا توجد سلع نافدة.':inventoryFilter==='favorites'?'لا توجد سلع مفضلة.':'لا توجد منتجات مطابقة.'}</p>`;
   const bulk=$('bulkDeleteProductsBtn');if(bulk){bulk.disabled=selectedInventoryProducts.size===0;bulk.textContent=String(selectedInventoryProducts.size);bulk.setAttribute('aria-label',`حذف ${selectedInventoryProducts.size} سلعة محددة`);bulk.title=`حذف ${selectedInventoryProducts.size} سلعة محددة`;}
   const selectedSummary=$('selectedProductsSummary');if(selectedSummary)selectedSummary.textContent=selectedInventoryProducts.size?`تم تحديد ${selectedInventoryProducts.size} سلعة. سيتم حذف المحدد من جميع الفلاتر بعد التأكيد.`:'لم يتم تحديد منتجات.';
-  const selectVisible=$('selectVisibleProductsBtn');if(selectVisible){const selectable=rows.filter(p=>!String(p.id).startsWith('local-'));const allVisibleSelected=selectable.length>0&&selectable.every(p=>selectedInventoryProducts.has(String(p.id)));selectVisible.disabled=!selectable.length;selectVisible.textContent=allVisibleSelected?'إلغاء تحديد نتائج القائمة':'تحديد نتائج القائمة';}
+  const selectVisible=$('selectVisibleProductsBtn');if(selectVisible){const selectable=rows.filter(p=>!String(p.id).startsWith('local-'));const allVisibleSelected=selectable.length>0&&selectable.every(p=>selectedInventoryProducts.has(String(p.id)));selectVisible.disabled=!selectable.length;selectVisible.textContent=allVisibleSelected?'إلغاء التحديد':'تحديد';}
 }
 function exportProductsMobile(){
   if(!can('products.view'))return setStatus('ليس لديك صلاحية تصدير المنتجات.','warn');
