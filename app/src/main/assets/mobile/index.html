@@ -36,28 +36,7 @@
         <button class="statCard" data-tab="inventoryScreen"><span>!</span><small>مخزون منخفض</small><strong id="statLowStock">0</strong><em>سلع</em></button>
         <button class="statCard" data-tab="reportsScreen"><span>٪</span><small>صافي الربح</small><strong id="statNetProfit">0.00</strong><em>دج</em></button>
       </div>
-      <div class="homeModulesHeader"><div><span class="eyebrow">إدارة المتجر</span><h3>جميع الأقسام</h3><p>اختر القسم الذي تريد إدارته</p></div></div>
-      <div class="homeModuleGrid">
-<button class="homeModuleCard accent" data-tab="saleScreen"><span class="moduleIcon">🛒</span><span class="moduleCopy"><b>نقطة البيع</b><small>بيع سريع وسلة</small></span></button>
-<button class="homeModuleCard " data-tab="connectionScreen"><span class="moduleIcon">📶</span><span class="moduleCopy"><b>الاتصال</b><small>الكمبيوتر والشبكة</small></span></button>
-<button class="homeModuleCard " data-tab="inventoryScreen"><span class="moduleIcon">📦</span><span class="moduleCopy"><b>المخزون</b><small>المنتجات والكميات</small></span></button>
-<button class="homeModuleCard " data-tab="customersScreen"><span class="moduleIcon">👥</span><span class="moduleCopy"><b>العملاء</b><small>العملاء والديون</small></span></button>
-<button class="homeModuleCard " data-tab="salesManagementScreen"><span class="moduleIcon">🧾</span><span class="moduleCopy"><b>المبيعات والفواتير</b><small>المبيعات والفواتير</small></span></button>
-<button class="homeModuleCard " data-tab="expensesScreen"><span class="moduleIcon">💳</span><span class="moduleCopy"><b>المصاريف</b><small>المصاريف والتصنيفات</small></span></button>
-<button class="homeModuleCard " data-tab="reportsScreen"><span class="moduleIcon">📊</span><span class="moduleCopy"><b>التحليل والتقارير</b><small>الأرباح والمبيعات</small></span></button>
-<button class="homeModuleCard " data-tab="inventoryMovementsScreen"><span class="moduleIcon">↕️</span><span class="moduleCopy"><b>حركات المخزون</b><small>الإدخال والإخراج</small></span></button>
-<button class="homeModuleCard " data-tab="inventoryHistoryScreen"><span class="moduleIcon">📁</span><span class="moduleCopy"><b>سجل المخزون</b><small>السجل التفصيلي</small></span></button>
-<button class="homeModuleCard " data-tab="catalogScreen"><span class="moduleIcon">🏷️</span><span class="moduleCopy"><b>الأصناف والوحدات</b><small>التصنيفات والوحدات</small></span></button>
-<button class="homeModuleCard " data-tab="barcodeLabelsScreen"><span class="moduleIcon">▥</span><span class="moduleCopy"><b>الباركود</b><small>الملصقات والبحث</small></span></button>
-<button class="homeModuleCard " data-tab="printScreen"><span class="moduleIcon">🖨️</span><span class="moduleCopy"><b>الطباعة</b><small>الفواتير والملصقات</small></span></button>
-<button class="homeModuleCard " data-tab="settingsScreen"><span class="moduleIcon">⚙️</span><span class="moduleCopy"><b>الإعدادات</b><small>المحل والفواتير</small></span></button>
-<button class="homeModuleCard " data-tab="usersScreen"><span class="moduleIcon">👤</span><span class="moduleCopy"><b>المستخدمون</b><small>حسابات المستخدمين</small></span></button>
-<button class="homeModuleCard " data-tab="permissionsScreen"><span class="moduleIcon">✓</span><span class="moduleCopy"><b>الصلاحيات</b><small>الأدوار والصلاحيات</small></span></button>
-<button class="homeModuleCard " data-tab="zakatScreen"><span class="moduleIcon">☪️</span><span class="moduleCopy"><b>الزكاة</b><small>النصاب والحول والحساب</small></span></button>
-<button class="homeModuleCard " data-tab="stocktakeScreen"><span class="moduleIcon">📋</span><span class="moduleCopy"><b>الجرد</b><small>قيمة وكميات المخزون</small></span></button>
-<button class="homeModuleCard " data-tab="suppliersScreen"><span class="moduleIcon">🚚</span><span class="moduleCopy"><b>الموردون</b><small>الديون والتسديدات</small></span></button>
-<button class="homeModuleCard backupWide" data-tab="backupScreen"><span class="moduleIcon">☁️</span><span class="moduleCopy"><b>النسخ الاحتياطي</b><small>حماية البيانات</small></span></button>
-</div>    </section>
+    </section>
 
     <section id="saleScreen" class="screen saleScreen" hidden>
       <div class="posTopActions">
@@ -356,10 +335,25 @@
     <section id="moreScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">إدارة</span><h2>المزيد</h2><p class="subtle">أدوات الإدارة الموجودة في النظام</p></div></div>
       <div class="moreGrid">
-        <div class="card moduleCard moduleSales" id="moreSalesCard"><div class="sectionTitle"><span class="sectionIcon">▤</span><h3>المبيعات</h3></div><p class="subtle">فواتير اليوم ومراجعة العمليات</p><button class="secondaryAction" type="button" id="moreSalesBtn">عرض المبيعات</button></div>
-        <div class="card moduleCard"><div class="sectionTitle"><span class="sectionIcon">▥</span><h3>التحليل والتقارير</h3></div><p class="subtle">المبيعات، الأرباح، المصاريف، الديون والمخزون</p><button class="secondaryAction" type="button" id="moreReportsBtn">فتح التحليل</button></div>
-        <div class="card moduleCard"><div class="sectionTitle"><span class="sectionIcon">↕</span><h3>حركات المخزون</h3></div><p class="subtle">مراجعة آخر الإدخالات والإخراجات والتعديلات</p><button class="secondaryAction" type="button" id="moreMovementsBtn">عرض الحركات</button></div>
-
+        <button class="homeModuleCard accent" data-tab="saleScreen" type="button"><span class="moduleIcon">🛒</span><span class="moduleCopy"><b>نقطة البيع</b><small>بيع سريع وسلة</small></span></button>
+        <button class="homeModuleCard" data-tab="connectionScreen" type="button"><span class="moduleIcon">📶</span><span class="moduleCopy"><b>الاتصال</b><small>الكمبيوتر والشبكة</small></span></button>
+        <button class="homeModuleCard" data-tab="inventoryScreen" type="button"><span class="moduleIcon">📦</span><span class="moduleCopy"><b>المخزون والمنتجات</b><small>المنتجات والكميات</small></span></button>
+        <button class="homeModuleCard" data-tab="customersScreen" type="button"><span class="moduleIcon">👥</span><span class="moduleCopy"><b>العملاء</b><small>العملاء والديون</small></span></button>
+        <button class="homeModuleCard" data-tab="salesManagementScreen" type="button"><span class="moduleIcon">🧾</span><span class="moduleCopy"><b>المبيعات والفواتير</b><small>مراجعة العمليات</small></span></button>
+        <button class="homeModuleCard" data-tab="expensesScreen" type="button"><span class="moduleIcon">💳</span><span class="moduleCopy"><b>المصاريف</b><small>المصاريف والتصنيفات</small></span></button>
+        <button class="homeModuleCard" data-tab="reportsScreen" type="button"><span class="moduleIcon">📊</span><span class="moduleCopy"><b>التحليل والتقارير</b><small>الأرباح والمبيعات</small></span></button>
+        <button class="homeModuleCard" data-tab="inventoryMovementsScreen" type="button"><span class="moduleIcon">↕️</span><span class="moduleCopy"><b>حركات المخزون</b><small>الإدخال والإخراج</small></span></button>
+        <button class="homeModuleCard" data-tab="inventoryHistoryScreen" type="button"><span class="moduleIcon">📁</span><span class="moduleCopy"><b>سجل المخزون</b><small>السجل التفصيلي</small></span></button>
+        <button class="homeModuleCard" data-tab="catalogScreen" type="button"><span class="moduleIcon">🏷️</span><span class="moduleCopy"><b>الأصناف والوحدات</b><small>التصنيفات والوحدات</small></span></button>
+        <button class="homeModuleCard" data-tab="barcodeLabelsScreen" type="button"><span class="moduleIcon">▥</span><span class="moduleCopy"><b>الباركود</b><small>الملصقات والبحث</small></span></button>
+        <button class="homeModuleCard" data-tab="printScreen" type="button"><span class="moduleIcon">🖨️</span><span class="moduleCopy"><b>الطباعة</b><small>الفواتير والملصقات</small></span></button>
+        <button class="homeModuleCard" data-tab="settingsScreen" type="button"><span class="moduleIcon">⚙️</span><span class="moduleCopy"><b>الإعدادات</b><small>المحل والفواتير</small></span></button>
+        <button class="homeModuleCard" data-tab="usersScreen" type="button"><span class="moduleIcon">👤</span><span class="moduleCopy"><b>المستخدمون</b><small>حسابات المستخدمين</small></span></button>
+        <button class="homeModuleCard" data-tab="permissionsScreen" type="button"><span class="moduleIcon">✓</span><span class="moduleCopy"><b>الصلاحيات</b><small>الأدوار والصلاحيات</small></span></button>
+        <button class="homeModuleCard" data-tab="zakatScreen" type="button"><span class="moduleIcon">☪️</span><span class="moduleCopy"><b>الزكاة</b><small>النصاب والحول والحساب</small></span></button>
+        <button class="homeModuleCard" data-tab="stocktakeScreen" type="button"><span class="moduleIcon">📋</span><span class="moduleCopy"><b>الجرد</b><small>قيمة وكميات المخزون</small></span></button>
+        <button class="homeModuleCard" data-tab="suppliersScreen" type="button"><span class="moduleIcon">🚚</span><span class="moduleCopy"><b>الموردون</b><small>الديون والتسديدات</small></span></button>
+        <button class="homeModuleCard backupWide" data-tab="backupScreen" type="button"><span class="moduleIcon">☁️</span><span class="moduleCopy"><b>النسخ الاحتياطي</b><small>حماية البيانات</small></span></button>
       </div>
     </section>
   <div class="tawakkaltFooter">توكلت على الله</div>
@@ -367,9 +361,6 @@
 
   <nav class="bottomNav" aria-label="التنقل الرئيسي">
     <button class="tab active" type="button" data-tab="homeScreen"><span>⌂</span><small>الرئيسية</small></button>
-    <button class="tab" type="button" data-tab="saleScreen"><span>🛒</span><small>نقطة البيع</small></button>
-    <button class="tab" type="button" data-tab="inventoryScreen"><span>▦</span><small>المنتجات</small></button>
-    <button class="tab" type="button" data-tab="customersScreen"><span>♙</span><small>العملاء</small></button>
     <button class="tab" type="button" data-tab="moreScreen"><span>☰</span><small>المزيد</small></button>
   </nav>
 
