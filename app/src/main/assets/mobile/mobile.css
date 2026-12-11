@@ -1758,3 +1758,15 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
   .screen{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;contain:none!important}
   .screen[hidden]{display:none!important}
 }
+
+/* V25: the non-home compact rule above sets a higher-specificity content
+   shorthand with only 8px bottom padding. Override that exact rule so every
+   section can scroll its final rows above the fixed navigation. */
+@media(max-width:699px){
+  body.nonHomeView .content{
+    padding-bottom:calc(116px + env(safe-area-inset-bottom,0px))!important;
+  }
+  body.nonHomeView .saleScreen{
+    padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))!important;
+  }
+}
