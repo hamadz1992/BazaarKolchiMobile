@@ -2288,7 +2288,7 @@ function renderStats(){
   const set=(id,v)=>{const el=$(id);if(el)el.textContent=String(v)};
   const todayTotal=todaySales().reduce((sum,s)=>sum+Number(s.total||0),0);
   set('statSales',money(todayTotal));
-  set('statProducts',state.products.length);
+  set('statProducts',inventoryProductsSnapshot().length);
   set('statCustomers',state.customers.length);
   const low=inventoryProductsSnapshot().filter(p=>p.__status==='low').length;
   set('statLowStock',low);
@@ -2301,7 +2301,7 @@ function renderStats(){
   const todayExpenses=(state.expenses||[]).filter(e=>sameDay(e.created_at||e.createdAt)).reduce((sum,e)=>sum+Number(e.amount||0),0);
   const netProfit=todayRows.reduce((sum,sale)=>sum+Number(sale.total||0),0)-salesCost-todayExpenses;
   set('statNetProfit',money(netProfit));
-  set('inventoryCount',state.products.length);
+  set('inventoryCount',inventoryProductsSnapshot().length);
   renderWeeklySalesPerformance();
 }
 
@@ -2389,7 +2389,17 @@ function inventoryStatusOf(p){
   if(minimum>0&&stock<=minimum)return 'low';
   return 'ok';
 }
-function inventoryProductsSnapshot(){return (state.products||[]).filter(p=>p&&p.active!==false).map(p=>({...p,__stock:inventoryStockOf(p),__minimum:inventoryMinimumOf(p),__status:inventoryStatusOf(p)}));}
+function inventoryProductsSnapshot(){
+  const seen=new Set();
+  return (state.products||[]).filter(p=>{
+    if(!p||p.active===false)return false;
+    const id=String(p.id??'').trim();
+    if(!id)return true;
+    if(seen.has(id))return false;
+    seen.add(id);
+    return true;
+  }).map(p=>({...p,__stock:inventoryStockOf(p),__minimum:inventoryMinimumOf(p),__status:inventoryStatusOf(p)}));
+}
 async function loadInventoryProductsMobile(silent=false){
   if(!can('products.view'))return setStatus('ليس لديك صلاحية عرض المنتجات.','warn');
   try{
