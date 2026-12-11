@@ -2351,10 +2351,8 @@ function renderProducts(){
   el.innerHTML=shown.map(p=>{
     const stock=Number(p.current_stock||0);
     const out=stock<=0;
-    const codes=[p.barcode,...(Array.isArray(p.barcodes)?p.barcodes:[])].filter(Boolean).map(String);
-    const uniqueCodes=[...new Set(codes)];
     const isFavorite=favIds.has(String(p.id));
-    return `<div class="row productRow" data-product-row="${esc(p.id)}"><button class="productRowAdd" data-add-product="${esc(p.id)}" type="button" ${out?'disabled aria-disabled="true"':''}><span class="productRowName">${esc(p.name||'سلعة')}<small>${esc(uniqueCodes.join(' · ')||p.category||'')}</small></span><strong class="productRowPrice">${money(p.sale_price)} دج</strong><span class="productRowStock ${out?'low':stock<=Number(p.minimum_stock||0)?'low':'available'}">${out?'نفد':`المخزون ${stock}`}</span></button><button class="productFavoriteToggle ${isFavorite?'active':''}" data-favorite-product="${esc(p.id)}" type="button" aria-label="${isFavorite?'إزالة من المفضلة':'إضافة إلى المفضلة'}" aria-pressed="${isFavorite?'true':'false'}" title="${isFavorite?'إزالة من المفضلة':'إضافة إلى المفضلة'}">${isFavorite?'★':'☆'}</button></div>`;
+    return `<div class="row productRow" data-product-row="${esc(p.id)}"><button class="productRowAdd" data-add-product="${esc(p.id)}" type="button" ${out?'disabled aria-disabled="true"':''}><span class="productRowName">${esc(p.name||'سلعة')}</span><strong class="productRowPrice">${money(p.sale_price)} دج</strong><span class="productRowStock ${out?'low':stock<=Number(p.minimum_stock||0)?'low':'available'}">${out?'نفد':`المخزون ${stock}`}</span></button><button class="productFavoriteToggle ${isFavorite?'active':''}" data-favorite-product="${esc(p.id)}" type="button" aria-label="${isFavorite?'إزالة من المفضلة':'إضافة إلى المفضلة'}" aria-pressed="${isFavorite?'true':'false'}" title="${isFavorite?'إزالة من المفضلة':'إضافة إلى المفضلة'}">${isFavorite?'★':'☆'}</button></div>`;
   }).join('')||'<p class="empty">لا توجد سلع مطابقة للبحث.</p>';
   if(rows.length>shown.length)el.insertAdjacentHTML('beforeend',`<p class="subtle">يتم عرض أول ${shown.length} نتيجة من أصل ${rows.length}. أضف أحرفاً لتضييق البحث.</p>`);
 }
