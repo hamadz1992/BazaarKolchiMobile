@@ -2504,3 +2504,19 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
 .posFavoriteBtn{display:flex;align-items:center;justify-content:center;gap:2px;width:40px;height:42px;min-width:40px;min-height:42px;padding:0;border:0;border-radius:11px;background:#fff8e6;color:#d18a00;font-size:22px;line-height:1}
 .posFavoriteBtn b{font-size:10px;font-weight:900;color:#76520a}
 @media(max-width:360px){.posSearch{grid-template-columns:minmax(0,1fr) 36px 36px!important;gap:2px!important}.posSearch .cameraBtn,.posFavoriteBtn{width:35px!important;min-width:35px!important}.posSearch input{font-size:13px!important}}
+
+
+/* POS cart: compact table layout with tap-to-edit quantity, no +/- controls. */
+#cartList{display:grid;gap:0;direction:rtl}
+#cartList .cartTableHead{display:grid;grid-template-columns:minmax(0,1fr) 64px 92px 30px;gap:7px;align-items:center;padding:8px 2px;border-bottom:2px solid #dce5ec;background:#f6f9fb;color:#64748b;font-size:10px;font-weight:900;text-align:center}
+#cartList .cartTableHead span:first-child{text-align:right}
+#cartList .cartItem{display:grid!important;grid-template-columns:minmax(0,1fr) 64px 92px 30px!important;gap:7px!important;align-items:center!important;min-height:58px;padding:8px 2px!important;border-bottom:1px solid #e8edf1!important}
+#cartList .cartProductName{min-width:0;text-align:right}
+#cartList .cartProductName b{font-size:12px;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+#cartList .cartQtyEdit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:62px;min-width:62px;min-height:42px;padding:3px;border:1px solid #cbd9e5;border-radius:9px;background:#f5f9fc;color:#17324d}
+#cartList .cartQtyEdit strong{font-size:14px;line-height:1.2}
+#cartList .cartQtyEdit small{font-size:9px;color:#64748b;font-weight:800}
+#cartList .cartUnitPrice{min-width:0!important;width:100%;font-size:11px;font-weight:900;white-space:nowrap;text-align:center!important;direction:rtl}
+#cartList .cartRemoveBtn{width:28px;min-width:28px;height:30px;min-height:30px;padding:0;border-radius:8px;font-size:17px}
+#cartList .cartQtyControls,#cartList .cartQtyStep{display:none!important}
+@media(max-width:360px){#cartList .cartTableHead,#cartList .cartItem{grid-template-columns:minmax(0,1fr) 56px 78px 26px!important;gap:4px!important}#cartList .cartQtyEdit{width:54px;min-width:54px}#cartList .cartUnitPrice{font-size:10px}}
