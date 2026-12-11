@@ -1262,3 +1262,38 @@ input:focus,select:focus,textarea:focus{border-color:#5c9b90;box-shadow:0 0 0 3p
 :root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent b,
 :root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent small{color:#263e7a}
 :root[data-ui-design="simple"] #homeScreen .homeModuleCard.accent .moduleIcon{background:#dfe7ff;color:#3157c9}
+
+
+/* v17: explicit, high-contrast dashboard palette overrides */
+.appShell .topbar{background:#172b4d!important;border-bottom:0!important;box-shadow:0 5px 18px rgba(20,39,72,.18)!important}
+.appShell .topbar .topbarMark{background:#294a7d!important;color:#fff!important}
+.appShell .topbar .topShop strong,.appShell .topbar .topShop small{color:#fff!important}
+.appShell .topbar .topbarActions .topIcon{background:#29436d!important;border:1px solid #45618c!important;color:#fff!important}
+.appShell .topbar .topConnection{background:#d9f5e8!important;color:#126b49!important}
+#homeScreen .dashboardHero{background:linear-gradient(125deg,#172b4d 0%,#254d83 58%,#3675a8 100%)!important;border:0!important;box-shadow:0 12px 25px rgba(23,43,77,.22)!important;color:#fff!important}
+#homeScreen .dashboardHero .heroEyebrow{color:#bcd8ff!important}
+#homeScreen .dashboardHero h1{color:#fff!important}
+#homeScreen .dashboardHero p{color:#e1ebfa!important}
+#homeScreen .dashboardHero .heroMark{background:#ffffff20!important;border:1px solid #ffffff55!important;color:#fff!important}
+#homeScreen .dashboardSectionHeading h2{color:#1b3153!important}
+#homeScreen .dashboardSectionHeading small{color:#55749e!important}
+#homeScreen .liveIndicator{background:#dcf5e9!important;color:#14744c!important}
+#homeScreen .statCard{background:#fff!important;border:1px solid #dce5f1!important;box-shadow:0 5px 15px rgba(23,43,77,.07)!important}
+#homeScreen .statCard span{background:#e8efff!important;color:#315fbd!important}
+#homeScreen .statCard small{color:#687b96!important}
+#homeScreen .statCard strong{color:#1b3153!important}
+#homeScreen .quickCard{background:#fff!important;border:1px solid #dce5f1!important;box-shadow:0 5px 16px rgba(23,43,77,.06)!important}
+#homeScreen .quickCard .sectionIcon{background:#e8efff!important;color:#315fbd!important}
+#homeScreen .quickBtn{background:#edf2f9!important;border:1px solid #dce5f1!important;color:#263d60!important;border-radius:14px!important;box-shadow:none!important;font-weight:900!important}
+#homeScreen .quickBtn.primary{background:#315fc5!important;border-color:#315fc5!important;color:#fff!important;box-shadow:0 6px 14px #315fc533!important}
+#homeScreen .homeModuleCard{background:#fff!important;border:1px solid #dce5f1!important;color:#203653!important;box-shadow:0 4px 13px rgba(23,43,77,.06)!important}
+#homeScreen .homeModuleCard .moduleIcon{background:#eaf0fb!important;color:#315fc5!important}
+#homeScreen .homeModuleCard b{color:#203653!important}
+#homeScreen .homeModuleCard small{color:#71819a!important}
+#homeScreen .homeModuleCard.accent{background:linear-gradient(145deg,#315fc5,#244a9e)!important;border-color:#244a9e!important;color:#fff!important;box-shadow:0 8px 18px #244a9e33!important}
+#homeScreen .homeModuleCard.accent .moduleIcon{background:#ffffff26!important;color:#fff!important}
+#homeScreen .homeModuleCard.accent b,#homeScreen .homeModuleCard.accent small{color:#fff!important}
+.appShell .bottomNav{background:#fff!important;border-top:1px solid #dce5f1!important;box-shadow:0 -7px 22px rgba(23,43,77,.10)!important}
+.appShell .bottomNav button{color:#8290a5!important}
+.appShell .bottomNav button.active{background:#e8efff!important;color:#315fc5!important}
+.appShell .bottomNav button.active:before{background:#315fc5!important}
