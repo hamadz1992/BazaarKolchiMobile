@@ -12,17 +12,25 @@
 <body>
 <div id="appView" class="appShell" hidden>
   <header class="topbar">
-    <button id="notificationsBtn" class="topIcon" type="button" title="الإشعارات" aria-label="الإشعارات">🔔</button>
-    <div class="topShop"><strong id="shopNameLabel">بزار</strong><small id="userLabel">متصل</small></div>
-    <span id="online" class="pill topConnection">...</span>
-    <button id="syncBtn" class="topIcon" type="button" title="مزامنة" aria-label="مزامنة">↻</button>
-    <button id="logoutBtn" class="topIcon logout" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج">⇥</button>
+    <div class="topbarIdentity">
+      <div class="topbarMark" aria-hidden="true">ب</div>
+      <div class="topShop"><strong id="shopNameLabel">بزار كل شيء بالمعقول</strong><small id="userLabel">مساحة إدارة المحل</small></div>
+    </div>
+    <div class="topbarActions">
+      <span id="online" class="pill topConnection">...</span>
+      <button id="notificationsBtn" class="topIcon" type="button" title="الإشعارات" aria-label="الإشعارات">♧</button>
+      <button id="syncBtn" class="topIcon" type="button" title="مزامنة" aria-label="مزامنة">↻</button>
+      <button id="logoutBtn" class="topIcon logout" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج">⇥</button>
+    </div>
   </header>
 
   <main class="content">
     <section id="homeScreen" class="screen">
-
-
+      <div class="dashboardHero">
+        <div><span class="heroEyebrow">لوحة التحكم</span><h1>مرحباً بك</h1><p>نظرة سريعة على نشاط محلك وإدارة أعمالك اليومية.</p></div>
+        <div class="heroMark" aria-hidden="true">BK</div>
+      </div>
+      <div class="dashboardSectionHeading"><div><small>ملخص اليوم</small><h2>أداء المحل</h2></div><span class="liveIndicator">مباشر</span></div>
       <div class="statsGrid">
         <button class="statCard" data-tab="saleScreen"><span>↗</span><small>مبيعات اليوم</small><strong id="statSales">0.00</strong><em>دج</em></button>
         <button class="statCard" data-tab="inventoryScreen"><span>📦</span><small>المنتجات</small><strong id="statProducts">0</strong><em>منتج</em></button>
@@ -379,6 +387,14 @@
   </main>
 
   <div id="status" class="status"></div>
+  <nav class="bottomNav" aria-label="التنقل الرئيسي">
+    <button class="tab active" type="button" data-tab="homeScreen"><span>⌂</span><small>الرئيسية</small></button>
+    <button class="tab" type="button" data-tab="saleScreen"><span>▣</span><small>نقطة البيع</small></button>
+    <button class="tab" type="button" data-tab="inventoryScreen"><span>▦</span><small>المخزون</small></button>
+    <button class="tab" type="button" data-tab="customersScreen"><span>♙</span><small>العملاء</small></button>
+    <button class="tab" type="button" data-tab="moreScreen"><span>☰</span><small>المزيد</small></button>
+  </nav>
+
 </div>
 
 <div id="notificationsPanel" class="notificationsOverlay" hidden aria-hidden="true">
