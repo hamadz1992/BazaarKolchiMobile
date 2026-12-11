@@ -144,11 +144,11 @@ class MainActivity : AppCompatActivity() {
         // modern edge-to-edge behavior but consume the system bar insets
         // ourselves so the entire UI sits safely between the bars.
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        // Keep the status-bar region on the same dark brand background as the header.
-        // Explicitly request light system-bar icons while preserving the inset-based
-        // safe area applied to the WebView below.
-        window.statusBarColor = android.graphics.Color.rgb(4, 26, 52)
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+        // Match the app's white top bar: a dark status-bar strip here looked like
+        // an extra empty banner above the WebView header. Keep dark system icons
+        // readable and retain the inset-based safe area.
+        window.statusBarColor = android.graphics.Color.WHITE
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
         // Create the FCM sales channel before Android receives background messages.
         ensureNotificationChannel()
         scheduleRelaySync()
@@ -1290,9 +1290,9 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-            // Match the exposed Android status-bar inset to the dark brand header.
-            // This prevents the white strip above the logo on edge-to-edge devices.
-            setBackgroundColor(android.graphics.Color.rgb(4, 26, 52))
+            // The inset area should visually blend with the app's white top bar,
+            // not appear as a separate dark banner above the WebView.
+            setBackgroundColor(android.graphics.Color.WHITE)
             addView(
                 webView,
                 FrameLayout.LayoutParams(
