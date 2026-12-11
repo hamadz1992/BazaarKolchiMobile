@@ -2387,3 +2387,15 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 #homeScreen .weeklyChartHeading small{font-size:9px!important}
 #homeScreen .weeklySalesSvg{height:104px!important}
 #homeScreen .weeklyChartDays span{font-size:9px!important}
+
+
+/* V41: reduce the weekly performance card height further. */
+#homeScreen .weeklyPerformanceCard{padding-top:7px!important;padding-bottom:6px!important}
+#homeScreen .weeklyPerformanceHeader{margin-bottom:5px!important}
+#homeScreen .weeklyPerformanceHeader h3{font-size:13px!important;line-height:1.15!important}
+#homeScreen .weeklyPerformanceHeader>.weeklyGrowthBadge{min-height:28px!important;padding:2px 6px!important}
+#homeScreen .weeklyGrowthBadge strong{font-size:12px!important;line-height:1!important}
+#homeScreen .weeklyChartHeading{margin-bottom:1px!important;line-height:1.15!important}
+#homeScreen .weeklySalesSvg{height:82px!important}
+#homeScreen .weeklyChartDays{margin-top:-2px!important}
+#homeScreen .weeklyChartDays span{font-size:8px!important;line-height:1.1!important}
