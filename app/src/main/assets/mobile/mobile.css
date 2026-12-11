@@ -1070,7 +1070,7 @@ body{background:#f7f3eb;padding-bottom:calc(78px + var(--safe))}
 #homeScreen .homeModuleCard.backupWide .moduleCopy{flex:0 1 auto;align-items:center}
 #homeScreen .homeModuleCard.backupWide b{font-size:17px}
 #homeScreen .homeModuleCard.backupWide small{font-size:10px}
-.bottomNav{position:fixed!important;left:50%!important;bottom:0!important;transform:translateX(-50%)!important;width:min(100%,780px)!important;height:76px!important;min-height:76px!important;z-index:60!important;display:grid!important;grid-template-columns:repeat(5,1fr);padding:7px 8px calc(7px + var(--safe))!important;border:1px solid #e5b642!important;border-bottom:0!important;border-radius:23px 23px 0 0!important;background:linear-gradient(110deg,#06274b,#031b37)!important;box-shadow:0 -5px 18px rgba(5,25,48,.2)!important}
+.bottomNav{position:fixed!important;left:50%!important;bottom:0!important;transform:translateX(-50%)!important;width:min(100%,780px)!important;height:76px!important;min-height:76px!important;z-index:60!important;display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));padding:7px 8px calc(7px + var(--safe))!important;border:1px solid #e5b642!important;border-bottom:0!important;border-radius:23px 23px 0 0!important;background:linear-gradient(110deg,#06274b,#031b37)!important;box-shadow:0 -5px 18px rgba(5,25,48,.2)!important}
 .bottomNav button{min-height:58px!important;border:0!important;border-radius:13px!important;background:transparent!important;color:#fff!important}
 .bottomNav button span{font-size:22px!important}
 .bottomNav button small{font-size:10px!important;color:#fff!important}
