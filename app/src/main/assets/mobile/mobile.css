@@ -3034,3 +3034,27 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
 
 /* More screen: show module names only, without descriptive subtitles. */
 #moreScreen .moreGrid .homeModuleCard .moduleCopy small{display:none!important}
+
+
+/* Keep the same branded header visible on the home screen and every inner screen. */
+body.nonHomeView .topbar{
+  display:block!important;
+}
+.topbar{
+  display:block!important;
+  position:sticky!important;
+  top:0!important;
+  z-index:100!important;
+  width:100%!important;
+  height:116px!important;
+  min-height:116px!important;
+  flex:none!important;
+}
+/* The POS viewport starts below the persistent header. */
+@media(max-width:699px){
+  #saleScreen:not([hidden]){top:116px!important}
+}
+@media(max-width:699px) and (max-height:720px){
+  .topbar{height:108px!important;min-height:108px!important}
+  #saleScreen:not([hidden]){top:108px!important}
+}
