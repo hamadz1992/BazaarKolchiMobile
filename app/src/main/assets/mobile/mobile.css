@@ -2309,3 +2309,30 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
   font-style:normal!important;
   font-weight:800!important;
 }
+
+
+/* V35: weekly sales performance line chart on the home dashboard. */
+#homeScreen .weeklyPerformanceCard{
+  margin-top:12px;padding:15px 15px 13px;background:#fff;
+  border:1px solid #dce5ec;border-radius:17px;
+  box-shadow:0 4px 14px rgba(23,50,77,.055);direction:rtl;
+}
+#homeScreen .weeklyPerformanceHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:17px}
+#homeScreen .weeklyPerformanceHeader>div{display:grid;gap:3px}
+#homeScreen .weeklyPerformanceHeader small{font-size:10px;font-weight:800;color:#8292a1}
+#homeScreen .weeklyPerformanceHeader h3{margin:0;font-size:17px;font-weight:900;color:#20384d}
+#homeScreen .weeklyPerformanceIcon{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:#eaf3f8;color:#2877a7;font-size:25px;font-weight:900}
+#homeScreen .weeklyChartHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+#homeScreen .weeklyChartHeading strong{font-size:12px;color:#40586c}
+#homeScreen .weeklyChartHeading small{font-size:10px;color:#8997a4}
+#homeScreen .weeklySalesChart{width:100%;min-width:0}
+#homeScreen .weeklySalesSvg{display:block;width:100%;height:132px;overflow:visible}
+#homeScreen .weeklyChartDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;margin-top:1px;text-align:center}
+#homeScreen .weeklyChartDays span{font-size:10px;font-weight:700;color:#718294;white-space:nowrap}
+#homeScreen .weeklyGrowthFooter{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px;padding:12px 13px;background:#f5f8fa;border:1px solid #e8eef2;border-radius:12px}
+#homeScreen .weeklyGrowthFooter>div{display:grid;gap:3px}
+#homeScreen .weeklyGrowthFooter small{font-size:12px;font-weight:900;color:#40586c}
+#homeScreen .weeklyGrowthFooter span{font-size:10px;color:#8795a2}
+#homeScreen .weeklyGrowthFooter>strong{font-size:19px;font-weight:950;direction:ltr;font-variant-numeric:tabular-nums;color:#657786}
+#homeScreen #weeklySalesGrowth.is-positive{color:#16834b}
+#homeScreen #weeklySalesGrowth.is-negative{color:#c04444}
