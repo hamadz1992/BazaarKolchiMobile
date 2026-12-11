@@ -4041,6 +4041,7 @@ function fmtDate(v){try{return new Date(v).toLocaleString('ar-DZ')}catch{return 
 
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.id==='toggleFavoriteProductsBtn'){const panel=$('favoriteProducts');if(panel){const opening=panel.hidden;panel.hidden=!opening;b.setAttribute('aria-expanded',String(opening));const icon=b.querySelector('.favoriteStripToggle');if(icon)icon.textContent=opening?'⌃':'⌄';}return;}
   if(b.id==='saveZakatBtn'){void saveZakatMobile();return;}
   if(b.id==='exportZakatBtn'){exportZakatMobile();return;}
   if(b.id==='printZakatBtn'){printZakatMobile();return;}
