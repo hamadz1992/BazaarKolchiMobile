@@ -2882,3 +2882,38 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
   padding:10px 14px!important;
   box-sizing:border-box!important;
 }
+
+
+/* Fix inherited V26 footer translation: keep checkout in normal flow below cart. */
+@media(max-width:699px){
+  #saleScreen .posCheckout{
+    position:relative!important;
+    left:auto!important;
+    right:auto!important;
+    bottom:auto!important;
+    inset:auto!important;
+    transform:none!important;
+    width:100%!important;
+    max-width:100%!important;
+    margin:0!important;
+    align-self:stretch!important;
+    box-sizing:border-box!important;
+  }
+  #saleScreen .posCheckout .completeSaleBtn{
+    position:static!important;
+    left:auto!important;
+    right:auto!important;
+    transform:none!important;
+    display:block!important;
+    width:92%!important;
+    max-width:520px!important;
+    min-width:0!important;
+    min-height:45px!important;
+    max-height:54px!important;
+    height:auto!important;
+    margin:10px auto 0!important;
+    justify-self:center!important;
+    align-self:center!important;
+    box-sizing:border-box!important;
+  }
+}
