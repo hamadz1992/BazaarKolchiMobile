@@ -4776,8 +4776,16 @@ async function initMobile(){
     if($('closeNotificationsBtn'))$('closeNotificationsBtn').onclick=closeInAppNotifications;
     if($('notificationsPanel'))$('notificationsPanel').addEventListener('click',e=>{if(e.target===$('notificationsPanel'))closeInAppNotifications()});
     if($('markAllNotificationsReadBtn'))$('markAllNotificationsReadBtn').onclick=()=>{const rows=readInAppNotifications().map(x=>({...x,read:true}));writeInAppNotifications(rows);renderInAppNotifications()};
-    // إشعار تجريبي ثابت لمعاينة شكل مركز الإشعارات والعداد على الجرس.
-    addInAppNotification('تنبيه تجريبي','هذا إشعار وهمي لمعاينة طريقة عرض التنبيهات. يمكنك فتح زر الجرس ثم تحديده كمقروء.','demo:notification-preview');
+    // أحداث نشاط تجريبية للمعاينة فقط؛ لا تمثل عمليات حقيقية ولا تُرسل إلى الخادم.
+    if(DEMO_MODE){
+      [
+        ['تم تسجيل عملية بيع جديدة','فاتورة رقم INV-2026-1048 — العميل: أحمد — المبلغ: 4,850 دج','demo:activity:sale-1048'],
+        ['تم تعديل فاتورة','الفاتورة INV-2026-1042 — تم تحديث الكمية والسعر بواسطة المدير.','demo:activity:invoice-edit-1042'],
+        ['تم تعديل منتج','تم تحديث سعر منتج "قهوة ممتازة" من 420 دج إلى 450 دج.','demo:activity:product-edit-coffee'],
+        ['تمت إضافة كمية للمخزون','منتج "ماء معدني 1.5L" — إضافة 24 وحدة إلى المخزون.','demo:activity:stock-in-water'],
+        ['تم تسجيل دفعة من عميل','العميل: محمد — تسديد 2,000 دج من رصيده.','demo:activity:customer-payment']
+      ].forEach(([title,message,eventId])=>addInAppNotification(title,message,eventId));
+    }
     updateNotificationBell();
     if($('enableNotificationsBtn'))$('enableNotificationsBtn').onclick=async()=>{
       try{
