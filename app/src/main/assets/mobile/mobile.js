@@ -3079,11 +3079,12 @@ function resetProductForm(){
   productEditId=null;
   $('productFormTitle').textContent='إضافة سلعة';
   $('productSaveBtn').textContent='حفظ السلعة';
-  ['productName','productBarcode','productBarcodesExtra','productPurchase','productSale','productStock','productMinimum'].forEach(id=>{if($(id))$(id).value='';});
+  ['productName','productBarcode','productBarcodesExtra','productPurchase','productSale','productStock','productMinimum','productCategory','productUnit'].forEach(id=>{if($(id))$(id).value='';});
   $('productForm').hidden=true;
   document.body.style.overflow='';
 }
 async function openProductForm(id=null){
+  await loadCatalogs();
   productEditId=id?String(id):null;
   const p=id?state.products.find(x=>String(x.id)===String(id)):null;
   $('productFormTitle').textContent=p?'تعديل السلعة':'إضافة سلعة';
@@ -3095,6 +3096,8 @@ async function openProductForm(id=null){
   $('productSale').value=p?.sale_price??'';
   $('productStock').value=p?.current_stock??'';
   $('productMinimum').value=p?.minimum_stock??'';
+  $('productCategory').value=p?.category_id||'';
+  $('productUnit').value=p?.unit_id||'';
   $('productForm').hidden=false;
   document.body.style.overflow='hidden';
   setTimeout(()=>$('productName')?.focus(),50);
@@ -3105,7 +3108,7 @@ async function saveProduct(){
   const payload={
     id:productEditId||uid(),name,barcode:$('productBarcode').value.trim()||null,
     barcodes:[...new Set([$('productBarcode').value.trim(),...String($('productBarcodesExtra')?.value||'').split(/[\n,;]+/).map(x=>x.trim())].filter(Boolean))],
-    categoryId:null,unitId:null,
+    categoryId:$('productCategory').value||null,unitId:$('productUnit').value||null,
     purchasePrice:Number($('productPurchase').value||0),salePrice:Number($('productSale').value||0),
     stock:Number($('productStock').value||0),minimumStock:Number($('productMinimum').value||0),
     openingStockMovementId:productEditId?null:(Number($('productStock').value||0)>0?uid():null),active:true
