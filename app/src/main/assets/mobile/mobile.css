@@ -2534,3 +2534,22 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
 #cartList .cartQtyInlineInput{width:62px;min-width:0;height:38px;padding:2px 4px;border:1px solid #3984b5;border-radius:7px;background:#fff;color:#17324d;text-align:center;font-size:16px;font-weight:900;direction:ltr;outline:2px solid rgba(57,132,181,.14)}
 #cartList .cartQtyEdit small{display:none!important}
 @media(max-width:360px){#cartList .cartQtyEdit,#cartList .cartQtyInlineInput{width:54px;min-width:54px}}
+
+
+/* Lock cart headers and values to the same physical columns (RTL visual order). */
+#cartList .cartTableHead,#cartList .cartItem{
+  direction:ltr!important;
+  grid-template-columns:30px 92px 64px minmax(0,1fr)!important;
+  column-gap:7px!important;
+}
+#cartList .cartTableHead span:nth-child(1),#cartList .cartItem>.cartProductName{grid-column:4!important;grid-row:1!important;direction:rtl!important;text-align:right!important}
+#cartList .cartTableHead span:nth-child(2),#cartList .cartItem>.cartQtyEdit,#cartList .cartItem>.cartQtyFixed,#cartList .cartItem>.cartQtyInlineInput{grid-column:3!important;grid-row:1!important;justify-self:center!important;direction:rtl!important}
+#cartList .cartTableHead span:nth-child(3),#cartList .cartItem>.cartUnitPrice{grid-column:2!important;grid-row:1!important;direction:rtl!important;text-align:center!important}
+#cartList .cartTableHead span:nth-child(4),#cartList .cartItem>.cartRemoveBtn{grid-column:1!important;grid-row:1!important;justify-self:center!important}
+#cartList .cartProductName{width:100%!important;min-width:0!important}
+#cartList .cartQtyEdit,#cartList .cartQtyInlineInput{width:58px!important;min-width:58px!important;box-sizing:border-box!important}
+#cartList .cartUnitPrice{width:100%!important;min-width:0!important;white-space:nowrap!important}
+@media(max-width:360px){
+  #cartList .cartTableHead,#cartList .cartItem{grid-template-columns:26px 78px 56px minmax(0,1fr)!important;column-gap:4px!important}
+  #cartList .cartQtyEdit,#cartList .cartQtyInlineInput{width:52px!important;min-width:52px!important}
+}
