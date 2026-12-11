@@ -2317,7 +2317,8 @@ function renderProducts(){
 function renderFavoriteProducts(){
   const el=$('favoriteProducts');if(!el)return;
   const ids=favoriteIds();const rows=(state.products||[]).filter(p=>ids.has(String(p.id))).slice(0,12);
-  el.innerHTML=rows.map(p=>`<button class="favoriteProductChip" data-id="${esc(p.id)}" type="button"><span>${esc(p.name)}</span><b>${money(p.sale_price)} دج</b></button>`).join('')||'<span class="subtle">لا توجد سلع مفضلة بعد.</span>';
+  const count=$('favoriteProductsCount');if(count)count.textContent=String(rows.length);
+  el.innerHTML=rows.map(p=>`<button class="favoriteProductChip" data-id="${esc(p.id)}" type="button"><span>${esc(p.name)}</span><b>${money(p.sale_price)} دج</b><i aria-hidden="true">+</i></button>`).join('')||'<span class="subtle">لا توجد سلع مفضلة بعد.</span>';
 }
 async function toggleFavoriteMobile(productId){
   if(!can('products.view'))return setStatus('ليس لديك صلاحية عرض السلع.','warn');
