@@ -1619,3 +1619,76 @@ body.nonHomeView .topbar{
   .topbar .topShop .topBrandText strong{font-size:15px!important}
   .topbar .topShop .topBrandText small{font-size:7px!important}
 }
+
+
+/* Definitive header repair: keep the brand in the grid flow so it cannot be clipped. */
+.topbar{
+  display:grid!important;
+  grid-template-columns:40px minmax(0,1fr) auto!important;
+  align-items:center!important;
+  gap:8px!important;
+  height:auto!important;
+  min-height:76px!important;
+  padding:10px var(--device-gutter,12px)!important;
+  overflow:visible!important;
+  position:relative!important;
+}
+.topbar .notificationTop{
+  position:relative!important;inset:auto!important;
+  grid-column:1!important;grid-row:1!important;
+  width:36px!important;height:38px!important;min-height:38px!important;
+  justify-self:start!important;align-self:center!important;
+}
+.topbar .topShop{
+  display:flex!important;position:relative!important;inset:auto!important;
+  grid-column:2!important;grid-row:1!important;
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  height:auto!important;min-height:48px!important;
+  margin:0!important;padding:0!important;overflow:visible!important;
+  visibility:visible!important;opacity:1!important;transform:none!important;
+  justify-self:stretch!important;align-self:center!important;
+  align-items:center!important;justify-content:center!important;gap:5px!important;
+  color:#fff!important;text-align:center!important;z-index:5!important;
+}
+.topbar .topShop .topBrandIcon{
+  display:block!important;visibility:visible!important;opacity:1!important;
+  flex:0 0 auto!important;font-size:27px!important;line-height:1!important;
+}
+.topbar .topShop .topBrandText{
+  display:grid!important;flex:0 1 auto!important;min-width:0!important;
+  justify-items:center!important;overflow:visible!important;
+}
+.topbar .topShop .topBrandText strong{
+  display:block!important;visibility:visible!important;opacity:1!important;
+  font-size:clamp(14px,4vw,18px)!important;line-height:1.15!important;
+  letter-spacing:0!important;white-space:nowrap!important;color:#fff!important;
+}
+.topbar .topShop .topBrandText strong b{color:#f5bd48!important}
+.topbar .topShop .topBrandText small{
+  display:block!important;visibility:visible!important;opacity:1!important;
+  font-size:clamp(7px,2.2vw,9px)!important;line-height:1.2!important;
+  white-space:nowrap!important;color:#fff!important;
+}
+.topbar .topShop .topUserLabel{display:none!important}
+.topbar .topRightActions{
+  position:relative!important;inset:auto!important;transform:none!important;
+  grid-column:3!important;grid-row:1!important;
+  display:flex!important;align-items:center!important;justify-content:flex-end!important;
+  justify-self:end!important;gap:4px!important;min-width:0!important;margin:0!important;
+}
+.topbar .topRightActions .topIcon,
+.topbar .topRightActions .topConnection.connectionDot{
+  flex:0 0 34px!important;width:34px!important;min-width:34px!important;max-width:34px!important;
+  height:36px!important;min-height:36px!important;max-height:36px!important;
+}
+.topbar .topRightActions .topConnection.connectionDot{position:relative!important}
+@media(max-width:370px){
+  .topbar{grid-template-columns:34px minmax(0,1fr) auto!important;gap:3px!important;padding-inline:6px!important}
+  .topbar .notificationTop{width:32px!important;height:36px!important;min-height:36px!important}
+  .topbar .topRightActions{gap:2px!important}
+  .topbar .topRightActions .topIcon,
+  .topbar .topRightActions .topConnection.connectionDot{flex-basis:30px!important;width:30px!important;min-width:30px!important;max-width:30px!important;height:34px!important;min-height:34px!important}
+  .topbar .topShop .topBrandIcon{font-size:23px!important}
+  .topbar .topShop .topBrandText strong{font-size:13px!important}
+  .topbar .topShop .topBrandText small{font-size:7px!important}
+}
