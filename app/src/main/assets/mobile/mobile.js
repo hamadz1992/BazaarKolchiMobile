@@ -2,6 +2,7 @@
  * One source of truth for connection routing and local cache.
  * AUTO always prefers a freshly discovered LAN endpoint; Cloud is fallback only.
  */
+const DEMO_MODE=new URLSearchParams(location.search).get('demo')==='1';
 const DB_NAME='bazaar-mobile-clean-v1';
 const DB_VERSION=3;
 const $=id=>document.getElementById(id);
@@ -143,7 +144,7 @@ function setConnection(connection,online=true,reason='state-change'){
   renderOnline?.();
 }
 
-function token(){return localStorage.getItem(TOKEN_KEY)||''}
+function token(){return DEMO_MODE?'demo-preview-session':(localStorage.getItem(TOKEN_KEY)||'')}
 
 // Register the Android FCM token against the API endpoint selected by the existing
 // Local / Wi-Fi / Cloud connection resolver. Firebase delivery itself is independent
@@ -550,6 +551,7 @@ function recordWithKey(value){
   return {id:uid(),value};
 }
 async function put(store,value){
+  if(DEMO_MODE)return;
   const db=await openDB();
   const record=recordWithKey(value);
   return new Promise((resolve,reject)=>{
@@ -561,6 +563,7 @@ async function put(store,value){
   });
 }
 async function clear(store){
+  if(DEMO_MODE)return;
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(store,'readwrite');tx.objectStore(store).clear();
@@ -568,6 +571,7 @@ async function clear(store){
   });
 }
 async function all(store){
+  if(DEMO_MODE)return [];
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const request=db.transaction(store,'readonly').objectStore(store).getAll();
@@ -576,6 +580,7 @@ async function all(store){
   });
 }
 async function del(store,id){
+  if(DEMO_MODE)return;
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(id);
@@ -831,6 +836,7 @@ async function recoverConnection(reason='connection-recovery'){
 }
 
 async function api(path,options={}){
+  if(DEMO_MODE)throw new Error('المعاينة التجريبية لا تتصل بأي خادم ولا تنفذ عمليات حقيقية.');
   const {preserveConnection=false,timeoutMs=20000,_retried=false}=options;
   const requestOptions={...options};delete requestOptions.preserveConnection;delete requestOptions.timeoutMs;delete requestOptions._retried;
   const mode=connectionMode();
@@ -1034,6 +1040,7 @@ async function loadLocal(){
 }
 
 async function enqueue(entityType,payload){
+  if(DEMO_MODE)throw new Error('هذه معاينة ببيانات وهمية؛ الحفظ والمزامنة معطّلان.');
   const row={id:uid(),entityType,payload,createdAt:new Date().toISOString(),deviceId:deviceId()};
   await put('queue',row);return row;
 }
@@ -4388,6 +4395,51 @@ function renderConnectionModes(){
 }
 function initConnectionModes(){renderConnectionModes();}
 
+function seedDemoPreviewData(){
+  const now=new Date(),today=now.toISOString(),day=(n)=>new Date(now.getTime()-n*86400000).toISOString();
+  state={
+    products:[
+      {id:'dp1',name:'زيت المائدة 5 لتر',barcode:'613000100001',barcodes:['613000100001'],category:'مواد غذائية',category_id:'dc1',unit:'قارورة',unit_id:'du1',purchase_price:720,sale_price:850,current_stock:18,minimum_stock:5,active:true},
+      {id:'dp2',name:'سكر أبيض 1 كغ',barcode:'613000100002',category:'مواد غذائية',category_id:'dc1',unit:'كيس',unit_id:'du2',purchase_price:95,sale_price:110,current_stock:42,minimum_stock:10,active:true},
+      {id:'dp3',name:'قهوة مطحونة 250غ',barcode:'613000100003',category:'مشروبات',category_id:'dc2',unit:'علبة',unit_id:'du3',purchase_price:310,sale_price:390,current_stock:4,minimum_stock:8,active:true},
+      {id:'dp4',name:'حليب طويل الأمد',barcode:'613000100004',category:'مشروبات',category_id:'dc2',unit:'علبة',unit_id:'du3',purchase_price:105,sale_price:125,current_stock:26,minimum_stock:8,active:true},
+      {id:'dp5',name:'مناديل ورقية',barcode:'613000100005',category:'منظفات',category_id:'dc3',unit:'حزمة',unit_id:'du4',purchase_price:65,sale_price:85,current_stock:2,minimum_stock:6,active:true}
+    ],
+    customers:[
+      {id:'dcust1',name:'محمد بوعلام',phone:'0550123456',active:true},
+      {id:'dcust2',name:'سمير قادري',phone:'0661234567',active:true},
+      {id:'dcust3',name:'ليلى بن عمر',phone:'0770345678',active:true}
+    ],
+    sales:[
+      {id:'ds1',invoice_number:'INV-2048',customer_name:'محمد بوعلام',customer_id:'dcust1',total:4250,paid:4250,status:'completed',created_at:today,items:[{id:'dsi1',product_id:'dp1',name:'زيت المائدة 5 لتر',quantity:2,price:850,line_total:1700},{id:'dsi2',product_id:'dp2',name:'سكر أبيض 1 كغ',quantity:5,price:110,line_total:550},{id:'dsi3',product_id:'dp3',name:'قهوة مطحونة 250غ',quantity:5,price:400,line_total:2000}]},
+      {id:'ds2',invoice_number:'INV-2047',customer_name:'زبون نقدي',total:1875,paid:1875,status:'completed',created_at:day(0),items:[{id:'dsi4',product_id:'dp4',name:'حليب طويل الأمد',quantity:15,price:125,line_total:1875}]},
+      {id:'ds3',invoice_number:'INV-2046',customer_name:'سمير قادري',customer_id:'dcust2',total:3120,paid:2000,status:'completed',created_at:day(1),items:[{id:'dsi5',product_id:'dp1',name:'زيت المائدة 5 لتر',quantity:2,price:850,line_total:1700},{id:'dsi6',product_id:'dp3',name:'قهوة مطحونة 250غ',quantity:4,price:355,line_total:1420}]}
+    ],
+    debtors:[{id:'dcust1',name:'محمد بوعلام',balance:1250},{id:'dcust2',name:'سمير قادري',balance:1120}],
+    expenses:[{id:'de1',description:'مصاريف نقل',category:'نقل',amount:800,created_at:today},{id:'de2',description:'فاتورة كهرباء',category:'فواتير',amount:1450,created_at:day(1)}],
+    favorites:[],returns:[],customerPayments:[],inventoryMovements:[
+      {id:'dm1',product_id:'dp1',product_name:'زيت المائدة 5 لتر',type:'IN',quantity:10,created_at:day(0),note:'توريد تجريبي'},
+      {id:'dm2',product_id:'dp3',product_name:'قهوة مطحونة 250غ',type:'OUT',quantity:2,created_at:day(0),note:'بيع تجريبي'}
+    ],
+    permissions:[],cash:null,user:{id:'demo-user',name:'مدير تجريبي',username:'demo',role:'مدير'},
+    online:false,connection:'معاينة تجريبية',categories:[{id:'dc1',name:'مواد غذائية'},{id:'dc2',name:'مشروبات'},{id:'dc3',name:'منظفات'}],
+    units:[{id:'du1',name:'قارورة',symbol:'لتر'},{id:'du2',name:'كيس',symbol:'كغ'},{id:'du3',name:'علبة',symbol:'حبة'},{id:'du4',name:'حزمة',symbol:'حزمة'}],
+    settings:{store:{store_name:'بزار كل شيء بالمعقول'}}
+  };
+  document.body.classList.add('demo-preview');
+  const shell=$('appView');
+  if(shell&&!$('demoPreviewNotice')){
+    const status=document.createElement('div');status.className='demoStatusBar';status.innerHTML='<span>9:41</span><span>● ● ● ▰</span>';
+    shell.prepend(status);
+    const notice=document.createElement('div');notice.id='demoPreviewNotice';notice.className='demoPreviewNotice';
+    notice.textContent='وضع تجريبي · بيانات وهمية · لا يوجد اتصال أو حفظ حقيقي';
+    const topbar=$('appView').querySelector('.topbar');topbar?.after(notice);
+  }
+  if($('shopNameLabel'))$('shopNameLabel').textContent='بزار كل شيء بالمعقول';
+  if($('userLabel'))$('userLabel').textContent='مدير تجريبي';
+  if($('online')){$('online').textContent='تجريبي';$('online').classList.remove('ok');$('online').classList.add('warn')}
+}
+
 async function initMobile(){
   try{
     // Android owns authentication. The WebView never renders a second login form.
@@ -4397,7 +4449,7 @@ async function initMobile(){
         if(nativeToken)localStorage.setItem(TOKEN_KEY,nativeToken);
       }catch(error){console.warn('[BAZAAR-AUTH] Native session read failed:',error?.message||error)}
     }
-    if(!token()){
+    if(!token()&&!DEMO_MODE){
       $('appView').hidden=true;
       if(window.AndroidAuth?.showNativeLogin){window.AndroidAuth.showNativeLogin();return;}
       throw new Error('يلزم تسجيل الدخول من شاشة Android.');
@@ -4416,7 +4468,8 @@ async function initMobile(){
     if(window.AndroidAuth?.setConnectionMode){try{window.AndroidAuth.setConnectionMode('cloud')}catch{}}
     activeApiBase=cloud;
     initConnectionModes();
-    await recoverConnection('startup-cloud');
+    if(DEMO_MODE){state.online=false;state.connection='معاينة تجريبية';}
+    else await recoverConnection('startup-cloud');
      fixScannerInput('productSearch');
      installScannerKeyNormalization();
     fixScannerInput('productBarcode');
@@ -4626,7 +4679,10 @@ async function initMobile(){
         }
       }catch{}
       showScreen($(location.hash.slice(1))?location.hash.slice(1):'homeScreen',false);
-      await loadLocal();renderAll();await bootstrap(); await applyPendingRelayInbox(200); await loadShopHeader();
+      await loadLocal();
+      if(DEMO_MODE){seedDemoPreviewData();showScreen($(location.hash.slice(1))?$(location.hash.slice(1)):'homeScreen',false);renderAll();setStatus('هذه معاينة ببيانات تجريبية فقط؛ لا يتم حفظ أي تغيير أو إرساله إلى خادم.','warn',{autoHide:false});}
+      else {
+      renderAll();await bootstrap(); await applyPendingRelayInbox(200); await loadShopHeader();
       // تحديث تدريجي سريع، مع جلب لقطة كاملة دوريًا كشبكة أمان:
       // بعض تعديلات سطح المكتب قد لا تظهر في سجل /mobile/changes.
       let lastFullSnapshotAt=Date.now();
@@ -4677,6 +4733,7 @@ async function initMobile(){
           }catch{}
         }
       });
+      }
     }
     else {
       // If the native session expires during startup, return to Android's login activity.
