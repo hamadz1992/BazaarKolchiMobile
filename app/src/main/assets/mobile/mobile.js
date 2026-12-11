@@ -13,6 +13,64 @@ const WIFI_API_KEY='bazaar_wifi_api_url';
 const TOKEN_KEY='bazaar_api_token';
 const DEVICE_KEY='bazaar_device_id';
 const CONNECTION_MODE_KEY='bazaar_connection_mode';
+const MOBILE_MODULE_VISIBILITY_KEY='bazaar_mobile_module_visibility_v1';
+const MOBILE_MODULE_DEFAULTS=Object.freeze({backup:true,movements:true,print:true});
+function mobileModuleVisibility(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(MOBILE_MODULE_VISIBILITY_KEY)||'{}');
+    return Object.fromEntries(Object.keys(MOBILE_MODULE_DEFAULTS).map(key=>[key,saved[key]!==false]));
+  }catch{return {...MOBILE_MODULE_DEFAULTS}}
+}
+function saveMobileModuleVisibility(next){
+  const clean=Object.fromEntries(Object.keys(MOBILE_MODULE_DEFAULTS).map(key=>[key,next[key]!==false]));
+  localStorage.setItem(MOBILE_MODULE_VISIBILITY_KEY,JSON.stringify(clean));
+  applyMobileModuleVisibility();
+}
+function mobileModuleEnabledForScreen(screenId){
+  const key={backupScreen:'backup',inventoryMovementsScreen:'movements',printScreen:'print'}[screenId];
+  return !key||mobileModuleVisibility()[key]!==false;
+}
+function applyMobileModuleVisibility(){
+  const visible=mobileModuleVisibility();
+  const entries=[
+    ['backup','backupScreen'],
+    ['movements','inventoryMovementsScreen'],
+    ['print','printScreen']
+  ];
+  for(const [key,screenId] of entries){
+    document.querySelectorAll('[data-tab="'+screenId+'"]').forEach(el=>{el.hidden=!visible[key]});
+  }
+  const movementButton=$('moreMovementsBtn');
+  if(movementButton){
+    const card=movementButton.closest('.moduleCard')||movementButton;
+    card.hidden=!visible.movements;
+  }
+  for(const [key,id] of [['backup','showBackupModule'],['movements','showMovementsModule'],['print','showPrintModule']]){
+    const input=$(id);
+    if(input)input.checked=visible[key];
+  }
+}
+function initMobileModuleVisibilityControls(){
+  applyMobileModuleVisibility();
+  const controls=[['backup','showBackupModule'],['movements','showMovementsModule'],['print','showPrintModule']];
+  controls.forEach(([key,id])=>{
+    const input=$(id);
+    if(input)input.onchange=()=>{
+      const next=mobileModuleVisibility();
+      next[key]=!!input.checked;
+      saveMobileModuleVisibility(next);
+      const status=$('mobileModulesStatus');
+      if(status)status.textContent='تم حفظ تفضيلات واجهة هذا الهاتف.';
+    };
+  });
+  const reset=$('resetMobileModulesBtn');
+  if(reset)reset.onclick=()=>{
+    saveMobileModuleVisibility({...MOBILE_MODULE_DEFAULTS});
+    const status=$('mobileModulesStatus');
+    if(status)status.textContent='تمت استعادة إظهار جميع الأقسام.';
+  };
+}
+
 const MOBILE_CONFIG=window.__BAZAAR_MOBILE_CONFIG__||{};
 
 const normalizeApi=value=>{
@@ -2158,7 +2216,7 @@ function renderAll(){
   const paymentCustomer=$('paymentCustomer')?.value||'';
   const paymentAmount=$('paymentAmount')?.value??'';
   const paymentNote=$('paymentNote')?.value??'';
-  renderProducts();renderFavoriteProducts();renderInventory();renderCustomers();renderSales();renderDebtors();renderHomeExtras();renderExpenses();renderQueue();renderOnline();renderStats();populateSelectors();applyPermissionVisibility();
+  renderProducts();renderFavoriteProducts();renderInventory();renderCustomers();renderSales();renderDebtors();renderHomeExtras();renderExpenses();renderQueue();renderOnline();renderStats();populateSelectors();applyPermissionVisibility();applyMobileModuleVisibility();
   if($('paymentCustomer') && paymentCustomer && [...$('paymentCustomer').options].some(o=>o.value===paymentCustomer)) $('paymentCustomer').value=paymentCustomer;
   if($('paymentAmount')) $('paymentAmount').value=paymentAmount;
   if($('paymentNote')) $('paymentNote').value=paymentNote;
@@ -2663,6 +2721,7 @@ async function refreshActiveScreenMobile(){
 }
 
 function showScreen(id,push=true){
+  if(!mobileModuleEnabledForScreen(id)){id='homeScreen';setStatus('هذا القسم مخفي من إعدادات واجهة الهاتف.','warn')}
   document.querySelectorAll('.screen').forEach(x=>x.hidden=true);
   const target=$(id);if(target)target.hidden=false;
   const home=id==='homeScreen';document.body.classList.toggle('nonHomeView',!home);
@@ -4468,6 +4527,7 @@ async function initMobile(){
     if($('addCategoryBtn'))$('addCategoryBtn').onclick=()=>{const n=$('catalogCategoryName').value.trim();if(n)void catalogAction('/catalog/categories','POST',{name:n},'تمت إضافة التصنيف');$('catalogCategoryName').value=''};
     if($('addUnitBtn'))$('addUnitBtn').onclick=()=>{const n=$('catalogUnitName').value.trim();if(n)void catalogAction('/catalog/units','POST',{name:n,symbol:$('catalogUnitSymbol').value.trim()||null},'تمت إضافة الوحدة');$('catalogUnitName').value='';$('catalogUnitSymbol').value=''};
     if($('refreshSettingsBtn'))$('refreshSettingsBtn').onclick=loadSettingsMobile;
+    initMobileModuleVisibilityControls();
     if($('refreshConnectionBtn'))$('refreshConnectionBtn').onclick=()=>{renderConnectionModes();setStatus('تم تحديث إعدادات الاتصال.','ok',{action:true})};
     if($('notificationsBtn'))$('notificationsBtn').onclick=()=>openInAppNotifications();
     if($('closeNotificationsBtn'))$('closeNotificationsBtn').onclick=closeInAppNotifications;
