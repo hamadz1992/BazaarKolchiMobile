@@ -2258,11 +2258,11 @@ function renderStats(){
 async function loadShopHeader(){try{const x=await api('/settings',{preserveConnection:true});const name=x?.store?.store_name||x?.store?.name||'';if(name&&$('shopNameLabel'))$('shopNameLabel').textContent=name;}catch{}}
 
 function renderOnline(){
-  const label=state.online
+  const label=state.connection==='معاينة تجريبية'?'تجريبي':state.online
     ? (state.connection==='سحابي'?'سحابي':state.connection==='شبكي'?'شبكي':'محلي')
     : 'غير متصل';
   $('online').textContent=label;
-  $('online').className=`pill topConnection ${state.online?'ok':'warn'}`;
+  $('online').className=`pill topConnection ${state.connection==='معاينة تجريبية'?'warn':state.online?'ok':'warn'}`;
   if($('connectionModeLabel')) $('connectionModeLabel').textContent='الاتصال السحابي عبر Supabase فقط';
 }
 async function renderQueue(){const el=$('queueCount');if(el)el.textContent=String((await all('queue')).length)}
@@ -4422,7 +4422,7 @@ function seedDemoPreviewData(){
       {id:'dm2',product_id:'dp3',product_name:'قهوة مطحونة 250غ',type:'OUT',quantity:2,created_at:day(0),note:'بيع تجريبي'}
     ],
     permissions:[],cash:null,user:{id:'demo-user',name:'مدير تجريبي',username:'demo',role:'مدير'},
-    online:false,connection:'معاينة تجريبية',categories:[{id:'dc1',name:'مواد غذائية'},{id:'dc2',name:'مشروبات'},{id:'dc3',name:'منظفات'}],
+    online:true,connection:'معاينة تجريبية',categories:[{id:'dc1',name:'مواد غذائية'},{id:'dc2',name:'مشروبات'},{id:'dc3',name:'منظفات'}],
     units:[{id:'du1',name:'قارورة',symbol:'لتر'},{id:'du2',name:'كيس',symbol:'كغ'},{id:'du3',name:'علبة',symbol:'حبة'},{id:'du4',name:'حزمة',symbol:'حزمة'}],
     settings:{store:{store_name:'بزار كل شيء بالمعقول'}}
   };
@@ -4468,7 +4468,7 @@ async function initMobile(){
     if(window.AndroidAuth?.setConnectionMode){try{window.AndroidAuth.setConnectionMode('cloud')}catch{}}
     activeApiBase=cloud;
     initConnectionModes();
-    if(DEMO_MODE){state.online=false;state.connection='معاينة تجريبية';}
+    if(DEMO_MODE){state.online=true;state.connection='معاينة تجريبية';}
     else await recoverConnection('startup-cloud');
      fixScannerInput('productSearch');
      installScannerKeyNormalization();
