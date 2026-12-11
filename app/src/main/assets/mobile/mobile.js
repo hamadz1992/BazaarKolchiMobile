@@ -4782,20 +4782,4 @@ document.addEventListener('change',e=>{
 
 
 
-/* Tap ripple feedback for dynamically rendered Android buttons. */
-(function installBazaarButtonRipples(){
-  if(window.__bazaarButtonRipplesInstalled)return;
-  window.__bazaarButtonRipplesInstalled=true;
-  document.addEventListener('pointerdown',event=>{
-    const button=event.target.closest?.('.appShell button');
-    if(!button||button.disabled||button.dataset.noRipple!==undefined)return;
-    const rect=button.getBoundingClientRect();
-    const size=Math.ceil(Math.max(rect.width,rect.height)*2.15);
-    const wave=document.createElement('span');wave.className='bkRippleWave';
-    button.querySelectorAll(':scope > .bkRippleWave').forEach(node=>node.remove());
-    button.style.setProperty('--bk-ripple-x',(event.clientX-rect.left)+'px');
-    button.style.setProperty('--bk-ripple-y',(event.clientY-rect.top)+'px');
-    button.style.setProperty('--bk-ripple-size',size+'px');
-    wave.addEventListener('animationend',()=>wave.remove(),{once:true});button.appendChild(wave);
-  },{passive:true});
-})();
+;
