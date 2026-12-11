@@ -2495,3 +2495,12 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
 #favoriteProducts .favoriteProductChip:disabled{opacity:.58;cursor:not-allowed;background:#f6f7f8}
 #favoriteProducts .favoriteEmpty{grid-column:1/-1;margin:10px 4px;text-align:center}
 @media(max-width:360px){#favoriteProducts.favoriteProducts{grid-template-columns:1fr}}
+
+
+/* Compact favorites shortcut integrated into POS search bar. */
+.posSearch{grid-template-columns:minmax(0,1fr) 42px 42px!important;gap:3px!important;padding:5px 6px!important;margin-bottom:8px!important}
+.posSearch input{min-width:0;min-height:48px!important;padding-inline:10px!important;font-size:15px!important}
+.posSearch .cameraBtn{width:40px!important;height:42px!important;min-height:42px!important;font-size:27px!important}
+.posFavoriteBtn{display:flex;align-items:center;justify-content:center;gap:2px;width:40px;height:42px;min-width:40px;min-height:42px;padding:0;border:0;border-radius:11px;background:#fff8e6;color:#d18a00;font-size:22px;line-height:1}
+.posFavoriteBtn b{font-size:10px;font-weight:900;color:#76520a}
+@media(max-width:360px){.posSearch{grid-template-columns:minmax(0,1fr) 36px 36px!important;gap:2px!important}.posSearch .cameraBtn,.posFavoriteBtn{width:35px!important;min-width:35px!important}.posSearch input{font-size:13px!important}}
