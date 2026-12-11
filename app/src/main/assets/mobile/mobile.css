@@ -2527,3 +2527,10 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
 .posExtraAmountBtn{display:flex;align-items:center;justify-content:center;width:36px;height:42px;min-width:36px;min-height:42px;padding:0;border:0;border-radius:11px;background:#eaf4ee;color:#147447;font-size:25px;font-weight:800;line-height:1}
 #cartList .cartQtyFixed{display:flex;align-items:center;justify-content:center;min-height:34px;color:#64748b;font-size:12px;font-weight:800}
 @media(max-width:360px){.posSearch{grid-template-columns:minmax(0,1fr) 35px 35px 34px!important}.posExtraAmountBtn{width:33px;min-width:33px;height:38px;min-height:38px}}
+
+/* Inline quantity editing directly inside each cart row. */
+#cartList .cartQtyEdit{display:flex;align-items:center;justify-content:center;width:62px;min-width:62px;min-height:38px;padding:3px;border:0;border-radius:7px;background:transparent;color:#17324d;font-size:15px;font-weight:900;cursor:pointer}
+#cartList .cartQtyEdit strong{font-size:15px;line-height:1.2}
+#cartList .cartQtyInlineInput{width:62px;min-width:0;height:38px;padding:2px 4px;border:1px solid #3984b5;border-radius:7px;background:#fff;color:#17324d;text-align:center;font-size:16px;font-weight:900;direction:ltr;outline:2px solid rgba(57,132,181,.14)}
+#cartList .cartQtyEdit small{display:none!important}
+@media(max-width:360px){#cartList .cartQtyEdit,#cartList .cartQtyInlineInput{width:54px;min-width:54px}}
