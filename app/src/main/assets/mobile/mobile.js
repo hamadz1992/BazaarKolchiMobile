@@ -2,7 +2,7 @@
  * One source of truth for connection routing and local cache.
  * AUTO always prefers a freshly discovered LAN endpoint; Cloud is fallback only.
  */
-const DEMO_MODE=new URLSearchParams(location.search).get('demo')==='1';
+const DEMO_MODE=new URLSearchParams(location.search).get('demo')==='1'||location.hostname==='mobile-ui-preview-production.up.railway.app';
 const DB_NAME='bazaar-mobile-clean-v1';
 const DB_VERSION=3;
 const $=id=>document.getElementById(id);
