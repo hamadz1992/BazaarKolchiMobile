@@ -1735,3 +1735,13 @@ body.nonHomeView .topbar{
 .moreGrid .homeModuleCard small{font-size:9px;line-height:1.2;color:#7d8895}
 .moreGrid .homeModuleCard:active{transform:scale(.985)}
 @media(min-width:700px){.moreGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+
+/* V23: prevent module content from being clipped while scrolling.
+   Let the document own vertical scrolling and keep every screen's full height. */
+html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!important;overflow-y:auto!important}
+.appShell,.content{height:auto!important;max-height:none!important;overflow:visible!important}
+.screen{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;contain:none!important}
+#homeScreen{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+#homeScreen .homeModuleGrid{height:auto!important;max-height:none!important;min-height:0!important;grid-template-rows:none!important;grid-auto-rows:minmax(112px,auto)!important;overflow:visible!important;align-content:start!important;padding-bottom:18px!important}
+#homeScreen .homeModuleCard{min-height:112px!important;overflow:visible!important}
