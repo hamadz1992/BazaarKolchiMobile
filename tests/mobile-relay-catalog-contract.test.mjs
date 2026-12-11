@@ -377,15 +377,14 @@ test('Android dashboard keeps every module name visible on short phone screens',
 });
 
 
-test('Android action buttons use consistent warehouse styling and pointer-positioned ripple feedback', async () => {
+test('Android home actions use a light shimmer only on the home screen without tap scaling or circular ripple', async () => {
   const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
   const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
-  assert.match(css, /appShell button:not/);
-  assert.match(css, /@keyframes bkButtonRipple/);
-  assert.match(css, /bkRippleWave/);
-  assert.match(css, /prefers-reduced-motion:reduce/);
-  assert.match(source, /installBazaarButtonRipples/);
-  assert.match(source, /event.clientX/);
-  assert.ok(source.includes('button.appendChild(wave)'));
-  assert.ok(html.includes('mobile.css?v=20261211-v21'));
+  assert.match(css, /#homeScreen \.homeModuleCard::after/);
+  assert.match(css, /#homeScreen \.bkQuickAction::after/);
+  assert.match(css, /@keyframes bkHomeLightWave/);
+  assert.match(css, /transform:none!important/);
+  assert.match(css, /\.bkRippleWave\{display:none!important\}/);
+  assert.doesNotMatch(source, /installBazaarButtonRipples/);
+  assert.ok(html.includes('mobile.css?v=20261211-v22'));
 });
