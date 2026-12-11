@@ -1014,3 +1014,29 @@ body.nonHomeView .invoiceActions .bigBtn{min-height:44px!important}
   .notificationItemHead strong{font-size:13px!important}
   .notificationItem p{font-size:12px!important}
 }
+
+
+/* Redesign 1 POS integration: standalone favorites dialog and editable cart quantities. */
+.favoriteStrip{padding:10px 12px;margin-bottom:10px}
+.favoriteStripHead{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding:0;border:0;background:transparent;color:inherit;text-align:right;font:inherit}
+.favoriteStripHead>span:first-child{font-weight:800}
+.favoriteStripHead b{display:inline-grid;place-items:center;min-width:23px;height:23px;margin-inline-start:5px;border-radius:50%;background:#e8f3f1;color:#126b5e;font-size:12px}
+.favoriteStripToggle{font-size:12px;color:var(--primary);font-weight:800}
+.favoritesOverlay{position:fixed;inset:0;z-index:120;background:rgba(10,20,35,.52);display:grid;place-items:center;padding:18px}
+.favoritesOverlay[hidden]{display:none}
+.favoritesDialog{width:min(100%,620px);max-height:min(82dvh,720px);overflow:auto;background:#fff;border-radius:24px;padding:16px;box-shadow:0 22px 70px rgba(0,0,0,.24)}
+.favoritesHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.favoritesHeader h2{margin:0 0 4px;font-size:19px}
+.favoritesHeader small{color:var(--muted);font-size:12px}
+.favoritesHeader .topIcon{width:40px;height:40px;min-height:40px;border:0;border-radius:12px;background:#f1f4f7;font-size:25px}
+.favoritesDialog .favoriteProducts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;overflow:visible}
+.favoritesDialog .favoriteProductChip{min-width:0;min-height:68px;border:1px solid #dbe4ef;background:#fff;border-radius:14px;padding:10px;text-align:right;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.favoritesDialog .favoriteProductChip span{font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.favoritesDialog .favoriteProductChip b{font-size:12px;color:#0f766e}
+.cartItem{grid-template-columns:minmax(0,1fr) auto minmax(78px,auto) 34px;gap:9px}
+.cartQtyControls{display:flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.cartQtyStep{width:34px;height:38px;min-height:38px;padding:0;border:0;border-radius:0;background:#f7f9fb;font-size:20px;font-weight:800}
+.cartQuantityInputInline{width:42px;height:38px;min-height:38px;padding:0 3px;border:0;border-inline:1px solid var(--line);border-radius:0;text-align:center;font-size:15px;font-weight:800;box-shadow:none}
+.cartQuantityInputInline:focus{outline:2px solid var(--primary);outline-offset:-2px}
+.cartUnitPrice{font-weight:900;white-space:nowrap;text-align:left;direction:rtl}
+@media(max-width:420px){.cartItem{grid-template-columns:minmax(0,1fr) auto 34px;gap:7px}.cartUnitPrice{grid-column:1/-1;grid-row:2;text-align:right;font-size:13px}.cartRemoveBtn{grid-column:3;grid-row:1}}
