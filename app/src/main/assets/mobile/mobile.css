@@ -1770,3 +1770,20 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
     padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))!important;
   }
 }
+
+/* V26: keep the POS checkout action above (not behind) the fixed 76px nav. */
+@media(max-width:699px){
+  .saleScreen .posCheckout{
+    position:fixed!important;
+    left:50%!important;
+    bottom:calc(76px + env(safe-area-inset-bottom,0px))!important;
+    transform:translateX(-50%)!important;
+    z-index:70!important;
+    width:min(100%,780px)!important;
+    max-height:min(42svh,340px)!important;
+    overflow-y:auto!important;
+    border-radius:20px 20px 0 0!important;
+    padding-bottom:12px!important;
+  }
+  .saleScreen{padding-bottom:calc(230px + env(safe-area-inset-bottom,0px))!important}
+}
