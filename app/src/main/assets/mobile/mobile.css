@@ -3141,39 +3141,3 @@ body.nonHomeView .topbar{
 .notificationItem.read{background:#fff!important}
 .notificationItemHead{display:flex!important;gap:6px 8px!important;flex-wrap:wrap!important;align-items:center!important}
 .notificationReadBtn{min-height:0!important;height:24px!important;padding:2px 7px!important;font-size:10px!important;line-height:1.2!important;border-radius:6px!important;background:#dce6ef!important;color:#23425f!important;margin-inline-start:auto!important;white-space:nowrap!important}
-
-
-/* Night mode palette and surfaces; switched through the topbar theme button. */
-:root[data-theme="dark"]{
-  color-scheme:dark;
-  --bg:#111a26;--surface:#1b2735;--surface-2:#202e3e;--text:#e7edf4;--muted:#a2b0c0;
-  --line:#334254;--primary:#6b9fc5;--primary-2:#477da5;--primary-soft:#263d52;
-  --success:#56c58d;--danger:#f07870;--warning:#e4bd63;
-  --shadow:0 8px 28px rgba(0,0,0,.22);--shadow-sm:0 3px 12px rgba(0,0,0,.18);
-}
-:root[data-theme="dark"] html,:root[data-theme="dark"] body{background:var(--bg)!important;color:var(--text)!important}
-:root[data-theme="dark"] .topbar,:root[data-theme="dark"] .bottomNav{background:rgba(27,39,53,.96)!important;border-color:var(--line)!important}
-:root[data-theme="dark"] .card,:root[data-theme="dark"] .statCard,:root[data-theme="dark"] .notificationItem,
-:root[data-theme="dark"] .homeRecentInvoicesCard,:root[data-theme="dark"] .weeklyPerformanceCard,
-:root[data-theme="dark"] .netProfitSummaryCard,:root[data-theme="dark"] .welcome,
-:root[data-theme="dark"] .row,:root[data-theme="dark"] .invoicePaper,:root[data-theme="dark"] .moduleCard,
-:root[data-theme="dark"] .homeModuleCard,:root[data-theme="dark"] .quantityPanel,:root[data-theme="dark"] .paymentPanel,
-:root[data-theme="dark"] .scannerPanel,:root[data-theme="dark"] .favoritesDialog,:root[data-theme="dark"] .notificationsDialog{
-  background:var(--surface)!important;color:var(--text)!important;border-color:var(--line)!important;box-shadow:var(--shadow-sm)!important;
-}
-:root[data-theme="dark"] button:not(.primary):not(.dangerAction),
-:root[data-theme="dark"] input,:root[data-theme="dark"] select,:root[data-theme="dark"] textarea{
-  background:var(--surface-2)!important;color:var(--text)!important;border-color:var(--line)!important;
-}
-:root[data-theme="dark"] input::placeholder,:root[data-theme="dark"] textarea::placeholder{color:#8292a5!important}
-:root[data-theme="dark"] .bottomNav button{color:#a2b0c0!important}
-:root[data-theme="dark"] .bottomNav .active,:root[data-theme="dark"] .statCard span,
-:root[data-theme="dark"] .sectionIcon,:root[data-theme="dark"] .homeBadge{background:var(--primary-soft)!important;color:#c4dced!important}
-:root[data-theme="dark"] .notificationItem:not(.read){background:#243344!important;border-color:#3a4b5e!important}
-:root[data-theme="dark"] .notificationItem.read{background:var(--surface)!important}
-:root[data-theme="dark"] .invoiceFilter.active,:root[data-theme="dark"] .tab.active{background:var(--primary-soft)!important;color:#d5e7f5!important}
-:root[data-theme="dark"] .status{background:#26394b!important;color:#f3f7fb!important}
-:root[data-theme="dark"] .status[data-kind="error"]{background:#8b2929!important}
-:root[data-theme="dark"] .status[data-kind="ok"]{background:#176a40!important}
-:root[data-theme="dark"] .tawakkaltFooter{color:var(--muted)!important}
-:root[data-theme="dark"] .topIcon{color:var(--text)!important}
