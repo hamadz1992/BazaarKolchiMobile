@@ -3141,6 +3141,20 @@ function loadReportsFromLocal(){
   const debtEl=$('reportDebtors');if(debtEl)debtEl.innerHTML=(state.debtors||[]).slice(0,8).map(x=>`<div class="simpleReportRow"><span><b>${esc(x.name||'عميل')}</b></span><strong>${money(x.balance||0)} دج</strong></div>`).join('')||'<p class="empty">لا توجد ديون.</p>';
   const counts={};for(const s of rows)for(const i of (s.items||[])){const k=String(i.product_id||i.productId||i.name);counts[k]=(counts[k]||0)+Number(i.quantity||0)}
   const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([id,q])=>({product_name:products.find(p=>String(p.id)===id)?.name||id,quantity:q}));
+  const dailyTotals=new Map();
+  for(const sale of rows){const date=new Date(sale.created_at||sale.createdAt||0);if(Number.isNaN(date.getTime()))continue;const key=date.toISOString().slice(0,10);dailyTotals.set(key,(dailyTotals.get(key)||0)+Number(sale.total||0));}
+  const dailyRows=[...dailyTotals.entries()].sort((a,b)=>a[0].localeCompare(b[0])).slice(-14);
+  const dailyEl=$('reportDailySales');
+  if(dailyEl){
+    if(!dailyRows.length)dailyEl.innerHTML='<p class="empty">لا توجد بيانات مبيعات ضمن الفترة المحددة.</p>';
+    else{
+      const values=dailyRows.map(x=>x[1]),maxValue=Math.max(1,...values);
+      const points=values.map((v,i)=>({x:28+(i*(584/Math.max(1,values.length-1))),y:166-(v/maxValue*128),v,label:dailyRows[i][0].slice(5)}));
+      const line=points.map((p,i)=>`${i?'L':'M'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      const area=`${line} L ${points[points.length-1].x.toFixed(1)} 178 L ${points[0].x.toFixed(1)} 178 Z`;
+      dailyEl.innerHTML=`<div class="reportChartSummary"><span>اتجاه المبيعات (بيانات محلية تجريبية)</span><strong>${money(values.reduce((a,b)=>a+b,0))} دج</strong></div><svg class="reportLineChart" viewBox="0 0 640 220" role="img" aria-label="منحنى المبيعات التجريبية"><defs><linearGradient id="reportAreaFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#159aa0" stop-opacity=".30"/><stop offset="100%" stop-color="#159aa0" stop-opacity=".02"/></linearGradient></defs><path class="chartGridLine" d="M28 38H612 M28 102H612 M28 166H612"/><path class="chartArea" d="${area}"/><path class="chartCurve" d="${line}"/>${points.map(p=>`<circle class="chartPoint" cx="${p.x}" cy="${p.y}" r="4"><title>${esc(p.label)}: ${money(p.v)} دج</title></circle>`).join('')}${points.filter((p,i)=>i===0||i===points.length-1||i===Math.floor(points.length/2)).map(p=>`<text class="chartAxisLabel" x="${p.x}" y="202" text-anchor="middle">${esc(p.label)}</text>`).join('')}</svg><div class="chartLegend"><span><i></i> المبيعات اليومية</span><small>القيمة بالدينار الجزائري</small></div>`;
+    }
+  }
   const topEl=$('reportTopProducts');if(topEl)topEl.innerHTML=top.map((x,i)=>`<div class="reportListRow"><span class="reportRank">${i+1}</span><div><b>${esc(x.product_name)}</b><small>${x.quantity} وحدة</small></div></div>`).join('')||'<p class="empty">لا توجد مبيعات.</p>';
   const status=$('reportsStatus');if(status)status.textContent='التحليل المحلي — قد لا يتضمن عمليات لم تُخزّن على الهاتف.';
 }
@@ -4416,31 +4430,47 @@ function initConnectionModes(){renderConnectionModes();}
 
 function seedDemoPreviewData(){
   const now=new Date(),today=now.toISOString(),day=(n)=>new Date(now.getTime()-n*86400000).toISOString();
+  const products=[
+    {id:'dp1',name:'زيت المائدة 5 لتر',barcode:'613000100001',category:'مواد غذائية',category_id:'dc1',unit:'قارورة',unit_id:'du1',purchase_price:720,sale_price:850,current_stock:18,minimum_stock:5,active:true},
+    {id:'dp2',name:'سكر أبيض 1 كغ',barcode:'613000100002',category:'مواد غذائية',category_id:'dc1',unit:'كيس',unit_id:'du2',purchase_price:95,sale_price:110,current_stock:42,minimum_stock:10,active:true},
+    {id:'dp3',name:'قهوة مطحونة 250غ',barcode:'613000100003',category:'مشروبات',category_id:'dc2',unit:'علبة',unit_id:'du3',purchase_price:310,sale_price:390,current_stock:4,minimum_stock:8,active:true},
+    {id:'dp4',name:'حليب طويل الأمد',barcode:'613000100004',category:'مشروبات',category_id:'dc2',unit:'علبة',unit_id:'du3',purchase_price:105,sale_price:125,current_stock:26,minimum_stock:8,active:true},
+    {id:'dp5',name:'مناديل ورقية',barcode:'613000100005',category:'منظفات',category_id:'dc3',unit:'حزمة',unit_id:'du4',purchase_price:65,sale_price:85,current_stock:2,minimum_stock:6,active:true},
+    {id:'dp6',name:'عجائن 500غ',barcode:'613000100006',category:'مواد غذائية',category_id:'dc1',unit:'كيس',unit_id:'du2',purchase_price:70,sale_price:90,current_stock:35,minimum_stock:10,active:true},
+    {id:'dp7',name:'ماء معدني 1.5 لتر',barcode:'613000100007',category:'مشروبات',category_id:'dc2',unit:'قارورة',unit_id:'du1',purchase_price:35,sale_price:50,current_stock:60,minimum_stock:15,active:true},
+    {id:'dp8',name:'صابون غسيل',barcode:'613000100008',category:'منظفات',category_id:'dc3',unit:'قطعة',unit_id:'du4',purchase_price:120,sale_price:155,current_stock:12,minimum_stock:5,active:true},
+    {id:'dp9',name:'أرز 1 كغ',barcode:'613000100009',category:'مواد غذائية',category_id:'dc1',unit:'كيس',unit_id:'du2',purchase_price:140,sale_price:175,current_stock:22,minimum_stock:8,active:true},
+    {id:'dp10',name:'شاي أخضر 200غ',barcode:'613000100010',category:'مشروبات',category_id:'dc2',unit:'علبة',unit_id:'du3',purchase_price:230,sale_price:285,current_stock:7,minimum_stock:8,active:true}
+  ];
+  const customers=[
+    {id:'dcust1',name:'عميل تجريبي 01',phone:'0550000001',active:true},
+    {id:'dcust2',name:'عميل تجريبي 02',phone:'0550000002',active:true},
+    {id:'dcust3',name:'عميل تجريبي 03',phone:'0550000003',active:true},
+    {id:'dcust4',name:'عميل تجريبي 04',phone:'0550000004',active:true},
+    {id:'dcust5',name:'عميل تجريبي 05',phone:'0550000005',active:true},
+    {id:'dcust6',name:'عميل تجريبي 06',phone:'0550000006',active:true},
+    {id:'dcust7',name:'عميل تجريبي 07',phone:'0550000007',active:true},
+    {id:'dcust8',name:'عميل تجريبي 08',phone:'0550000008',active:true},
+    {id:'dcust9',name:'عميل تجريبي 09',phone:'0550000009',active:true},
+    {id:'dcust10',name:'عميل تجريبي 10',phone:'0550000010',active:true}
+  ];
+  const sales=[];
+  for(let n=0;n<24;n++){
+    const customer=customers[n%customers.length],offset=(n*3)%30;
+    const chosen=[products[(n+1)%products.length],products[(n+4)%products.length],products[(n+7)%products.length]];
+    const items=chosen.map((p,j)=>{const quantity=1+((n+j*2)%5),price=p.sale_price;return {id:'dsi'+(n*3+j+1),product_id:p.id,name:p.name,product_name:p.name,quantity,price,line_total:quantity*price};});
+    const total=items.reduce((sum,item)=>sum+item.line_total,0);
+    const paid=n%4===0?Math.round(total*.55):n%7===0?Math.round(total*.8):total;
+    sales.push({id:'ds'+(n+1),invoice_number:'INV-'+String(2048-n).padStart(4,'0'),customer_name:customer.name,customer_id:customer.id,total,paid,status:'completed',created_at:day(offset),items});
+  }
+  const debtors=customers.map(c=>({id:c.id,name:c.name,balance:sales.filter(s=>s.customer_id===c.id).reduce((sum,s)=>sum+Math.max(0,s.total-s.paid),0)})).filter(x=>x.balance>0);
+  const expenses=Array.from({length:18},(_,n)=>({id:'de'+(n+1),description:['مصاريف نقل','فاتورة كهرباء','شراء أكياس','صيانة المحل','مصاريف متنوعة'][n%5],category:['نقل','فواتير','مشتريات','صيانة','عام'][n%5],amount:[800,1450,620,2300,450,980][n%6],created_at:day((n*2)%30)}));
   state={
-    products:[
-      {id:'dp1',name:'زيت المائدة 5 لتر',barcode:'613000100001',barcodes:['613000100001'],category:'مواد غذائية',category_id:'dc1',unit:'قارورة',unit_id:'du1',purchase_price:720,sale_price:850,current_stock:18,minimum_stock:5,active:true},
-      {id:'dp2',name:'سكر أبيض 1 كغ',barcode:'613000100002',category:'مواد غذائية',category_id:'dc1',unit:'كيس',unit_id:'du2',purchase_price:95,sale_price:110,current_stock:42,minimum_stock:10,active:true},
-      {id:'dp3',name:'قهوة مطحونة 250غ',barcode:'613000100003',category:'مشروبات',category_id:'dc2',unit:'علبة',unit_id:'du3',purchase_price:310,sale_price:390,current_stock:4,minimum_stock:8,active:true},
-      {id:'dp4',name:'حليب طويل الأمد',barcode:'613000100004',category:'مشروبات',category_id:'dc2',unit:'علبة',unit_id:'du3',purchase_price:105,sale_price:125,current_stock:26,minimum_stock:8,active:true},
-      {id:'dp5',name:'مناديل ورقية',barcode:'613000100005',category:'منظفات',category_id:'dc3',unit:'حزمة',unit_id:'du4',purchase_price:65,sale_price:85,current_stock:2,minimum_stock:6,active:true}
-    ],
-    customers:[
-      {id:'dcust1',name:'محمد بوعلام',phone:'0550123456',active:true},
-      {id:'dcust2',name:'سمير قادري',phone:'0661234567',active:true},
-      {id:'dcust3',name:'ليلى بن عمر',phone:'0770345678',active:true}
-    ],
-    sales:[
-      {id:'ds1',invoice_number:'INV-2048',customer_name:'محمد بوعلام',customer_id:'dcust1',total:4250,paid:4250,status:'completed',created_at:today,items:[{id:'dsi1',product_id:'dp1',name:'زيت المائدة 5 لتر',quantity:2,price:850,line_total:1700},{id:'dsi2',product_id:'dp2',name:'سكر أبيض 1 كغ',quantity:5,price:110,line_total:550},{id:'dsi3',product_id:'dp3',name:'قهوة مطحونة 250غ',quantity:5,price:400,line_total:2000}]},
-      {id:'ds2',invoice_number:'INV-2047',customer_name:'زبون نقدي',total:1875,paid:1875,status:'completed',created_at:day(0),items:[{id:'dsi4',product_id:'dp4',name:'حليب طويل الأمد',quantity:15,price:125,line_total:1875}]},
-      {id:'ds3',invoice_number:'INV-2046',customer_name:'سمير قادري',customer_id:'dcust2',total:3120,paid:2000,status:'completed',created_at:day(1),items:[{id:'dsi5',product_id:'dp1',name:'زيت المائدة 5 لتر',quantity:2,price:850,line_total:1700},{id:'dsi6',product_id:'dp3',name:'قهوة مطحونة 250غ',quantity:4,price:355,line_total:1420}]}
-    ],
-    debtors:[{id:'dcust1',name:'محمد بوعلام',balance:1250},{id:'dcust2',name:'سمير قادري',balance:1120}],
-    expenses:[{id:'de1',description:'مصاريف نقل',category:'نقل',amount:800,created_at:today},{id:'de2',description:'فاتورة كهرباء',category:'فواتير',amount:1450,created_at:day(1)}],
-    favorites:[],returns:[],customerPayments:[],inventoryMovements:[
-      {id:'dm1',product_id:'dp1',product_name:'زيت المائدة 5 لتر',type:'IN',quantity:10,created_at:day(0),note:'توريد تجريبي'},
-      {id:'dm2',product_id:'dp3',product_name:'قهوة مطحونة 250غ',type:'OUT',quantity:2,created_at:day(0),note:'بيع تجريبي'}
-    ],
-    permissions:[],cash:null,user:{id:'demo-user',name:'مدير تجريبي',username:'demo',role:'مدير'},
+    products,customers,sales,debtors,expenses,
+    favorites:[],returns:[{id:'dr1',sale_id:'ds5',customer_id:'dcust5',amount:175,created_at:day(2),reason:'إرجاع تجريبي'}],
+    customerPayments:debtors.slice(0,4).map((d,n)=>({id:'dcp'+(n+1),customer_id:d.id,customer_name:d.name,amount:300+(n*150),created_at:day(n),note:'تسديد تجريبي'})),
+    inventoryMovements:Array.from({length:20},(_,n)=>({id:'dm'+(n+1),product_id:products[n%products.length].id,product_name:products[n%products.length].name,type:n%3===0?'IN':'OUT',quantity:1+(n%8),created_at:day(n%14),note:n%3===0?'توريد تجريبي':'حركة بيع تجريبية'})),
+    permissions:[],cash:{id:'demo-cash',opening_balance:15000,current_balance:28650},user:{id:'demo-user',name:'مدير تجريبي',username:'demo',role:'مدير'},
     online:true,connection:'معاينة تجريبية',categories:[{id:'dc1',name:'مواد غذائية'},{id:'dc2',name:'مشروبات'},{id:'dc3',name:'منظفات'}],
     units:[{id:'du1',name:'قارورة',symbol:'لتر'},{id:'du2',name:'كيس',symbol:'كغ'},{id:'du3',name:'علبة',symbol:'حبة'},{id:'du4',name:'حزمة',symbol:'حزمة'}],
     settings:{store:{store_name:'بزار كل شيء بالمعقول'}}
