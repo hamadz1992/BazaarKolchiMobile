@@ -277,6 +277,15 @@
 
     <section id="settingsScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الإعدادات</h2><p class="subtle">إعدادات المحل والفواتير والمخزون الراكد</p></div><button id="refreshSettingsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card">
+        <div class="sectionTitle"><span class="sectionIcon">👁️</span><h3>تخصيص واجهة الهاتف</h3></div>
+        <p class="subtle">يمكنك إظهار أو إخفاء الأقسام التالية على هذا الهاتف فقط. لن تتغير إعدادات Windows أو البيانات.</p>
+        <label class="checkRow"><input id="showBackupModule" type="checkbox"> إظهار النسخة الاحتياطية</label>
+        <label class="checkRow"><input id="showMovementsModule" type="checkbox"> إظهار حركات المخزون</label>
+        <label class="checkRow"><input id="showPrintModule" type="checkbox"> إظهار قسم الطباعة</label>
+        <button id="resetMobileModulesBtn" class="secondaryAction bigBtn" type="button">استعادة إظهار جميع الأقسام</button>
+        <p id="mobileModulesStatus" class="subtle" aria-live="polite"></p>
+      </div>
       <div class="card"><h3>بيانات المحل</h3><div class="formStack"><input id="settingsShopName" placeholder="اسم المحل"><input id="settingsPhone" placeholder="الهاتف"><input id="settingsAddress" placeholder="العنوان"><input id="settingsCurrency" placeholder="العملة"><textarea id="settingsInvoiceFooter" placeholder="أسفل الفاتورة"></textarea><button id="saveSettingsBtn" class="primary bigBtn" type="button">حفظ إعدادات المحل</button></div></div>
       <div class="card"><h3>المخزون الراكد</h3><div class="grid2"><input id="stagnantDays" type="number" min="30" placeholder="الأيام"><input id="stagnantProfit" type="number" min="0" placeholder="أقل ربح %"></div><div class="grid2"><input id="stagnantDiscount1" type="number" min="0" placeholder="خصم 1 %"><input id="stagnantDiscount2" type="number" min="0" placeholder="خصم 2 %"></div><input id="stagnantDiscount3" type="number" min="0" placeholder="خصم 3 %"><button id="saveStagnantBtn" class="primary bigBtn" type="button">حفظ إعدادات المخزون الراكد</button></div>
       <div id="settingsStatus" class="subtle"></div>
