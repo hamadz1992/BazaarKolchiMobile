@@ -33,7 +33,9 @@ import androidx.activity.OnBackPressedCallback
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -136,13 +138,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Let Android place the app content between the system bars.
-        // The previous edge-to-edge + manual inset padding combination added
-        // a second status-bar-height gap above the WebView header.
-        WindowCompat.setDecorFitsSystemWindows(window, true)
-        // Keep the system status bar visually separate from the dark blue app header.
-        // The app header begins below the status bar; use the page background here.
-        window.statusBarColor = android.graphics.Color.rgb(247, 243, 235)
+        // Android 15+ enforces edge-to-edge for apps targeting SDK 35+.
+        // Draw behind the system bars, then apply their insets to each native root.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
         // Create the FCM sales channel before Android receives background messages.
         ensureNotificationChannel()
@@ -1284,8 +1283,15 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-            // Match the dark branded header behind the system status bar.
-            setBackgroundColor(android.graphics.Color.rgb(4, 26, 52))
+            // Keep the status/navigation-bar areas on the page background.
+            // The WebView is inset below the status bar instead of drawing its
+            // blue header behind the clock and battery indicators.
+            setBackgroundColor(android.graphics.Color.rgb(247, 243, 235))
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                view.setPadding(0, systemBars.top, 0, systemBars.bottom)
+                insets
+            }
             addView(
                 webView,
                 FrameLayout.LayoutParams(
