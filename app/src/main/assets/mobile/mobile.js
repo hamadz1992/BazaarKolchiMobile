@@ -2722,7 +2722,7 @@ async function shareInvoiceMobile(id){
 async function refreshActiveScreenMobile(){
   const screen=document.querySelector('.screen:not([hidden])')?.id||'';
   switch(screen){
-    case 'reportsScreen': await loadReportsMobile(); break;
+    case 'homeScreen': await loadReportsMobile(); break;
     case 'inventoryScreen': await loadInventoryProductsMobile(true); break;
     case 'inventoryMovementsScreen': await loadInventoryMovementsMobile(); break;
     case 'inventoryHistoryScreen': await loadInventoryHistoryMobile(); break;
@@ -2744,7 +2744,7 @@ function showScreen(id,push=true){
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));
   if(push&&history.pushState)history.pushState({screen:id},'',`#${id}`);
   window.scrollTo({top:0,behavior:'smooth'});
-  if(id==='reportsScreen'){renderReportPeriods();void loadReportsMobile();}
+  if(id==='homeScreen'){renderReportPeriods();void loadReportsMobile();}
   if(id==='inventoryScreen')void loadInventoryProductsMobile(true);
   if(id==='inventoryMovementsScreen')void loadInventoryMovementsMobile();
   if(id==='inventoryHistoryScreen')void loadInventoryHistoryMobile();
@@ -4496,7 +4496,7 @@ async function initMobile(){
     if($('expenseResetMobile'))$('expenseResetMobile').onclick=()=>{['expenseSearchMobile','expenseFromMobile','expenseToMobile'].forEach(id=>{if($(id))$(id).value='';});renderExpenses();};
     if($('expenseExportMobile'))$('expenseExportMobile').onclick=exportExpensesMobile;
     if($('moreSalesBtn'))$('moreSalesBtn').onclick=()=>showScreen('salesManagementScreen');
-    if($('moreReportsBtn'))$('moreReportsBtn').onclick=()=>{showScreen('reportsScreen');renderReportPeriods();void loadReportsMobile()};
+    if($('moreReportsBtn'))$('moreReportsBtn').onclick=()=>{showScreen('homeScreen');renderReportPeriods();void loadReportsMobile()};
     if($('moreMovementsBtn'))$('moreMovementsBtn').onclick=()=>{showScreen('inventoryMovementsScreen');void loadInventoryMovementsMobile()};
     if($('refreshReportsBtn'))$('refreshReportsBtn').onclick=()=>void loadReportsMobile();
     if($('reportFrom'))$('reportFrom').onchange=e=>{reportFrom=e.target.value;reportPeriod='custom';renderReportPeriods()};
@@ -4775,7 +4775,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       if(typeof showScreen==='function'){
         if(action==='sales') showScreen('salesManagementScreen');
         else if(action==='expenses') showScreen('moreScreen');
-        else if(action==='reports'){showScreen('reportsScreen');renderReportPeriods();void loadReportsMobile();}
+        else if(action==='reports'){showScreen('homeScreen');renderReportPeriods();void loadReportsMobile();}
         else if(action==='movements'){showScreen('inventoryMovementsScreen');void loadInventoryMovementsMobile();}
         else if(action==='history'){showScreen('inventoryHistoryScreen');void loadInventoryHistoryMobile();}
         else if(action==='excel'){showScreen('inventoryScreen');$('excelFile')?.click();}
