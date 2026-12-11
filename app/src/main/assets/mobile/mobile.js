@@ -2271,7 +2271,7 @@ function renderWeeklySalesPerformance(){
     const date=new Date(start);date.setDate(start.getDate()+index);
     return `<span>${date.toLocaleDateString('ar-DZ',{weekday:'short'})}</span>`;
   }).join('');
-  chart.innerHTML=`<svg class="weeklySalesSvg" viewBox="0 0 320 124" preserveAspectRatio="none" aria-hidden="true">${grid}<polyline points="${points}" fill="none" stroke="#2877a7" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="weeklyChartDays" dir="rtl">${labels}</div>`;
+  chart.innerHTML=`<svg class="weeklySalesSvg" viewBox="0 0 320 124" preserveAspectRatio="none" aria-hidden="true">${grid}<polyline points="${points}" fill="none" stroke="#2877a7" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="weeklyChartDays" dir="ltr">${labels}</div>`;
   const currentTotal=totals.reduce((sum,value)=>sum+value,0),previousTotal=previous.reduce((sum,value)=>sum+value,0);
   if(previousTotal>0){
     const growth=((currentTotal-previousTotal)/previousTotal)*100;
