@@ -15,6 +15,26 @@ const DEVICE_KEY='bazaar_device_id';
 const CONNECTION_MODE_KEY='bazaar_connection_mode';
 const MOBILE_MODULE_VISIBILITY_KEY='bazaar_mobile_module_visibility_v1';
 const MOBILE_MODULE_DEFAULTS=Object.freeze({backup:true,movements:true,print:true});
+const MOBILE_UI_DESIGN_KEY='bazaar_mobile_ui_design_v1';
+const MOBILE_UI_DESIGNS=Object.freeze({professional:'professional',simple:'simple'});
+function applyMobileUiDesign(design){
+  const selected=design===MOBILE_UI_DESIGNS.simple?MOBILE_UI_DESIGNS.simple:MOBILE_UI_DESIGNS.professional;
+  document.documentElement.dataset.uiDesign=selected;
+  try{localStorage.setItem(MOBILE_UI_DESIGN_KEY,selected);}catch{}
+  for(const [key,id] of [['professional','uiDesignProfessional'],['simple','uiDesignSimple']]){
+    const button=$(id);
+    if(button){button.classList.toggle('active',selected===key);button.setAttribute('aria-pressed',String(selected===key));}
+  }
+  const status=$('uiDesignStatus');
+  if(status)status.textContent=selected==='simple'?'التصميم البسيط مفعّل على هذا الهاتف.':'التصميم الاحترافي مفعّل على هذا الهاتف.';
+}
+function initMobileUiDesignControls(){
+  let saved=MOBILE_UI_DESIGNS.professional;
+  try{saved=localStorage.getItem(MOBILE_UI_DESIGN_KEY)||saved;}catch{}
+  applyMobileUiDesign(saved);
+  $('uiDesignProfessional')?.addEventListener('click',()=>applyMobileUiDesign(MOBILE_UI_DESIGNS.professional));
+  $('uiDesignSimple')?.addEventListener('click',()=>applyMobileUiDesign(MOBILE_UI_DESIGNS.simple));
+}
 function mobileModuleVisibility(){
   try{
     const saved=JSON.parse(localStorage.getItem(MOBILE_MODULE_VISIBILITY_KEY)||'{}');
@@ -4528,7 +4548,8 @@ async function initMobile(){
     if($('addCategoryBtn'))$('addCategoryBtn').onclick=()=>{const n=$('catalogCategoryName').value.trim();if(n)void catalogAction('/catalog/categories','POST',{name:n},'تمت إضافة التصنيف');$('catalogCategoryName').value=''};
     if($('addUnitBtn'))$('addUnitBtn').onclick=()=>{const n=$('catalogUnitName').value.trim();if(n)void catalogAction('/catalog/units','POST',{name:n,symbol:$('catalogUnitSymbol').value.trim()||null},'تمت إضافة الوحدة');$('catalogUnitName').value='';$('catalogUnitSymbol').value=''};
     if($('refreshSettingsBtn'))$('refreshSettingsBtn').onclick=loadSettingsMobile;
-    initMobileModuleVisibilityControls();
+    initMobileUiDesignControls();
+initMobileModuleVisibilityControls();
     if($('refreshConnectionBtn'))$('refreshConnectionBtn').onclick=()=>{renderConnectionModes();setStatus('تم تحديث إعدادات الاتصال.','ok',{action:true})};
     if($('notificationsBtn'))$('notificationsBtn').onclick=()=>openInAppNotifications();
     if($('closeNotificationsBtn'))$('closeNotificationsBtn').onclick=closeInAppNotifications;
