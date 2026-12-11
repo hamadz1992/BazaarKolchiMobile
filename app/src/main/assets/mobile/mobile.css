@@ -1316,3 +1316,66 @@ img,svg,video,canvas{max-width:100%}
     padding-inline:7px!important;
   }
 }
+
+
+/* Header visibility and compact responsive layout: keep global actions available
+   on every application screen, not only the dashboard. */
+body.nonHomeView .topbar{
+  display:grid!important;
+  grid-template-columns:38px minmax(0,1fr) auto!important;
+  align-items:center!important;
+  gap:clamp(4px,1.6vw,9px)!important;
+  width:100%!important;
+  height:auto!important;
+  min-height:68px!important;
+  box-sizing:border-box!important;
+  padding:9px var(--device-gutter)!important;
+  position:relative!important;
+}
+.topbar .topShop{
+  position:static!important;
+  inset:auto!important;
+  transform:none!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  gap:7px!important;
+  min-width:0!important;
+  max-width:100%!important;
+  width:100%!important;
+  overflow:hidden!important;
+}
+.topbar .topBrandIcon{flex:0 0 auto!important;font-size:clamp(25px,7vw,36px)!important}
+.topbar .topBrandText{display:grid!important;min-width:0!important;gap:2px!important}
+.topbar .topBrandText strong{font-size:clamp(12px,3.8vw,17px)!important;letter-spacing:0!important}
+.topbar .topBrandText small{font-size:clamp(8px,2.5vw,11px)!important;white-space:nowrap!important}
+.topbar .topUserLabel{display:none!important}
+.topbar .notificationTop{
+  position:static!important;inset:auto!important;grid-column:1!important;grid-row:1!important;
+  width:36px!important;height:38px!important;min-height:38px!important;margin:0!important;
+}
+.topbar .topRightActions{
+  position:static!important;inset:auto!important;transform:none!important;
+  grid-column:3!important;grid-row:1!important;display:flex!important;
+  align-items:center!important;justify-content:flex-end!important;gap:4px!important;
+  min-width:0!important;margin:0!important;
+}
+.topbar .topRightActions .topIcon{
+  flex:0 0 36px!important;width:36px!important;height:38px!important;min-height:38px!important;
+  padding:0!important;font-size:19px!important;
+}
+.topbar .topConnection{
+  position:static!important;inset:auto!important;transform:none!important;
+  max-width:48px!important;min-width:0!important;padding:5px 4px!important;
+  font-size:9px!important;white-space:nowrap!important;
+}
+@media(max-width:370px){
+  .topbar{grid-template-columns:34px minmax(0,1fr) auto!important;gap:3px!important;padding-inline:6px!important}
+  .topbar .notificationTop{width:32px!important;height:36px!important;min-height:36px!important}
+  .topbar .topRightActions{gap:3px!important}
+  .topbar .topRightActions .topIcon{flex-basis:32px!important;width:32px!important;height:36px!important;min-height:36px!important}
+  .topbar .topConnection{max-width:38px!important;padding-inline:3px!important;font-size:8px!important}
+  .topbar .topBrandIcon{font-size:24px!important}
+  .topbar .topBrandText strong{font-size:11px!important}
+  .topbar .topBrandText small{font-size:7px!important}
+}
