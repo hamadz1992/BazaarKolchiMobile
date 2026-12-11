@@ -2252,6 +2252,13 @@ function renderStats(){
   set('statCustomers',state.customers.length);
   const low=inventoryProductsSnapshot().filter(p=>p.__status==='low').length;
   set('statLowStock',low);
+  const todayKey=new Date().toLocaleDateString('en-CA');
+  const sameDay=value=>{const d=new Date(value||0);return Number.isFinite(d.getTime())&&d.toLocaleDateString('en-CA')===todayKey};
+  const todayRows=todaySales();
+  const salesCost=todayRows.reduce((sum,sale)=>sum+(Array.isArray(sale.items)?sale.items.reduce((n,item)=>{const product=state.products.find(p=>String(p.id)===String(item.product_id||item.productId));return n+Number(product?.purchase_price||0)*Number(item.quantity||0)},0):0),0);
+  const todayExpenses=(state.expenses||[]).filter(e=>sameDay(e.created_at||e.createdAt)).reduce((sum,e)=>sum+Number(e.amount||0),0);
+  const netProfit=todayRows.reduce((sum,sale)=>sum+Number(sale.total||0),0)-salesCost-todayExpenses;
+  set('statNetProfit',money(netProfit));
   set('inventoryCount',state.products.length);
 }
 
