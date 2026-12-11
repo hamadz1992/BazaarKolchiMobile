@@ -36,6 +36,12 @@
         <button class="statCard lowStockCountCard" data-tab="inventoryScreen" type="button"><span>!</span><small>مخزون منخفض</small><strong id="statLowStock">0</strong><em>سلعة</em></button>
       </div>
       <div class="netProfitSummaryCard"><span class="netProfitSummaryIcon" aria-hidden="true">↗</span><div class="netProfitSummaryCopy"><small>صافي الربح اليوم</small><div class="netProfitSummaryValue"><strong id="statNetProfit">0.00</strong><em>دج</em></div></div></div>
+      <section class="weeklyPerformanceCard" aria-labelledby="weeklyPerformanceTitle">
+        <div class="weeklyPerformanceHeader"><div><small>نظرة عامة</small><h3 id="weeklyPerformanceTitle">التحليل والأداء</h3></div><span class="weeklyPerformanceIcon" aria-hidden="true">⌁</span></div>
+        <div class="weeklyChartHeading"><strong>مخطط المبيعات الأسبوعي</strong><small>آخر 7 أيام</small></div>
+        <div id="weeklySalesChart" class="weeklySalesChart" role="img" aria-label="مخطط خطي للمبيعات خلال آخر سبعة أيام"></div>
+        <div class="weeklyGrowthFooter"><div><small>نمو المبيعات</small><span>مقارنة بالأسبوع السابق</span></div><strong id="weeklySalesGrowth">—</strong></div>
+      </section>
     </section>
 
     <section id="saleScreen" class="screen saleScreen" hidden>
