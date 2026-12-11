@@ -1100,3 +1100,6 @@ body{background:#f7f3eb;padding-bottom:calc(78px + var(--safe))}
  #homeScreen .homeModuleCard{min-height:65px}
  .topbar{height:108px;min-height:108px}
 }
+
+/* Preserve screen navigation's hidden state for the home tab. */
+#homeScreen[hidden]{display:none!important}
