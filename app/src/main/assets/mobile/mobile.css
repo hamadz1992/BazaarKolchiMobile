@@ -1476,3 +1476,58 @@ body.nonHomeView .topbar{
 
 /* Remove the decorative curved separator across the header. */
 .topbar::after{content:none!important;display:none!important}
+
+
+/* Unified header action controls: same size, shape, border and surface. */
+.topbar .topRightActions{gap:8px!important}
+.topbar .topRightActions .topIcon,
+.topbar .topRightActions .topConnection.connectionDot{
+  box-sizing:border-box!important;
+  width:42px!important;
+  min-width:42px!important;
+  max-width:42px!important;
+  height:42px!important;
+  min-height:42px!important;
+  padding:0!important;
+  margin:0!important;
+  display:grid!important;
+  place-items:center!important;
+  border:1px solid #159aa0!important;
+  border-radius:13px!important;
+  background:rgba(0,39,73,.72)!important;
+  color:#fff!important;
+  box-shadow:0 3px 9px rgba(0,15,30,.18)!important;
+}
+.topbar .topRightActions .topIcon{
+  font-size:23px!important;
+  line-height:1!important;
+}
+.topbar .topRightActions .topIcon.logout{font-size:23px!important;color:#fff!important}
+.topbar .topRightActions .topConnection.connectionDot{
+  position:relative!important;
+  flex:0 0 42px!important;
+  border-radius:13px!important;
+  font-size:0!important;
+  line-height:0!important;
+}
+.topbar .topRightActions .topConnection.connectionDot::before{
+  content:""!important;
+  display:block!important;
+  width:16px!important;
+  height:16px!important;
+  border:2px solid #fff!important;
+  border-radius:50%!important;
+  box-shadow:0 0 0 1px rgba(0,0,0,.12)!important;
+}
+.topbar .topRightActions .topConnection.connectionDot.isOnline::before{background:#16a34a!important}
+.topbar .topRightActions .topConnection.connectionDot.isOffline::before{background:#dc2626!important}
+.topbar .topRightActions .topConnection.connectionDot.demo::before{background:#d97706!important}
+@media(max-width:370px){
+  .topbar .topRightActions{gap:5px!important}
+  .topbar .topRightActions .topIcon,
+  .topbar .topRightActions .topConnection.connectionDot{
+    width:36px!important;min-width:36px!important;max-width:36px!important;
+    height:36px!important;min-height:36px!important;
+  }
+  .topbar .topRightActions .topConnection.connectionDot{flex-basis:36px!important}
+}
