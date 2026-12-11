@@ -2455,3 +2455,12 @@ body.nonHomeView .inventoryProductMain{display:grid!important;grid-template-colu
 .inventoryProductPrice{display:block;white-space:nowrap;font-size:12px;font-weight:900}
 body.nonHomeView .inventoryProductMain .inventoryStockValue{display:block;white-space:nowrap;margin:0!important;font-size:10px;font-weight:800}
 body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!important;flex-direction:row!important;align-items:center!important;gap:3px!important;padding:4px!important;border:0!important;border-right:1px solid #edf0f3!important}
+
+
+/* POS product search results: one compact row for name, price, stock and favorite. */
+.posSearchResults .productRow{display:grid!important;grid-template-columns:minmax(0,1fr) 34px!important;align-items:center!important;gap:5px!important;padding:3px 5px!important}
+.posSearchResults .productRowAdd{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto!important;align-items:center!important;gap:6px!important;min-width:0!important;min-height:42px!important;padding:5px 3px!important}
+.posSearchResults .productRowName{min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;font-size:12px!important;font-weight:850!important}
+.posSearchResults .productRowPrice{white-space:nowrap!important;font-size:11px!important;font-weight:900!important}
+.posSearchResults .productRowStock{white-space:nowrap!important;font-size:10px!important;font-weight:800!important}
+.posSearchResults .productFavoriteToggle{width:32px!important;min-width:32px!important;height:34px!important;min-height:34px!important;align-self:center!important;padding:0!important;font-size:21px!important}
