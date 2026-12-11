@@ -175,14 +175,13 @@ let fileActionsDialog=null;
 function ensureFileActionsDialog(){
   if(fileActionsDialog)return fileActionsDialog;
   const overlay=document.createElement('div');overlay.className='fileActionsOverlay';overlay.hidden=true;
-  overlay.innerHTML=`<section class="fileActionsDialog" role="dialog" aria-modal="true" aria-labelledby="fileActionsTitle"><h3 id="fileActionsTitle">ماذا تريد أن تفعل بالملف؟</h3><p id="fileActionsName" class="subtle"></p><p class="fileActionsNote">يمكنك حفظ Excel أو PDF على الهاتف أو مشاركة الملف. لا يتم رفع الملفات إلى خادم.</p><div class="fileActionsButtons"><button type="button" class="primary" data-file-action="save">حفظ Excel (XLSX) على الهاتف</button><button type="button" class="secondaryAction" data-file-action="pdf">حفظ نسخة PDF</button><button type="button" class="secondaryAction" data-file-action="share">مشاركة ملف Excel</button><button type="button" class="smallAction" data-file-action="save-csv">حفظ نسخة CSV (اختياري)</button><button type="button" class="smallAction" data-file-action="cancel">إلغاء</button></div></section>`;
+  overlay.innerHTML=`<section class="fileActionsDialog" role="dialog" aria-modal="true" aria-labelledby="fileActionsTitle"><h3 id="fileActionsTitle">ماذا تريد أن تفعل بالملف؟</h3><p id="fileActionsName" class="subtle"></p><div class="fileActionsButtons"><button type="button" class="primary" data-file-action="save">حفظ كملف Excel</button><button type="button" class="secondaryAction" data-file-action="pdf">حفظ كملف PDF</button><button type="button" class="secondaryAction" data-file-action="share">مشاركة ملف</button><button type="button" class="smallAction" data-file-action="cancel">إلغاء</button></div></section>`;
   overlay.addEventListener('click',event=>{
     if(event.target===overlay){pendingMobileExport=null;overlay.hidden=true;return;}
     const action=event.target.closest('[data-file-action]')?.dataset.fileAction;
     if(action==='save')void savePendingMobileExport();
     else if(action==='share')void sharePendingMobileExport();
     else if(action==='pdf')void savePendingMobilePdf();
-    else if(action==='save-csv')void savePendingMobileCsv();
     else if(action==='cancel'){pendingMobileExport=null;overlay.hidden=true;}
   });
   document.body.append(overlay);fileActionsDialog=overlay;return overlay;
