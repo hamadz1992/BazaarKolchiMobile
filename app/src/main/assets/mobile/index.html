@@ -26,37 +26,26 @@
   </header>
 
   <main class="content">
-    <section id="homeScreen" class="screen">
-
-
-      <div class="statsGrid">
-        <button class="statCard" data-tab="saleScreen"><span>↗</span><small>مبيعات اليوم</small><strong id="statSales">0.00</strong><em>دج</em></button>
-        <button class="statCard" data-tab="inventoryScreen"><span>📦</span><small>المنتجات</small><strong id="statProducts">0</strong><em>منتج</em></button>
-        <button class="statCard" data-tab="customersScreen"><span>👥</span><small>العملاء</small><strong id="statCustomers">0</strong><em>عميل</em></button>
-        <button class="statCard" data-tab="inventoryScreen"><span>!</span><small>مخزون منخفض</small><strong id="statLowStock">0</strong><em>سلع</em></button>
+    <section id="homeScreen" class="screen" hidden>
+      <div class="sectionBar"><div><span class="eyebrow">التحليل</span><h2>التقارير والتحليل</h2><p class="subtle">نفس بيانات التقارير في برنامج سطح المكتب</p></div><button id="refreshReportsBtn" class="iconBtn" type="button" title="تحديث">↻</button></div>
+      <div class="reportPeriods" id="reportPeriods">
+        <button class="reportPeriod active" data-report-period="today" type="button">اليوم</button>
+        <button class="reportPeriod" data-report-period="7" type="button">7 أيام</button>
+        <button class="reportPeriod" data-report-period="30" type="button">30 يوم</button>
+        <button class="reportPeriod" data-report-period="all" type="button">الكل</button>
       </div>
-      <div class="homeModulesHeader"><div><span class="eyebrow">إدارة المتجر</span><h3>جميع الأقسام</h3><p>اختر القسم الذي تريد إدارته</p></div></div>
-      <div class="homeModuleGrid">
-<button class="homeModuleCard accent" data-tab="saleScreen"><span class="moduleIcon">🛒</span><span class="moduleCopy"><b>نقطة البيع</b><small>بيع سريع وسلة</small></span></button>
-<button class="homeModuleCard " data-tab="connectionScreen"><span class="moduleIcon">📶</span><span class="moduleCopy"><b>الاتصال</b><small>الكمبيوتر والشبكة</small></span></button>
-<button class="homeModuleCard " data-tab="inventoryScreen"><span class="moduleIcon">📦</span><span class="moduleCopy"><b>المخزون</b><small>المنتجات والكميات</small></span></button>
-<button class="homeModuleCard " data-tab="customersScreen"><span class="moduleIcon">👥</span><span class="moduleCopy"><b>العملاء</b><small>العملاء والديون</small></span></button>
-<button class="homeModuleCard " data-tab="salesManagementScreen"><span class="moduleIcon">🧾</span><span class="moduleCopy"><b>المبيعات والفواتير</b><small>المبيعات والفواتير</small></span></button>
-<button class="homeModuleCard " data-tab="expensesScreen"><span class="moduleIcon">💳</span><span class="moduleCopy"><b>المصاريف</b><small>المصاريف والتصنيفات</small></span></button>
-<button class="homeModuleCard " data-tab="reportsScreen"><span class="moduleIcon">📊</span><span class="moduleCopy"><b>التحليل والتقارير</b><small>الأرباح والمبيعات</small></span></button>
-<button class="homeModuleCard " data-tab="inventoryMovementsScreen"><span class="moduleIcon">↕️</span><span class="moduleCopy"><b>حركات المخزون</b><small>الإدخال والإخراج</small></span></button>
-<button class="homeModuleCard " data-tab="inventoryHistoryScreen"><span class="moduleIcon">📁</span><span class="moduleCopy"><b>سجل المخزون</b><small>السجل التفصيلي</small></span></button>
-<button class="homeModuleCard " data-tab="catalogScreen"><span class="moduleIcon">🏷️</span><span class="moduleCopy"><b>الأصناف والوحدات</b><small>التصنيفات والوحدات</small></span></button>
-<button class="homeModuleCard " data-tab="barcodeLabelsScreen"><span class="moduleIcon">▥</span><span class="moduleCopy"><b>الباركود</b><small>الملصقات والبحث</small></span></button>
-<button class="homeModuleCard " data-tab="printScreen"><span class="moduleIcon">🖨️</span><span class="moduleCopy"><b>الطباعة</b><small>الفواتير والملصقات</small></span></button>
-<button class="homeModuleCard " data-tab="settingsScreen"><span class="moduleIcon">⚙️</span><span class="moduleCopy"><b>الإعدادات</b><small>المحل والفواتير</small></span></button>
-<button class="homeModuleCard " data-tab="usersScreen"><span class="moduleIcon">👤</span><span class="moduleCopy"><b>المستخدمون</b><small>حسابات المستخدمين</small></span></button>
-<button class="homeModuleCard " data-tab="permissionsScreen"><span class="moduleIcon">✓</span><span class="moduleCopy"><b>الصلاحيات</b><small>الأدوار والصلاحيات</small></span></button>
-<button class="homeModuleCard " data-tab="zakatScreen"><span class="moduleIcon">☪️</span><span class="moduleCopy"><b>الزكاة</b><small>النصاب والحول والحساب</small></span></button>
-<button class="homeModuleCard " data-tab="stocktakeScreen"><span class="moduleIcon">📋</span><span class="moduleCopy"><b>الجرد</b><small>قيمة وكميات المخزون</small></span></button>
-<button class="homeModuleCard " data-tab="suppliersScreen"><span class="moduleIcon">🚚</span><span class="moduleCopy"><b>الموردون</b><small>الديون والتسديدات</small></span></button>
-<button class="homeModuleCard backupWide" data-tab="backupScreen"><span class="moduleIcon">☁️</span><span class="moduleCopy"><b>النسخ الاحتياطي</b><small>حماية البيانات</small></span></button>
-</div>    </section>
+      <div class="reportKpis">
+        <div class="reportKpi"><small>صافي المبيعات</small><strong id="reportNetSales">0.00</strong><span>دج</span></div>
+        <div class="reportKpi"><small>صافي الربح</small><strong id="reportNetProfit">0.00</strong><span>دج</span></div>
+        <div class="reportKpi"><small>المصاريف</small><strong id="reportExpenses">0.00</strong><span>دج</span></div>
+        <div class="reportKpi"><small>الديون</small><strong id="reportDebt">0.00</strong><span>دج</span></div><div class="reportKpi"><small>مجمل الربح</small><strong id="reportGrossProfit">0.00</strong><span>دج</span></div><div class="reportKpi"><small>المدفوع</small><strong id="reportPaid">0.00</strong><span>دج</span></div>
+      </div>
+      <div class="card reportPanelMobile"><div class="reportCustomRange"><label>من<input id="reportFrom" type="date"></label><label>إلى<input id="reportTo" type="date"></label></div><div class="grid2"><button id="applyReportRange" class="secondaryAction" type="button">تطبيق الفترة</button><button id="resetReportRange" class="secondaryAction" type="button">إعادة ضبط</button></div><div class="sectionTitle"><span class="sectionIcon">↗</span><h3>المبيعات خلال الفترة</h3></div><div id="reportDailySales" class="reportBars"></div></div><div class="card"><button id="exportReportsMobile" class="primary bigBtn" type="button">تصدير التقرير الكامل Excel</button></div>
+      <div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">★</span><h3>الأكثر مبيعًا</h3></div><div id="reportTopProducts" class="reportListMobile"></div></div>
+      <div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">!</span><h3>تنبيهات المخزون</h3></div><div id="reportInventoryAlerts" class="reportListMobile"></div></div>
+      <div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">−</span><h3>المصاريف حسب النوع</h3></div><div id="reportExpenseBreakdown" class="reportListMobile"></div></div><div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">◉</span><h3>أعلى المدينين</h3></div><div id="reportDebtors" class="reportListMobile"></div></div><div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">◷</span><h3>السلع الراكدة</h3></div><div id="reportStagnant" class="reportListMobile"></div></div>
+      <div id="reportsStatus" class="subtle"></div>
+    </section>
 
     <section id="saleScreen" class="screen saleScreen" hidden>
       <div class="posTopActions">
@@ -168,26 +157,7 @@
       <div class="card"><div class="sectionTitle"><h3>قائمة المنتجات وحالة المخزون</h3><button id="refreshInventoryBtn" class="smallAction" type="button">تحديث البيانات</button></div><p id="inventorySummary" class="subtle">جارٍ تحميل بيانات المخزون…</p><input id="inventorySearch" placeholder="بحث بالاسم أو أي باركود أو التصنيف"><div class="inventoryFilters"><button class="invoiceFilter active" data-inventory-filter="all" data-filter-label="الكل" type="button">الكل (0)</button><button class="invoiceFilter" data-inventory-filter="low" data-filter-label="مخزون منخفض" type="button">مخزون منخفض (0)</button><button class="invoiceFilter" data-inventory-filter="out" data-filter-label="نافد" type="button">نافد (0)</button><button class="invoiceFilter" data-inventory-filter="favorites" data-filter-label="المفضلة" type="button">المفضلة (0)</button></div><div class="grid2 inventoryBulkControls"><button id="selectVisibleProductsBtn" class="secondaryAction" type="button">تحديد نتائج القائمة</button><button id="clearSelectedProductsBtn" class="secondaryAction" type="button" disabled>إلغاء التحديد</button></div><p id="selectedProductsSummary" class="subtle" aria-live="polite">لم يتم تحديد منتجات.</p><button id="bulkDeleteProductsBtn" class="secondaryAction" type="button" disabled>حذف المحدد (0)</button><div id="productsListInventory" class="list"></div></div>
     </section>
 
-    <section id="reportsScreen" class="screen" hidden>
-      <div class="sectionBar"><div><span class="eyebrow">التحليل</span><h2>التقارير والتحليل</h2><p class="subtle">نفس بيانات التقارير في برنامج سطح المكتب</p></div><button id="refreshReportsBtn" class="iconBtn" type="button" title="تحديث">↻</button></div>
-      <div class="reportPeriods" id="reportPeriods">
-        <button class="reportPeriod active" data-report-period="today" type="button">اليوم</button>
-        <button class="reportPeriod" data-report-period="7" type="button">7 أيام</button>
-        <button class="reportPeriod" data-report-period="30" type="button">30 يوم</button>
-        <button class="reportPeriod" data-report-period="all" type="button">الكل</button>
-      </div>
-      <div class="reportKpis">
-        <div class="reportKpi"><small>صافي المبيعات</small><strong id="reportNetSales">0.00</strong><span>دج</span></div>
-        <div class="reportKpi"><small>صافي الربح</small><strong id="reportNetProfit">0.00</strong><span>دج</span></div>
-        <div class="reportKpi"><small>المصاريف</small><strong id="reportExpenses">0.00</strong><span>دج</span></div>
-        <div class="reportKpi"><small>الديون</small><strong id="reportDebt">0.00</strong><span>دج</span></div><div class="reportKpi"><small>مجمل الربح</small><strong id="reportGrossProfit">0.00</strong><span>دج</span></div><div class="reportKpi"><small>المدفوع</small><strong id="reportPaid">0.00</strong><span>دج</span></div>
-      </div>
-      <div class="card reportPanelMobile"><div class="reportCustomRange"><label>من<input id="reportFrom" type="date"></label><label>إلى<input id="reportTo" type="date"></label></div><div class="grid2"><button id="applyReportRange" class="secondaryAction" type="button">تطبيق الفترة</button><button id="resetReportRange" class="secondaryAction" type="button">إعادة ضبط</button></div><div class="sectionTitle"><span class="sectionIcon">↗</span><h3>المبيعات خلال الفترة</h3></div><div id="reportDailySales" class="reportBars"></div></div><div class="card"><button id="exportReportsMobile" class="primary bigBtn" type="button">تصدير التقرير الكامل Excel</button></div>
-      <div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">★</span><h3>الأكثر مبيعًا</h3></div><div id="reportTopProducts" class="reportListMobile"></div></div>
-      <div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">!</span><h3>تنبيهات المخزون</h3></div><div id="reportInventoryAlerts" class="reportListMobile"></div></div>
-      <div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">−</span><h3>المصاريف حسب النوع</h3></div><div id="reportExpenseBreakdown" class="reportListMobile"></div></div><div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">◉</span><h3>أعلى المدينين</h3></div><div id="reportDebtors" class="reportListMobile"></div></div><div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">◷</span><h3>السلع الراكدة</h3></div><div id="reportStagnant" class="reportListMobile"></div></div>
-      <div id="reportsStatus" class="subtle"></div>
-    </section>
+    
 
     <section id="inventoryHistoryScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">المخزون</span><h2>سجل المخزون</h2><p class="subtle">سجل تفصيلي لحركات المخزون.</p></div><button id="refreshInventoryHistoryBtn" class="iconBtn" type="button">↻</button></div>
