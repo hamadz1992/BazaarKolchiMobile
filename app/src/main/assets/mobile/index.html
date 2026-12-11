@@ -277,6 +277,15 @@
 
     <section id="settingsScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الإعدادات</h2><p class="subtle">إعدادات المحل والفواتير والمخزون الراكد</p></div><button id="refreshSettingsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card uiDesignCard">
+        <div class="sectionTitle"><span class="sectionIcon">🎨</span><h3>اختيار تصميم التطبيق</h3></div>
+        <p class="subtle">جرّب التصميمين على الهاتف وبدّل بينهما في أي وقت. هذا الاختيار يؤثر على واجهة Android فقط.</p>
+        <div class="uiDesignChoices" role="group" aria-label="تصميم واجهة التطبيق">
+          <button id="uiDesignProfessional" class="uiDesignChoice" type="button" aria-pressed="false"><span class="uiDesignPreview professionalPreview"><i></i><i></i><i></i></span><b>لوحة احترافية</b><small>بطاقات بارزة وألوان أعمق</small></button>
+          <button id="uiDesignSimple" class="uiDesignChoice" type="button" aria-pressed="false"><span class="uiDesignPreview simplePreview"><i></i><i></i><i></i></span><b>تصميم بسيط</b><small>مساحات هادئة وعناصر خفيفة</small></button>
+        </div>
+        <p id="uiDesignStatus" class="subtle" aria-live="polite"></p>
+      </div>
       <div class="card">
         <div class="sectionTitle"><span class="sectionIcon">👁️</span><h3>تخصيص واجهة الهاتف</h3></div>
         <p class="subtle">يمكنك إظهار أو إخفاء الأقسام التالية على هذا الهاتف فقط. لن تتغير إعدادات Windows أو البيانات.</p>
