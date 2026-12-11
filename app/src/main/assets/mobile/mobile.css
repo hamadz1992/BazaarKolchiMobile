@@ -2349,3 +2349,8 @@ html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!impo
 #homeScreen .weeklyGrowthBadge strong.is-negative{color:#c04444}
 #homeScreen .weeklyGrowthBadge strong.is-positive{color:#16834b}
 #homeScreen .weeklyGrowthFooter{display:none!important}
+
+
+/* V37: show sales growth directly above the weekly chart heading. */
+#homeScreen .weeklyGrowthRow{display:flex;justify-content:flex-start;align-items:center;margin:-5px 0 9px}
+#homeScreen .weeklyGrowthRow .weeklyGrowthBadge{min-width:82px;min-height:40px}
