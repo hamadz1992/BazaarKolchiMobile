@@ -4389,7 +4389,8 @@ async function initMobile(){
     }
     $('appView').hidden=false;
     // Render a usable first screen before any network request or asynchronous startup work.
-    const initialScreen=$(location.hash.slice(1))?location.hash.slice(1):'homeScreen';
+    const requestedInitialScreen=$(location.hash.slice(1))?location.hash.slice(1):'homeScreen';
+    const initialScreen=mobileModuleEnabledForScreen(requestedInitialScreen)?requestedInitialScreen:'homeScreen';
     document.querySelectorAll('.screen').forEach(screen=>{screen.hidden=screen.id!==initialScreen;});
     document.body.classList.toggle('nonHomeView',initialScreen!=='homeScreen');
     localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
