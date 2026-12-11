@@ -364,7 +364,7 @@ test('Android dashboard keeps every module name visible on short phone screens',
   assert.match(css, /grid-template-rows:none!important/);
   assert.match(css, /overflow:visible!important/);
   assert.match(css, /homeModuleCard b\{[\s\S]*?overflow:visible!important/);
-  assert.match(html, /mobile\.css\?v=20261211-v18/);
+  assert.match(html, /mobile\\.css\\?v=20261211-v19/);
 });
 
 
