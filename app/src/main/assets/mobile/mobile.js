@@ -5019,24 +5019,3 @@ document.addEventListener('change',e=>{
  if(e.target?.id==='supplierBalanceFilter')renderSuppliersMobile();
 });
 
-
-
-/* Persisted day/night display preference. */
-(function initMobileTheme(){
-  const KEY='bazaar_mobile_theme_v1';
-  const apply=theme=>{
-    const dark=theme==='dark';
-    document.documentElement.dataset.theme=dark?'dark':'light';
-    const button=document.getElementById('themeToggleBtn');
-    if(button){button.textContent=dark?'☀':'☾';button.title=dark?'العرض النهاري':'العرض الليلي';button.setAttribute('aria-label',dark?'تفعيل العرض النهاري':'تفعيل العرض الليلي');}
-    const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute('content',dark?'#111c2a':'#17324d');
-  };
-  let theme='light';try{theme=localStorage.getItem(KEY)==='dark'?'dark':'light'}catch{}
-  apply(theme);
-  document.addEventListener('click',event=>{
-    if(!event.target.closest('#themeToggleBtn'))return;
-    theme=document.documentElement.dataset.theme==='dark'?'light':'dark';
-    try{localStorage.setItem(KEY,theme)}catch{}
-    apply(theme);
-  });
-})();
