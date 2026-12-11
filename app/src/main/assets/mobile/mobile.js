@@ -2359,8 +2359,16 @@ function renderProducts(){
 }
 function renderFavoriteProducts(){
   const el=$('favoriteProducts');if(!el)return;
-  const ids=favoriteIds();const rows=(state.products||[]).filter(p=>ids.has(String(p.id))).slice(0,12);
-  el.innerHTML=rows.map(p=>`<button class="favoriteProductChip" data-id="${esc(p.id)}" type="button"><span>${esc(p.name)}</span><b>${money(p.sale_price)} دج</b></button>`).join('')||'<span class="subtle">لا توجد سلع مفضلة بعد.</span>';
+  const ids=favoriteIds();const rows=(state.products||[]).filter(p=>ids.has(String(p.id))&&p.active!==false);
+  el.innerHTML=rows.map(p=>{
+    const stock=Number(p.current_stock||0),out=stock<=0;
+    return `<button class="favoriteProductChip" data-id="${esc(p.id)}" type="button" ${out?'disabled aria-disabled="true"':''} aria-label="إضافة ${esc(p.name||'السلعة')} إلى السلة">
+      <span class="favoriteProductName">${esc(p.name||'سلعة')}</span>
+      <b class="favoriteProductPrice">${money(p.sale_price)} دج</b>
+      <small class="favoriteProductStock ${out?'out':''}">${out?'نفد المخزون':`المتوفر: ${stock}`}</small>
+      <span class="favoriteProductAdd">${out?'غير متوفر':'＋ إضافة إلى السلة'}</span>
+    </button>`;
+  }).join('')||'<p class="empty favoriteEmpty">لا توجد منتجات في المفضلة بعد. أضف المنتجات بالضغط على النجمة بجانبها.</p>';
   const count=$('favoriteProductsCount');if(count)count.textContent=String(rows.length);
 }
 async function toggleFavoriteMobile(productId){
