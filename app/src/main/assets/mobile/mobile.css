@@ -2651,19 +2651,30 @@ body.nonHomeView .inventoryRowActions{display:flex!important;flex:0 0 auto!impor
 }
 
 
-/* POS cart: enable vertical scrolling once the cart exceeds ten products. */
-.saleScreen #cartList{
-  max-height:none!important;
-  overflow-y:visible!important;
-  overscroll-behavior-y:contain;
-  -webkit-overflow-scrolling:touch;
+/* POS cart: fixed viewport for ten rows; scroll stays inside the cart. */
+.saleScreen .posCart{
+  height:640px!important;
+  min-height:640px!important;
+  max-height:640px!important;
+  display:flex!important;
+  flex-direction:column!important;
+  box-sizing:border-box!important;
 }
-.saleScreen #cartList:has(.cartItem:nth-child(11)){
-  max-height:55vh!important;
+.saleScreen #cartList{
+  display:block!important;
+  flex:1 1 auto!important;
+  height:100%!important;
+  min-height:0!important;
+  max-height:100%!important;
+  overflow-x:hidden!important;
   overflow-y:auto!important;
+  overscroll-behavior-y:contain!important;
+  -webkit-overflow-scrolling:touch!important;
+  touch-action:pan-y!important;
   scrollbar-width:thin;
   scrollbar-color:#8b9aaa #edf1f5;
 }
-.saleScreen #cartList:has(.cartItem:nth-child(11))::-webkit-scrollbar{width:7px}
-.saleScreen #cartList:has(.cartItem:nth-child(11))::-webkit-scrollbar-track{background:#edf1f5;border-radius:8px}
-.saleScreen #cartList:has(.cartItem:nth-child(11))::-webkit-scrollbar-thumb{background:#8b9aaa;border-radius:8px}
+.saleScreen #cartList .cartItem{min-height:64px!important;box-sizing:border-box!important}
+.saleScreen #cartList::-webkit-scrollbar{width:7px}
+.saleScreen #cartList::-webkit-scrollbar-track{background:#edf1f5;border-radius:8px}
+.saleScreen #cartList::-webkit-scrollbar-thumb{background:#8b9aaa;border-radius:8px}
