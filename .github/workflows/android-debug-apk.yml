@@ -3,6 +3,7 @@ name: Android Debug APK
 on:
   push:
     branches:
+      - main
       - feature/supabase-fcm-notifications
   workflow_dispatch:
 
