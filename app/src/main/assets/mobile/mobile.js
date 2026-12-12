@@ -4663,7 +4663,8 @@ async function initMobile(){
     // Render a usable first screen before any network request or asynchronous startup work.
     // Always start on the dashboard after opening the app or signing in; do not restore an old tab.
     if(history.replaceState)history.replaceState({screen:'homeScreen'},'',location.pathname+location.search);
-    const initialScreen='homeScreen';
+    const requestedInitialScreen='homeScreen';
+    const initialScreen=mobileModuleEnabledForScreen(requestedInitialScreen)?requestedInitialScreen:'homeScreen';
     document.querySelectorAll('.screen').forEach(screen=>{screen.hidden=screen.id!==initialScreen;});
     document.body.classList.toggle('nonHomeView',initialScreen!=='homeScreen');
     localStorage.setItem(CONNECTION_MODE_KEY,'cloud');
