@@ -779,6 +779,8 @@ function localSaleFromPayload(op,payload){
     items:items.map((item,index)=>({id:String(item.saleItemId||('local-item-'+op.id+'-'+index)),sale_item_id:String(item.saleItemId||''),product_id:item.productId,name:item.productName||state.products.find(p=>String(p.id)===String(item.productId))?.name||'سلعة',quantity:Number(item.quantity||0),price:Number(item.price||0),unit_price:Number(item.price||0),line_total:Number(item.price||0)*Number(item.quantity||0)})),
     subtotal,discount:Number(payload.discount||0),total,paid:Number(payload.paid||0),
     customer_invoice_debt:Math.max(0,total-Number(payload.paid||0)),
+    customer_previous_debt:Number(payload.customerPreviousDebt||0),
+    customer_total_debt:Number(payload.customerPreviousDebt||0)+Math.max(0,total-Number(payload.paid||0)),
     payment_method:payload.paymentMethod||'cash',status:'local_pending',
     created_at:now,updated_at:now,local_pending:true
   };
@@ -2761,8 +2763,8 @@ async function openInvoiceDetail(id){
   const invoiceStatusHtml=`<div class="desktopInvoiceStatus ${saleStatus.key}"><b>حالة الفاتورة: ${saleStatus.label}</b>${saleStatus.note?`<small>${esc(saleStatus.note)}</small>`:''}</div>`;
   const invoiceNo=formatInvoiceNumberMobile(s.invoice_number||s.invoiceNumber||s.id||'');
   const total=Number(s.total??0),subtotal=Number(s.subtotal??total),paid=Number(s.paid??0),remaining=Math.max(0,total-paid);
-  const previousDebt=Number(s.customer_previous_debt??s.customerPreviousDebt??0);
-  const totalDebt=Number(s.customer_total_debt??s.customerTotalDebt??0);
+  const previousDebt=Math.max(0,Number(s.customer_previous_debt??s.customerPreviousDebt??0));
+  const totalDebt=previousDebt+remaining;
   const createdAt=s.created_at||s.createdAt||new Date().toISOString();
   const date=new Date(createdAt);
   const dateText=Number.isNaN(date.getTime())?'':`${date.toLocaleDateString('ar-DZ')} ${date.toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'})}`;
@@ -3042,7 +3044,11 @@ async function createSale(){
   const confirmBtn=$('confirmSaleBtn'); if(confirmBtn)confirmBtn.disabled=true;
   try{
     const customerId=$('saleCustomer').value||null, paid=Number($('salePaid').value||0);
-    const saleCustomer=customerId?state.customers.find(c=>String(c.id)===String(customerId)):null; const payload={customerId,customerName:saleCustomer?.name||'زبون',customerPhone:saleCustomer?.phone||null,invoiceType:customerId?'customer':'guest',items:cart.map(x=>{const p=state.products.find(v=>String(v.id)===String(x.productId));return {productId:x.productId,productBarcode:p?.barcode||null,productName:p?.name||x.name||'سلعة',productPurchasePrice:Number(p?.purchase_price||0),quantity:x.quantity,price:x.price}}),discount:Number($('saleDiscount').value||0),paid,paymentMethod:$('saleMethod').value||'cash'};
+    const saleCustomer=customerId?state.customers.find(c=>String(c.id)===String(customerId)):null;
+    // Capture the ledger balance before this sale changes it, so the invoice can show
+    // the cumulative customer debt for both unpaid and partially/fully paid sales.
+    const customerPreviousDebt=customerId&&!saleCustomer?.is_default?debtFor(customerId):0;
+    const payload={customerId,customerPreviousDebt,customerName:saleCustomer?.name||'زبون',customerPhone:saleCustomer?.phone||null,invoiceType:customerId?'customer':'guest',items:cart.map(x=>{const p=state.products.find(v=>String(v.id)===String(x.productId));return {productId:x.productId,productBarcode:p?.barcode||null,productName:p?.name||x.name||'سلعة',productPurchasePrice:Number(p?.purchase_price||0),quantity:x.quantity,price:x.price}}),discount:Number($('saleDiscount').value||0),paid,paymentMethod:$('saleMethod').value||'cash'};
     const wasEditing=!!editingSaleId;
     if(wasEditing){
       if(!bazaarConnected())throw new Error('تعديل الفاتورة يحتاج اتصالًا بالخادم.');
