@@ -436,6 +436,7 @@ class MainActivity : AppCompatActivity() {
     private fun showLogin() {
         setContentView(R.layout.login_screen)
 
+        val storeName = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.store_name_input)
         val user = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.username_input)
         val pass = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
         findViewById<View>(R.id.tailscale_server_layout).visibility = View.GONE
@@ -449,10 +450,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         btn.setOnClickListener {
+            val storeKey = storeName.text?.toString()?.trim() ?: ""
             val username = user.text?.toString()?.trim() ?: ""
             val password = pass.text?.toString() ?: ""
-            if (username.isBlank() || !Regex("^\\d{4,15}$").matches(password)) {
-                showStatus("أدخل اسم المستخدم وكلمة المرور الرقمية")
+            if (storeKey.length !in 2..120 || username.isBlank() || !Regex("^\\d{4,15}$").matches(password)) {
+                showStatus("أدخل اسم المحل الثابت واسم المستخدم وكلمة المرور الرقمية")
                 return@setOnClickListener
             }
 
@@ -472,6 +474,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     val body = JSONObject()
                         .put("action", "login")
+                        .put("storeName", storeKey)
                         .put("username", username)
                         .put("password", password)
                         .put("deviceId", deviceId)
@@ -491,7 +494,14 @@ class MainActivity : AppCompatActivity() {
                     val response = JSONObject(if (responseText.isBlank()) "{}" else responseText)
                     val data = response.optJSONObject("data") ?: JSONObject()
                     if (statusCode !in 200..299 || !response.optBoolean("ok", false)) {
-                        errorMessage = response.optString("error", "تعذر تسجيل الدخول. تحقق من البيانات والاتصال.")
+                        val activationCode = response.optString("code", response.optString("errorCode"))
+                        errorMessage = when (activationCode) {
+                            "DEVICE_PENDING" -> "طلب تفعيل هذا الهاتف قيد الانتظار. وافق عليه مالك المحل من برنامج Windows أولاً."
+                            "DEVICE_REJECTED" -> "تم رفض هذا الهاتف من مالك المحل. تواصل معه لإعادة تفعيله."
+                            "STORE_NOT_FOUND" -> "لم يتم العثور على محل بهذا الاسم. تحقق من الاسم الثابت."
+                            "STORE_NAME_CONFLICT" -> "اسم المحل غير فريد. يجب حل التعارض من برنامج Windows."
+                            else -> response.optString("error", "تعذر تسجيل الدخول. تحقق من البيانات والاتصال.")
+                        }
                     } else {
                         successToken = data.optString("token", data.optString("accessToken"))
                         val refreshToken = data.optString("refreshToken")
