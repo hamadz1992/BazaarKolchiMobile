@@ -1,4 +1,5 @@
 name: Android Debug APK
+# Produces an unsigned debug build for controlled device validation, not a Play Store release.
 
 on:
   push:
