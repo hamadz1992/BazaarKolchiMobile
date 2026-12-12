@@ -649,7 +649,10 @@ async function mergeBootstrapWithPendingLocalRows(data){
       // Once the Windows snapshot carries an equal/newer update timestamp,
       // it has incorporated the cloud event; clear the local pending markers.
       if(bootstrapRowIsNewerOrEqual(serverRow,local)||bootstrapRowMatchesPendingEdit(store,serverRow,local)){
-        const confirmed={...serverRow};
+        const confirmed={...serverRow,
+          customer_previous_debt:serverRow.customer_previous_debt??serverRow.customerPreviousDebt??local.customer_previous_debt??local.customerPreviousDebt,
+          customer_total_debt:serverRow.customer_total_debt??serverRow.customerTotalDebt??local.customer_total_debt??local.customerTotalDebt
+        };
         delete confirmed.local_pending;
         delete confirmed.relay_pending;
         return confirmed;
@@ -730,8 +733,13 @@ async function applyMobileChanges(data){
     const existed=(state.sales||[]).some(x=>String(x.id)===id);
     if(row.status==='cancelled'){state.sales=(state.sales||[]).filter(x=>String(x.id)!==id);await del('sales',row.id);}
     else{
-      state.sales=[row,...(state.sales||[]).filter(x=>String(x.id)!==id)];
-      await put('sales',row);
+      const previous=(state.sales||[]).find(x=>String(x.id)===id)||{};
+      const mergedSale={...row,
+        customer_previous_debt:row.customer_previous_debt??row.customerPreviousDebt??previous.customer_previous_debt??previous.customerPreviousDebt,
+        customer_total_debt:row.customer_total_debt??row.customerTotalDebt??previous.customer_total_debt??previous.customerTotalDebt
+      };
+      state.sales=[mergedSale,...(state.sales||[]).filter(x=>String(x.id)!==id)];
+      await put('sales',mergedSale);
       if(!existed)notifyNewMobileSale(row);
     }
   }
