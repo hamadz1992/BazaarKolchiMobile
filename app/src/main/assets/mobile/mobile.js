@@ -161,13 +161,26 @@ function setConnection(connection,online=true,reason='state-change'){
 
 function token(){return DEMO_MODE?'demo-preview-session':(localStorage.getItem(TOKEN_KEY)||'')}
 
-// Register the Android FCM token against the API endpoint selected by the existing
-// Local / Wi-Fi / Cloud connection resolver. Firebase delivery itself is independent
-// of the selected data-connection mode.
+// Register Android FCM tokens directly with Supabase. The access token is the
+// existing short-lived mobile-sync-relay session token; no Firebase secret is shipped.
+const SUPABASE_FCM_FUNCTION_URL='https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/bazaar-fcm';
 window.__bazaarFcmToken = async function(fcmToken){
-  if(!fcmToken || !token()) return;
-  try { await api('/mobile/push-token',{method:'POST',body:JSON.stringify({token:fcmToken})}); }
-  catch(error){ console.warn('[BAZAAR-FCM] Token registration deferred:',error?.message||error); }
+  const accessToken=token();
+  if(!fcmToken || !accessToken || DEMO_MODE) return;
+  try {
+    const response=await fetch(SUPABASE_FCM_FUNCTION_URL,{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'Authorization':`Bearer ${accessToken}`
+      },
+      body:JSON.stringify({action:'register',token:String(fcmToken)})
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok || result?.ok!==true) throw new Error(result?.error||`HTTP ${response.status}`);
+  } catch(error) {
+    console.warn('[BAZAAR-FCM] Token registration deferred:',error?.message||error);
+  }
 };
 function requestFcmRegistration(){
   try { if(window.AndroidAuth?.getFcmToken) window.AndroidAuth.getFcmToken(); } catch(error){ console.warn('[BAZAAR-FCM] Token request failed:',error); }
