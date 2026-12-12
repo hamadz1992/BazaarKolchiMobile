@@ -437,6 +437,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.login_screen)
 
         val storeName = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.store_name_input)
+        storeName.setText(getSharedPreferences("cloud_store_identity", MODE_PRIVATE).getString("store_name", ""))
         val user = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.username_input)
         val pass = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
         findViewById<View>(R.id.tailscale_server_layout).visibility = View.GONE
@@ -518,6 +519,7 @@ class MainActivity : AppCompatActivity() {
                                 .putString(RelaySyncWorker.KEY_STORE_ID, storeId)
                                 .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
                                 .commit()
+                            getSharedPreferences("cloud_store_identity", MODE_PRIVATE).edit().putString("store_name", storeKey).apply()
                             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                                 .putString(CONNECTION_MODE_KEY, "cloud")
                                 .remove(API_URL_KEY)
