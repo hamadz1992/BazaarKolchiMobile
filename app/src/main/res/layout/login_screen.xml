@@ -130,7 +130,7 @@
                     app:boxCornerRadiusTopStart="15dp"
                     app:boxStrokeColor="@color/login_input_stroke"
                     app:hintTextColor="#718A9B"
-                    app:startIconDrawable="@android:drawable/ic_menu_store"
+                    app:startIconDrawable="@android:drawable/ic_menu_manage"
                     app:startIconTint="#78909F">
 
                     <com.google.android.material.textfield.TextInputEditText
