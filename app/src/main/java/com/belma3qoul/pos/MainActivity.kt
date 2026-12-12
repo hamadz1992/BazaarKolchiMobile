@@ -479,6 +479,7 @@ class MainActivity : AppCompatActivity() {
                         .put("username", username)
                         .put("password", password)
                         .put("deviceId", deviceId)
+                        .put("appVersion", BuildConfig.VERSION_NAME)
                         .toString()
                     connection = (URL(CLOUD_RELAY_URL).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
