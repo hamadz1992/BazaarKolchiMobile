@@ -294,7 +294,7 @@ test('Android module visibility preferences are device-local and hide only selec
   const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
   assert.match(css, /\.homeModuleCard\[hidden\],\.moduleCard\[hidden\]\{display:none!important\}/);
   assert.match(source, /MOBILE_MODULE_VISIBILITY_KEY='bazaar_mobile_module_visibility_v1'/);
-  assert.match(source, /MOBILE_MODULE_DEFAULTS=Object\.freeze\(\{backup:true,movements:true,print:true\}\)/);
+  assert.match(source, /MOBILE_MODULE_DEFAULTS=Object\.freeze\(Object\.fromEntries\(MOBILE_MODULES\.map\(\(\[key\]\)=>\[key,true\]\)\)\)/);
   assert.match(source, /localStorage\.setItem\(MOBILE_MODULE_VISIBILITY_KEY,JSON\.stringify\(clean\)\)/);
   assert.match(source, /function mobileModuleEnabledForScreen\(screenId\)/);
   assert.match(source, /if\(!mobileModuleEnabledForScreen\(id\)\)\{id='homeScreen'/);
