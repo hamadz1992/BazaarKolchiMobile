@@ -6,6 +6,9 @@ on:
     branches:
       - main
       - feature/supabase-fcm-notifications
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
