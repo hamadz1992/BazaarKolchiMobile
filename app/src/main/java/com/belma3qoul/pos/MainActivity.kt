@@ -3,6 +3,8 @@ package com.belma3qoul.pos
 import android.annotation.SuppressLint
 import android.Manifest
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
@@ -64,6 +66,16 @@ import android.print.PrintManager
 import android.print.PrintJob
 
 class MainActivity : AppCompatActivity() {
+    private val deviceReauthReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            runOnUiThread {
+                getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
+                    .remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED).apply()
+                showLogin()
+            }
+        }
+    }
+
 
     private var apiUrl = ""
     private var discoveryLock = Any()
@@ -145,6 +157,12 @@ class MainActivity : AppCompatActivity() {
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
         // Create the FCM sales channel before Android receives background messages.
         ensureNotificationChannel()
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(deviceReauthReceiver, IntentFilter(RelaySyncWorker.ACTION_DEVICE_REAUTH_REQUIRED), Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(deviceReauthReceiver, IntentFilter(RelaySyncWorker.ACTION_DEVICE_REAUTH_REQUIRED))
+        }
         scheduleRelaySync()
         // Drain any durable outbox entries left pending before the app was closed.
         scheduleRelaySync(true)
@@ -434,6 +452,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLogin() {
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript("localStorage.removeItem('bazaar_api_token');localStorage.removeItem('bazaar_current_user');", null)
+        }
         setContentView(R.layout.login_screen)
 
         val storeName = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.store_name_input)
@@ -521,6 +542,7 @@ class MainActivity : AppCompatActivity() {
                                 .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
                                 .commit()
                             getSharedPreferences("cloud_store_identity", MODE_PRIVATE).edit().putString("store_name", storeKey).apply()
+                            getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit().remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED).apply()
                             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                                 .putString(CONNECTION_MODE_KEY, "cloud")
                                 .remove(API_URL_KEY)
@@ -1321,6 +1343,7 @@ class MainActivity : AppCompatActivity() {
 
 
     override fun onDestroy() {
+        try { unregisterReceiver(deviceReauthReceiver) } catch (_: Exception) { }
         nativeBarcodeScanner?.close()
         nativeBarcodeScanner = null
         pendingCameraRequest?.deny()
