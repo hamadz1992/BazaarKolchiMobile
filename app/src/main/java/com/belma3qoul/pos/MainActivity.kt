@@ -3,6 +3,8 @@ package com.belma3qoul.pos
 import android.annotation.SuppressLint
 import android.Manifest
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
@@ -64,6 +66,16 @@ import android.print.PrintManager
 import android.print.PrintJob
 
 class MainActivity : AppCompatActivity() {
+    private val deviceReauthReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            runOnUiThread {
+                getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
+                    .remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED).apply()
+                showLogin()
+            }
+        }
+    }
+
 
     private var apiUrl = ""
     private var discoveryLock = Any()
@@ -145,6 +157,12 @@ class MainActivity : AppCompatActivity() {
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
         // Create the FCM sales channel before Android receives background messages.
         ensureNotificationChannel()
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(deviceReauthReceiver, IntentFilter(RelaySyncWorker.ACTION_DEVICE_REAUTH_REQUIRED), Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(deviceReauthReceiver, IntentFilter(RelaySyncWorker.ACTION_DEVICE_REAUTH_REQUIRED))
+        }
         scheduleRelaySync()
         // Drain any durable outbox entries left pending before the app was closed.
         scheduleRelaySync(true)
@@ -434,8 +452,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLogin() {
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript("localStorage.removeItem('bazaar_api_token');localStorage.removeItem('bazaar_current_user');", null)
+        }
         setContentView(R.layout.login_screen)
 
+        val storeName = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.store_name_input)
+        storeName.setText(getSharedPreferences("cloud_store_identity", MODE_PRIVATE).getString("store_name", ""))
         val user = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.username_input)
         val pass = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
         findViewById<View>(R.id.tailscale_server_layout).visibility = View.GONE
@@ -449,10 +472,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         btn.setOnClickListener {
+            val storeKey = storeName.text?.toString()?.trim() ?: ""
+            val previouslyBoundStoreName = getSharedPreferences("cloud_store_identity", MODE_PRIVATE)
+                .getString("store_name", "").orEmpty().trim()
+            val previouslyBoundStoreId = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+                .getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
             val username = user.text?.toString()?.trim() ?: ""
             val password = pass.text?.toString() ?: ""
-            if (username.isBlank() || !Regex("^\\d{4,15}$").matches(password)) {
-                showStatus("أدخل اسم المستخدم وكلمة المرور الرقمية")
+            if (previouslyBoundStoreId.isNotBlank() && previouslyBoundStoreName.isNotBlank() &&
+                !previouslyBoundStoreName.equals(storeKey, ignoreCase = true)) {
+                showStatus("هذا الهاتف مرتبط مسبقاً بمحل آخر. لا يمكن تبديل المحل على نفس الهاتف حفاظاً على بيانات المزامنة المحلية.")
+                return@setOnClickListener
+            }
+            if (storeKey.length !in 2..120 || username.isBlank() || !Regex("^\\d{4,15}$").matches(password)) {
+                showStatus("أدخل اسم المحل الثابت واسم المستخدم وكلمة المرور الرقمية")
                 return@setOnClickListener
             }
 
@@ -472,9 +505,11 @@ class MainActivity : AppCompatActivity() {
                         }
                     val body = JSONObject()
                         .put("action", "login")
+                        .put("storeName", storeKey)
                         .put("username", username)
                         .put("password", password)
                         .put("deviceId", deviceId)
+                        .put("appVersion", BuildConfig.VERSION_NAME)
                         .toString()
                     connection = (URL(CLOUD_RELAY_URL).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
@@ -491,7 +526,14 @@ class MainActivity : AppCompatActivity() {
                     val response = JSONObject(if (responseText.isBlank()) "{}" else responseText)
                     val data = response.optJSONObject("data") ?: JSONObject()
                     if (statusCode !in 200..299 || !response.optBoolean("ok", false)) {
-                        errorMessage = response.optString("error", "تعذر تسجيل الدخول. تحقق من البيانات والاتصال.")
+                        val activationCode = response.optString("code", response.optString("errorCode"))
+                        errorMessage = when (activationCode) {
+                            "DEVICE_PENDING" -> "طلب تفعيل هذا الهاتف قيد الانتظار. وافق عليه مالك المحل من برنامج Windows أولاً."
+                            "DEVICE_REJECTED" -> "تم رفض هذا الهاتف من مالك المحل. تواصل معه لإعادة تفعيله."
+                            "STORE_NOT_FOUND" -> "لم يتم العثور على محل بهذا الاسم. تحقق من الاسم الثابت."
+                            "STORE_NAME_CONFLICT" -> "اسم المحل غير فريد. يجب حل التعارض من برنامج Windows."
+                            else -> response.optString("error", "تعذر تسجيل الدخول. تحقق من البيانات والاتصال.")
+                        }
                     } else {
                         successToken = data.optString("token", data.optString("accessToken"))
                         val refreshToken = data.optString("refreshToken")
@@ -499,7 +541,12 @@ class MainActivity : AppCompatActivity() {
                         val storeId = data.optString("storeId")
                         val relayUrl = data.optString("relayUrl", CLOUD_RELAY_URL)
                         val userId = data.optJSONObject("user")?.optString("id").orEmpty()
-                        if (successToken.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() || userId.isBlank() ||
+                        val boundStoreId = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+                            .getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
+                        if (boundStoreId.isNotBlank() && boundStoreId != storeId) {
+                            successToken = ""
+                            errorMessage = "هذا الهاتف مرتبط مسبقاً بمعرّف محل مختلف. أوقفنا الدخول لحماية بيانات المحل السابق."
+                        } else if (successToken.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() || userId.isBlank() ||
                             !RelayCredentialStore.save(this@MainActivity, successToken, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId)) {
                             successToken = ""
                             errorMessage = "تم التحقق من الحساب لكن تعذر حفظ جلسة الهاتف الآمنة."
@@ -508,6 +555,8 @@ class MainActivity : AppCompatActivity() {
                                 .putString(RelaySyncWorker.KEY_STORE_ID, storeId)
                                 .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
                                 .commit()
+                            getSharedPreferences("cloud_store_identity", MODE_PRIVATE).edit().putString("store_name", storeKey).apply()
+                            getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit().remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED).apply()
                             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                                 .putString(CONNECTION_MODE_KEY, "cloud")
                                 .remove(API_URL_KEY)
@@ -1308,6 +1357,7 @@ class MainActivity : AppCompatActivity() {
 
 
     override fun onDestroy() {
+        try { unregisterReceiver(deviceReauthReceiver) } catch (_: Exception) { }
         nativeBarcodeScanner?.close()
         nativeBarcodeScanner = null
         pendingCameraRequest?.deny()

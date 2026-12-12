@@ -1,6 +1,7 @@
 package com.belma3qoul.pos
 
 import android.content.Context
+import android.content.Intent
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,12 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             prefs.edit().putString(KEY_LAST_STAGE, stage).putInt(KEY_LAST_HTTP_STATUS, httpStatus)
                 .putString(KEY_LAST_DETAIL, detail.take(80))
                 .putLong(KEY_LAST_AT, System.currentTimeMillis()).commit()
+        }
+        fun lockForDeviceReapproval(status: Int) {
+            record("device_access_revoked", status)
+            RelayCredentialStore.logout(applicationContext)
+            prefs.edit().putBoolean(KEY_DEVICE_REAUTH_REQUIRED, true).commit()
+            applicationContext.sendBroadcast(Intent(ACTION_DEVICE_REAUTH_REQUIRED).setPackage(applicationContext.packageName))
         }
         record("started")
         // Remove tokens written by pre-encryption versions before any backup or retry.
@@ -74,6 +81,10 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 val status = refreshConnection.responseCode
                 val stream = if (status in 200..299) refreshConnection.inputStream else refreshConnection.errorStream
                 val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (status == 401 || status == 403) {
+                    lockForDeviceReapproval(status)
+                    return@withContext Result.success()
+                }
                 if (status !in 200..299) {
                     record("refresh_http_error", status)
                     return@withContext Result.retry()
@@ -127,6 +138,10 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     val status = connection.responseCode
                     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                     val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (status == 401) {
+                        lockForDeviceReapproval(status)
+                        return@withContext Result.success()
+                    }
                     if (status !in 200..299) {
                         record("append_http_error", status)
                         return@withContext Result.retry()
@@ -195,7 +210,10 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         }
                         prefs.edit().putString(KEY_INBOX, existing.toString()).putLong(KEY_CURSOR, maxOf(prefs.getLong(KEY_CURSOR, 0L), nextCursor)).commit()
                     }
-                } else if (status != 403 && status != 400) {
+                } else if (status == 401) {
+                    lockForDeviceReapproval(status)
+                    return@withContext Result.success()
+                } else if (status != 400) {
                     return@withContext Result.retry()
                 }
             } catch (_: Exception) {
@@ -217,6 +235,8 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val KEY_INBOX = "relay_inbox"
         const val KEY_BOOTSTRAP_READY = "relay_bootstrap_ready"
         const val KEY_LAST_STAGE = "relay_last_stage"
+        const val KEY_DEVICE_REAUTH_REQUIRED = "relay_device_reauth_required"
+        const val ACTION_DEVICE_REAUTH_REQUIRED = "com.belma3qoul.pos.DEVICE_REAUTH_REQUIRED"
         const val KEY_LAST_HTTP_STATUS = "relay_last_http_status"
         const val KEY_LAST_DETAIL = "relay_last_detail"
         const val KEY_LAST_AT = "relay_last_at"
