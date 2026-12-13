@@ -4338,7 +4338,19 @@ function renderSuppliersMobile(){
 }
 async function loadSuppliersMobile(){
  try{
-  const rows=await api('/suppliers');window.mobileSuppliersRows=Array.isArray(rows)?rows:[];
+  let rows;
+  if(Array.isArray(state.suppliers)){
+    const debts=Array.isArray(state.supplierDebts)?state.supplierDebts:[];
+    const payments=Array.isArray(state.supplierPayments)?state.supplierPayments:[];
+    rows=state.suppliers.filter(x=>x.active!==false).map(supplier=>{
+      const totalDebt=debts.filter(x=>String(x.supplier_id)===String(supplier.id)&&x.status!=='cancelled').reduce((sum,x)=>sum+Number(x.amount||0),0);
+      const totalPaid=payments.filter(x=>String(x.supplier_id)===String(supplier.id)&&x.status!=='cancelled').reduce((sum,x)=>sum+Number(x.amount||0),0);
+      return {...supplier,total_debt:totalDebt,total_paid:totalPaid,balance:Math.max(0,totalDebt-totalPaid)};
+    });
+  }else{
+    rows=await api('/suppliers');
+  }
+  window.mobileSuppliersRows=Array.isArray(rows)?rows:[];
   const totalDebt=window.mobileSuppliersRows.reduce((a,x)=>a+Number(x.total_debt||0),0),totalPaid=window.mobileSuppliersRows.reduce((a,x)=>a+Number(x.total_paid||0),0),balance=window.mobileSuppliersRows.reduce((a,x)=>a+Number(x.balance||0),0),debtors=window.mobileSuppliersRows.filter(x=>Number(x.balance||0)>0).length;
   $('supplierSummary').textContent=`الموردون: ${window.mobileSuppliersRows.length} · المدينون: ${debtors} · إجمالي الديون: ${fmtMoney(totalDebt)} · المدفوع: ${fmtMoney(totalPaid)} · المتبقي: ${fmtMoney(balance)}`;
   renderSuppliersMobile();
@@ -4365,7 +4377,23 @@ function renderSupplierLedgerMobile(){
 async function openSupplierLedgerMobile(id){
   activeSupplierId=id;
   try{
-    const x=await api(`/suppliers/${encodeURIComponent(id)}/ledger`);
+    let x;
+    if(Array.isArray(state.suppliers)){
+      const supplier=state.suppliers.find(row=>String(row.id)===String(id));
+      if(!supplier)throw new Error('المورد غير موجود في بيانات المتجر السحابية.');
+      const debts=(Array.isArray(state.supplierDebts)?state.supplierDebts:[])
+        .filter(row=>String(row.supplier_id)===String(id)&&row.status!=='cancelled')
+        .map(row=>({...row,type:'debt'}));
+      const payments=(Array.isArray(state.supplierPayments)?state.supplierPayments:[])
+        .filter(row=>String(row.supplier_id)===String(id)&&row.status!=='cancelled')
+        .map(row=>({...row,type:'payment'}));
+      const entries=[...debts,...payments].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)||String(a.id).localeCompare(String(b.id)));
+      const totalDebt=debts.reduce((sum,row)=>sum+Number(row.amount||0),0);
+      const totalPaid=payments.reduce((sum,row)=>sum+Number(row.amount||0),0);
+      x={supplier,entries,totalDebt,totalPaid,balance:Math.max(0,totalDebt-totalPaid)};
+    }else{
+      x=await api(`/suppliers/${encodeURIComponent(id)}/ledger`);
+    }
     window.mobileSupplierLedger=x;
     $('supplierLedgerSearch').value='';
     $('supplierLedgerCard').hidden=false;
