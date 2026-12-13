@@ -1070,6 +1070,35 @@ async function api(path,options={}){
       }
       if(route==='/catalog/categories')return Array.isArray(state.categories)?state.categories:[];
       if(route==='/catalog/units')return Array.isArray(state.units)?state.units:[];
+      if(route==='/sales')return (state.sales||[]).filter(row=>row&&row.status!=='cancelled');
+      if(route==='/expenses'){
+        const rows=(state.expenses||[]).filter(row=>row&&row.status!=='cancelled');
+        const params=new URLSearchParams(String(path).split('?')[1]||''),from=params.get('from'),to=params.get('to');
+        return rows.filter(row=>{
+          const at=Date.parse(row.created_at||'');
+          return (!from||at>=Date.parse(from))&&(!to||at<Date.parse(to));
+        });
+      }
+      if(route==='/inventory/history')return Array.isArray(state.inventoryMovements)?state.inventoryMovements:[];
+      if(route==='/suppliers'){
+        const debts=Array.isArray(state.supplierDebts)?state.supplierDebts:[];
+        const payments=Array.isArray(state.supplierPayments)?state.supplierPayments:[];
+        return (state.suppliers||[]).filter(row=>row.active!==false).map(supplier=>{
+          const total_debt=debts.filter(row=>String(row.supplier_id)===String(supplier.id)&&row.status!=='cancelled').reduce((sum,row)=>sum+Number(row.amount||0),0);
+          const total_paid=payments.filter(row=>String(row.supplier_id)===String(supplier.id)&&row.status!=='cancelled').reduce((sum,row)=>sum+Number(row.amount||0),0);
+          return {...supplier,total_debt,total_paid,balance:Math.max(0,total_debt-total_paid)};
+        });
+      }
+      const supplierLedger=route.match(/^\\/suppliers\\/([^/]+)\\/ledger$/);
+      if(supplierLedger){
+        const id=decodeURIComponent(supplierLedger[1]),supplier=(state.suppliers||[]).find(row=>String(row.id)===id&&row.active!==false);
+        if(!supplier)return null;
+        const debts=(state.supplierDebts||[]).filter(row=>String(row.supplier_id)===id&&row.status!=='cancelled').map(row=>({...row,type:'debt'}));
+        const payments=(state.supplierPayments||[]).filter(row=>String(row.supplier_id)===id&&row.status!=='cancelled').map(row=>({...row,type:'payment'}));
+        const entries=[...debts,...payments].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))||String(a.id).localeCompare(String(b.id)));
+        const totalDebt=debts.reduce((sum,row)=>sum+Number(row.amount||0),0),totalPaid=payments.reduce((sum,row)=>sum+Number(row.amount||0),0);
+        return {supplier,entries,totalDebt,totalPaid,balance:Math.max(0,totalDebt-totalPaid)};
+      }
     }
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
     try{
