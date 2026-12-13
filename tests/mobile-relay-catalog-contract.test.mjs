@@ -243,8 +243,8 @@ test('Android debug APK workflow invokes Gradle through Bash on Linux runners', 
 
 test('sync safety build increments the Android install version', async () => {
   const gradle = await readFile(new URL('../app/build.gradle.kts', import.meta.url), 'utf8');
-  assert.match(gradle, /versionCode = 11/);
-  assert.match(gradle, /versionName = "2\.1\.4-fast-cache"/);
+  assert.match(gradle, /versionCode = 12/);
+  assert.match(gradle, /versionName = "2\.1\.5-fast-cache"/);
 });
 
 test('bootstrap rejects incomplete or empty product snapshots before replacing the offline catalogue', () => {
@@ -330,4 +330,10 @@ test('Android module visibility preferences are device-local and hide only selec
   assert.match(html, /id="backupScreen"/);
   assert.match(html, /id="inventoryMovementsScreen"/);
   assert.match(html, /id="printScreen"/);
+});
+
+test('background refresh asks only for a newer snapshot', () => {
+  assert.match(source, /if\(data\?\.unchanged===true\)return;/);
+  assert.match(source, /silent&&lastSnapshotKey/);
+  assert.match(source, /if\(applied>0\)lastSnapshotKey='';/);
 });

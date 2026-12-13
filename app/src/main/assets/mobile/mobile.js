@@ -146,6 +146,8 @@ const noteConnectionSuccess=()=>{
 };
 
 let bootstrapBusy=false;
+// Identifies the cloud snapshot already applied by this page.
+let lastSnapshotKey='',lastFullDownloadAt=0;
 let recoveryBusy=null;
 let statusTimer=null;
 let lastConnectionLabel='';
@@ -1116,7 +1118,15 @@ async function bootstrap(force=false,silent=false){
     const previousCursor=await getSyncCursor();
     const cachedSales=await all('sales').catch(()=>[]);
     const previousSaleIds=new Set([...(state.sales||[]),...(cachedSales||[])].map(x=>String(x?.id??'' )).filter(Boolean));
-    const data=await api('/mobile/bootstrap?limit=500',{preserveConnection:true,timeoutMs:15000});
+    // Background refreshes ask for data only if it is newer. Anything pending
+    // locally, a manual sync, or ten minutes since the last download asks for all.
+    let known='';
+    if(silent&&lastSnapshotKey&&Date.now()-lastFullDownloadAt<600000){
+      const dirty=CACHE_DATA_STORES.some(s=>(state[s]||[]).some(row=>row?.local_pending===true||row?.relay_pending===true));
+      if(!dirty&&!(await all('queue')).length)known=`&known=${encodeURIComponent(lastSnapshotKey)}`;
+    }
+    const data=await api(`/mobile/bootstrap?limit=500${known}`,{preserveConnection:true,timeoutMs:15000});
+    if(data?.unchanged===true)return;
     const valid=CACHE_DATA_STORES.some(s=>Array.isArray(data?.[s]));
     if(!valid)throw new Error('استجابة البيانات من الخادم غير صالحة.');
     // A products array is an instruction to replace the local catalogue. Accept
@@ -1157,6 +1167,7 @@ async function bootstrap(force=false,silent=false){
     const mergedData=await mergeBootstrapWithPendingLocalRows(data);
     state={...state,...mergedData};
     await cacheBootstrapData(mergedData);
+    lastSnapshotKey=String(data.snapshotKey||'');lastFullDownloadAt=Date.now();
     // A first-time relay cursor is valid only when the server supplies a
     // coordinated, complete historical snapshot and its matching relay
     // high-water sequence. A timestamp-only bootstrap is not such a boundary.
@@ -2292,6 +2303,8 @@ async function applyPendingRelayInbox(limit=100){
       state.sales=await all('sales');
       state.debtors=await all('debtors');
     }
+    // A relay event may repeat what the snapshot already holds; re-download to reconcile.
+    if(applied>0)lastSnapshotKey='';
     return {applied,conflicts};
   }finally{relayApplyBusy=false}
 }
