@@ -5160,8 +5160,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
     if(e.target.closest('#moreLogoutBtn')){
       e.preventDefault();close();
-      if(typeof $==='function') localStorage.removeItem(TOKEN_KEY);
-      location.reload();
+      // Route every logout entry point through the same safe native handler.
+      $('logoutBtn')?.click();
+      return;
     }
   });
 })();
