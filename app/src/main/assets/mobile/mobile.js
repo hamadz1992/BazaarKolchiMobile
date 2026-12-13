@@ -4862,7 +4862,28 @@ async function initMobile(){
     if($('createBackupBtn'))$('createBackupBtn').onclick=createBackupMobile;
     if($('saveBackupScheduleBtn'))$('saveBackupScheduleBtn').onclick=saveBackupScheduleMobile;
 
-    if($('logoutBtn')) $('logoutBtn').onclick=()=>{localStorage.removeItem(TOKEN_KEY);if(window.AndroidAuth?.logout){window.AndroidAuth.logout();return}location.reload()};
+    if($('logoutBtn')) $('logoutBtn').onclick=async()=>{
+      if(window.AndroidAuth?.logout){
+        const localPending=await all('queue').catch(()=>[]);
+        let nativePending=0;
+        try{nativePending=Number(JSON.parse(window.AndroidAuth.getRelaySyncStatus?.()||'{}').queuedEvents)||0}catch{}
+        if(localPending.length||nativePending>0){
+          try{await syncQueue(true)}catch{}
+          try{window.AndroidAuth.runRelaySyncNow?.()}catch{}
+          setStatus('توجد عمليات لم تكتمل مزامنتها. أبقينا الحساب والبيانات محفوظة؛ انتظر اكتمال المزامنة ثم أعد تسجيل الخروج.','warn');
+          return;
+        }
+        const loggedOut=window.AndroidAuth.logout();
+        if(loggedOut===false){
+          setStatus('تعذر تسجيل الخروج بأمان لأن طابور المزامنة لم يفرغ بعد. أعد المحاولة بعد اكتمال المزامنة.','warn');
+          return;
+        }
+        localStorage.removeItem(TOKEN_KEY);
+        return;
+      }
+      localStorage.removeItem(TOKEN_KEY);
+      location.reload();
+    };
     // إصلاح 1: navigator.onLine هو مجرد مؤشر لحالة واجهة الشبكة على الهاتف، وليس دليلًا
     // على أن كمبيوتر البازار متاح. أي حدث online/offline من WebView هو مجرد إشارة لإعادة
     // فحص الخادم الحقيقي عبر /api/health — الحكم النهائي دائمًا هو نتيجة هذا الفحص.
