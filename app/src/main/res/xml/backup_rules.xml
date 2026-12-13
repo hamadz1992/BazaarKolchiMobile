@@ -2,4 +2,5 @@
 <full-backup-content>
     <!-- Never back up bearer credentials; preserve the durable business event queue. -->
     <exclude domain="sharedpref" path="bazaar_relay_credentials.xml" />
+    <exclude domain="sharedpref" path="auth.xml" />
 </full-backup-content>
