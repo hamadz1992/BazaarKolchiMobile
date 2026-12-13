@@ -587,7 +587,7 @@ function encryptOfflineRecord(storeName,record){
     throw new Error('Android Keystore encryption is unavailable; refusing plaintext IndexedDB write.');
   const id=String(record.id);
   const ciphertext=bridge.encryptOfflineRecord(String(storeName),id,JSON.stringify(record));
-  if(typeof ciphertext!=='string'||!ciphertext.startsWith('v1.'))
+  if(typeof ciphertext!=='string'||!ciphertext.startsWith('v2.'))
     throw new Error('Android Keystore encryption failed; refusing plaintext IndexedDB write.');
   return {id,__bazaar_encrypted_v1:true,payload:ciphertext};
 }

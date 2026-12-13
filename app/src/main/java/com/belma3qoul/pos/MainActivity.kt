@@ -703,7 +703,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun clearOfflineDataKey(): Boolean {
             if (!isTrustedOfflineCryptoCall()) return false
-            return OfflineDataCipher.deleteKey()
+            return OfflineDataCipher.deleteKey(this@MainActivity)
         }
 
         @JavascriptInterface

@@ -112,7 +112,7 @@ test('IndexedDB records are AES-GCM encrypted by a device-bound Android Keystore
   assert.match(cipher, /AES\/GCM\/NoPadding/);
   assert.match(cipher, /\.setKeySize\(256\)/);
   assert.match(cipher, /updateAAD\(aad\(storeName, recordId\)\)/);
-  assert.match(cipher, /deleteKey\(\)/);
+  assert.match(cipher, /fun deleteKey\(context: android\.content\.Context\)/);
   assert.match(activity, /fun encryptOfflineRecord\(/);
   assert.match(activity, /fun decryptOfflineRecord\(/);
   assert.match(activity, /fun clearOfflineDataKey\(\): Boolean/);
@@ -151,4 +151,15 @@ test('mobile logout preserves the encrypted offline database and fails closed on
   const drawerLogout = mobile.slice(mobile.indexOf("if(e.target.closest('#moreLogoutBtn'))"), mobile.indexOf("\n    }", mobile.indexOf("if(e.target.closest('#moreLogoutBtn'))")));
   assert.match(drawerLogout, /\$\('logoutBtn'\)\?\.click\(\)/);
   assert.doesNotMatch(drawerLogout, /localStorage\.removeItem|location\.reload/);
+});
+
+test('offline records use a wrapped data key and still read v1 records', async () => {
+  const cipher = await read('app/src/main/java/com/belma3qoul/pos/OfflineDataCipher.kt');
+  assert.match(cipher, /"v2\." \+ Base64/);
+  assert.match(cipher, /parts\[0\] != "v1" && parts\[0\] != "v2"/);
+  assert.match(cipher, /if \(parts\[0\] == "v2"\) dataKey\(context\) else secretKey\(\)/);
+  assert.match(cipher, /if \(wrapped == null\)/);
+  for (const file of ['backup_rules.xml', 'data_extraction_rules.xml']) {
+    assert.match(await read(`app/src/main/res/xml/${file}`), /bazaar_offline_data_key\.xml/);
+  }
 });
