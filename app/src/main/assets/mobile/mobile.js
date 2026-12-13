@@ -612,11 +612,11 @@ function decryptOfflineRecord(storeName,record,transaction){
 // encryption/decryption happens synchronously through the native Keystore bridge.
 IDBObjectStore.prototype.put=function(value,key){
   if(encryptedStoreNames.has(this.name))value=encryptOfflineRecord(this.name,value);
-  return nativeObjectStorePut.call(this,value,key);
+  return key===undefined?nativeObjectStorePut.call(this,value):nativeObjectStorePut.call(this,value,key);
 };
 IDBObjectStore.prototype.add=function(value,key){
   if(encryptedStoreNames.has(this.name))value=encryptOfflineRecord(this.name,value);
-  return nativeObjectStoreAdd.call(this,value,key);
+  return key===undefined?nativeObjectStoreAdd.call(this,value):nativeObjectStoreAdd.call(this,value,key);
 };
 Object.defineProperty(IDBRequest.prototype,'result',{
   configurable:true,
