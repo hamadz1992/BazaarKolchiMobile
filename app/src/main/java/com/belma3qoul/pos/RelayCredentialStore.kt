@@ -79,8 +79,11 @@ object RelayCredentialStore {
                 .edit()
                 .putString(KEY_BLOB, Base64.encodeToString(packed, Base64.NO_WRAP))
                 .commit()
-            if (saved) context.getSharedPreferences("auth", Context.MODE_PRIVATE)
-                .edit().putString("token", token).commit()
+            if (saved) {
+                // Keep bearer tokens only inside the device-bound encrypted credential blob.
+                context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+                    .edit().remove("token").apply()
+            }
             saved
         } catch (_: Exception) {
             false
@@ -140,6 +143,9 @@ object RelayCredentialStore {
         }
     }
 
+
+    fun accessToken(context: Context): String =
+        read(context)?.optString("token").orEmpty()
 
     fun logout(context: Context) {
         val credentials = read(context)
