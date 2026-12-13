@@ -4,7 +4,7 @@
  */
 const DEMO_MODE=new URLSearchParams(location.search).get('demo')==='1'||location.hostname==='mobile-ui-preview-production.up.railway.app';
 const DB_NAME='bazaar-mobile-clean-v1';
-const DB_VERSION=3;
+const DB_VERSION=4;
 const $=id=>document.getElementById(id);
 
 const API_KEY='bazaar_api_url';
@@ -571,6 +571,102 @@ function fixScannerInput(id){
  */
 const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns'];
 let dbPromise=null;
+let offlineDataCryptoFailure=false;
+const encryptedStoreNames=new Set(DB_STORES);
+const idbRequestResultDescriptor=Object.getOwnPropertyDescriptor(IDBRequest.prototype,'result');
+const nativeObjectStorePut=IDBObjectStore.prototype.put;
+const nativeObjectStoreAdd=IDBObjectStore.prototype.add;
+
+function encryptOfflineRecord(storeName,record){
+  if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing further IndexedDB access.');
+  if(!record||typeof record!=='object'||Array.isArray(record)||record.id===undefined||record.id===null)
+    throw new Error('Offline record has no stable key.');
+  if(record.__bazaar_encrypted_v1===true)return record;
+  const bridge=window.AndroidAuth;
+  if(!bridge||typeof bridge.encryptOfflineRecord!=='function')
+    throw new Error('Android Keystore encryption is unavailable; refusing plaintext IndexedDB write.');
+  const id=String(record.id);
+  const ciphertext=bridge.encryptOfflineRecord(String(storeName),id,JSON.stringify(record));
+  if(typeof ciphertext!=='string'||!ciphertext.startsWith('v1.'))
+    throw new Error('Android Keystore encryption failed; refusing plaintext IndexedDB write.');
+  return {id,__bazaar_encrypted_v1:true,payload:ciphertext};
+}
+function decryptOfflineRecord(storeName,record,transaction){
+  if(!record||typeof record!=='object'||record.__bazaar_encrypted_v1!==true)return record;
+  const bridge=window.AndroidAuth;
+  try{
+    if(!bridge||typeof bridge.decryptOfflineRecord!=='function')throw new Error('Offline decryption bridge unavailable.');
+    const plaintext=bridge.decryptOfflineRecord(String(storeName),String(record.id),String(record.payload||''));
+    if(typeof plaintext!=='string'||!plaintext)throw new Error('Offline record decryption failed.');
+    const value=JSON.parse(plaintext);
+    if(!value||typeof value!=='object'||String(value.id)!==String(record.id))throw new Error('Offline record identity mismatch.');
+    return value;
+  }catch(error){
+    offlineDataCryptoFailure=true;
+    try{transaction?.abort?.()}catch{}
+    return null;
+  }
+}
+
+// Keep the IndexedDB API shape intact for the existing transactional relay applier:
+// encryption/decryption happens synchronously through the native Keystore bridge.
+IDBObjectStore.prototype.put=function(value,key){
+  if(encryptedStoreNames.has(this.name))value=encryptOfflineRecord(this.name,value);
+  return key===undefined?nativeObjectStorePut.call(this,value):nativeObjectStorePut.call(this,value,key);
+};
+IDBObjectStore.prototype.add=function(value,key){
+  if(encryptedStoreNames.has(this.name))value=encryptOfflineRecord(this.name,value);
+  return key===undefined?nativeObjectStoreAdd.call(this,value):nativeObjectStoreAdd.call(this,value,key);
+};
+Object.defineProperty(IDBRequest.prototype,'result',{
+  configurable:true,
+  enumerable:idbRequestResultDescriptor.enumerable,
+  get(){
+    const value=idbRequestResultDescriptor.get.call(this);
+    const source=this.source;
+    const storeName=source?.name||source?.objectStore?.name;
+    if(!storeName||!encryptedStoreNames.has(storeName))return value;
+    if(Array.isArray(value))return value.map(row=>decryptOfflineRecord(storeName,row,this.transaction));
+    return decryptOfflineRecord(storeName,value,this.transaction);
+  }
+});
+
+function idbRequestValue(request){
+  return new Promise((resolve,reject)=>{
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error||new Error('IndexedDB read failed.'));
+  });
+}
+function idbTransactionDone(tx){
+  return new Promise((resolve,reject)=>{
+    tx.oncomplete=resolve;
+    tx.onabort=()=>reject(tx.error||new Error('IndexedDB migration aborted.'));
+    tx.onerror=()=>reject(tx.error||new Error('IndexedDB migration failed.'));
+  });
+}
+async function migrateLegacyOfflineRecords(db){
+  if(DEMO_MODE)return;
+  offlineDataCryptoFailure=false;
+  const marker=await idbRequestValue(db.transaction('meta','readonly').objectStore('meta').get('offline-encryption-v1'));
+  if(offlineDataCryptoFailure)throw new Error('Encrypted offline data could not be opened. Local data was left untouched.');
+  if(marker?.version===1)return;
+  for(const name of DB_STORES){
+    const readTx=db.transaction(name,'readonly');
+    const request=readTx.objectStore(name).getAll();
+    const rows=await idbRequestValue(request);
+    if(offlineDataCryptoFailure)throw new Error('Encrypted offline data could not be opened. Local data was left untouched.');
+    const rawRows=idbRequestResultDescriptor.get.call(request)||[];
+    const legacyRows=rawRows.filter(row=>row&&row.__bazaar_encrypted_v1!==true);
+    if(!legacyRows.length)continue;
+    const writeTx=db.transaction(name,'readwrite');
+    const store=writeTx.objectStore(name);
+    for(const row of legacyRows)store.put(row);
+    await idbTransactionDone(writeTx);
+  }
+  const markerTx=db.transaction('meta','readwrite');
+  markerTx.objectStore('meta').put({id:'offline-encryption-v1',version:1});
+  await idbTransactionDone(markerTx);
+}
 function openDB(){
   if(dbPromise)return dbPromise;
   dbPromise=new Promise((resolve,reject)=>{
@@ -581,7 +677,12 @@ function openDB(){
         if(!db.objectStoreNames.contains(name))db.createObjectStore(name,{keyPath:'id'});
       }
     };
-    request.onsuccess=()=>resolve(request.result);
+    request.onsuccess=()=>{
+      const opened=request.result;
+      migrateLegacyOfflineRecords(opened).then(()=>resolve(opened)).catch(error=>{
+        opened.close();dbPromise=null;reject(error);
+      });
+    };
     request.onerror=()=>{dbPromise=null;reject(request.error)};
   });
   return dbPromise;
@@ -607,6 +708,7 @@ async function put(store,value){
 }
 async function clear(store){
   if(DEMO_MODE)return;
+  if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB clear.');
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(store,'readwrite');tx.objectStore(store).clear();
@@ -618,12 +720,16 @@ async function all(store){
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const request=db.transaction(store,'readonly').objectStore(store).getAll();
-    request.onsuccess=()=>resolve(request.result||[]);
+    request.onsuccess=()=>{
+      if(offlineDataCryptoFailure)return reject(new Error('Offline data could not be authenticated; records were not returned.'));
+      resolve(request.result||[]);
+    };
     request.onerror=()=>reject(request.error);
   });
 }
 async function del(store,id){
   if(DEMO_MODE)return;
+  if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB delete.');
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(id);
@@ -639,7 +745,12 @@ async function clearOfflineDatabaseForLogout(){
     dbPromise=null;
     return await new Promise(resolve=>{
       const request=indexedDB.deleteDatabase(DB_NAME);
-      request.onsuccess=()=>resolve(true);
+      request.onsuccess=()=>{
+        try{
+          const keyCleared=window.AndroidAuth?.clearOfflineDataKey?.()===true;
+          resolve(keyCleared);
+        }catch{resolve(false)}
+      };
       request.onerror=()=>resolve(false);
       request.onblocked=()=>resolve(false);
     });
