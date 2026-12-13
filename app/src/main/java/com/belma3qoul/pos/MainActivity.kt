@@ -1098,13 +1098,9 @@ class MainActivity : AppCompatActivity() {
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
-        // The local Bazaar API intentionally uses HTTP on the LAN (for example
-        // http://10.x.x.x:8787), while the bundled WebView page is served from
-        // https://appassets.androidplatform.net. Chromium otherwise blocks these
-        // local API requests as Mixed Content. Android native discovery already
-        // establishes the local endpoint, so allow mixed content inside this
-        // dedicated app WebView; external/cloud endpoints should still use HTTPS.
-        webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        // The Android client is cloud-only; all remote API traffic must use HTTPS.
+        // Do not allow active or passive mixed content inside the trusted app origin.
+        webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         // The UI is served through WebViewAssetLoader; direct file:// access is
         // unnecessary and is disabled to reduce the impact of content injection.
         webView.settings.allowFileAccess = false
@@ -1196,6 +1192,16 @@ class MainActivity : AppCompatActivity() {
                 return url?.let { assetLoader.shouldInterceptRequest(Uri.parse(it)) }
             }
 
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: android.webkit.SslErrorHandler?,
+                error: android.net.http.SslError?
+            ) {
+                // Never allow a certificate error to be bypassed by the embedded browser.
+                handler?.cancel()
+                Log.e("BAZAAR-WEBVIEW", "SSL certificate error")
+            }
+
             override fun onReceivedError(
                 view: WebView?,
                 request: android.webkit.WebResourceRequest?,
@@ -1211,30 +1217,8 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 Log.i("BAZAAR-WEBVIEW", "page finished: ${url ?: "(null)"}")
 
-                // The native login is authoritative. Ensure its session reaches the
-                // WebView origin after the page has loaded; the JS bridge can be
-                // unavailable during the first document-start initialization.
-                val nativeToken = RelayCredentialStore.accessToken(this@MainActivity).trim()
-                if (nativeToken.isNotBlank()) {
-                    val escapedToken = JSONObject.quote(nativeToken)
-                    view?.evaluateJavascript(
-                        """
-                        (function () {
-                            try {
-                                var nativeToken = $escapedToken;
-                                if (localStorage.getItem('bazaar_api_token') !== nativeToken) {
-                                    localStorage.setItem('bazaar_api_token', nativeToken);
-                                    window.location.reload();
-                                }
-                            } catch (error) {
-                                console.error('[BAZAAR-AUTH] Native session handoff failed:', error);
-                            }
-                        })();
-                        """.trimIndent(),
-                        null
-                    )
-                }
-
+                // The bearer token is read on demand through the native bridge and is
+                // never copied into WebView localStorage.
                 // Keep WebView connection storage synchronized with native mode.
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                 val mode = prefs.getString(CONNECTION_MODE_KEY, "") ?: ""
