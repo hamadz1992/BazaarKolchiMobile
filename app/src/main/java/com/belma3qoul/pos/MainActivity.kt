@@ -77,6 +77,7 @@ class MainActivity : AppCompatActivity() {
     }
 
 
+    private val trustedOfflineCryptoOrigin = AtomicBoolean(false)
     private var apiUrl = ""
     private var discoveryLock = Any()
     private lateinit var webView: WebView
@@ -666,13 +667,7 @@ class MainActivity : AppCompatActivity() {
         manager.notify((System.currentTimeMillis() and 0x7fffffff).toInt(), notification)
     }
 
-    private fun isTrustedOfflineCryptoCall(): Boolean {
-        if (!::webView.isInitialized) return false
-        return try {
-            val uri = Uri.parse(webView.url ?: return false)
-            uri.scheme == "https" && uri.host == "appassets.androidplatform.net"
-        } catch (_: Exception) { false }
-    }
+    private fun isTrustedOfflineCryptoCall(): Boolean = trustedOfflineCryptoOrigin.get()
 
     private inner class AndroidAuthBridge {
         @JavascriptInterface
@@ -1244,8 +1239,14 @@ class MainActivity : AppCompatActivity() {
                 request: android.webkit.WebResourceRequest?
             ): Boolean {
                 val uri = request?.url ?: return true
-                if (isTrustedAppAsset(uri)) return false
-                if (request.isForMainFrame) openExternalHttpUrl(uri.toString())
+                if (isTrustedAppAsset(uri)) {
+                    if (request.isForMainFrame) trustedOfflineCryptoOrigin.set(true)
+                    return false
+                }
+                if (request.isForMainFrame) {
+                    trustedOfflineCryptoOrigin.set(false)
+                    openExternalHttpUrl(uri.toString())
+                }
                 // Block all untrusted subframes and keep external top-level links
                 // outside the WebView, where AndroidAuth is not exposed.
                 return true
@@ -1254,7 +1255,11 @@ class MainActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                 val uri = try { Uri.parse(url ?: return true) } catch (_: Exception) { return true }
-                if (isTrustedAppAsset(uri)) return false
+                if (isTrustedAppAsset(uri)) {
+                    trustedOfflineCryptoOrigin.set(true)
+                    return false
+                }
+                trustedOfflineCryptoOrigin.set(false)
                 openExternalHttpUrl(uri.toString())
                 return true
             }
@@ -1269,6 +1274,7 @@ class MainActivity : AppCompatActivity() {
                 error: android.net.http.SslError?
             ) {
                 // Never allow a certificate error to be bypassed by the embedded browser.
+                trustedOfflineCryptoOrigin.set(false)
                 handler?.cancel()
                 Log.e("BAZAAR-WEBVIEW", "SSL certificate error")
             }
@@ -1280,12 +1286,18 @@ class MainActivity : AppCompatActivity() {
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
+                    trustedOfflineCryptoOrigin.set(false)
                     Log.e("BAZAAR-WEBVIEW", "main-frame load failed: ${error?.errorCode} ${error?.description} url=${request.url}")
                 }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                trustedOfflineCryptoOrigin.set(try {
+                    val uri = Uri.parse(url ?: "")
+                    uri.scheme == "https" && uri.host.equals("appassets.androidplatform.net", true) &&
+                        (uri.path ?: "").startsWith("/assets/")
+                } catch (_: Exception) { false })
                 Log.i("BAZAAR-WEBVIEW", "page finished: ${url ?: "(null)"}")
 
                 // The bearer token is read on demand through the native bridge and is
