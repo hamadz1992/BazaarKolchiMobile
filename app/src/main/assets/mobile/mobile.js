@@ -4152,7 +4152,7 @@ async function loadSettingsMobile(){try{let x=null;if(bazaarConnected()){x=await
 async function saveMobileDevicePassword(){
  const input=$('mobileDevicePassword'),status=$('mobileDevicePasswordStatus'),button=$('saveMobileDevicePasswordBtn');
  const password=String(input?.value||'').trim();
- if(!/^\\d{4,15}$/.test(password)){if(status)status.textContent='كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً.';return;}
+ if(!/^\d{4,15}$/.test(password)){if(status)status.textContent='كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً.';return;}
  if(DEMO_MODE){if(status)status.textContent='هذه الخاصية غير متاحة في وضع المعاينة.';return;}
  if(button)button.disabled=true;
  if(status)status.textContent='جارٍ تحديث كلمة مرور هذا الهاتف...';
