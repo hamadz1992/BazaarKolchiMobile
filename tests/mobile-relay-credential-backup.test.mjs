@@ -69,6 +69,7 @@ test('Android logout preserves pending outbox events and clears prior-user WebVi
   assert.match(mobile, /nativePending>0/);
   assert.match(mobile, /await syncQueue\(true\)/);
   assert.match(mobile, /window\.AndroidAuth\.logout\(\)/);
+  assert.match(mobile, /indexedDB\.deleteDatabase\(DB_NAME\)/);
 });
 
 test('Android cloud backup and device transfer exclude relay and legacy auth preferences', async () => {
@@ -76,8 +77,9 @@ test('Android cloud backup and device transfer exclude relay and legacy auth pre
   const modern = await read('app/src/main/res/xml/data_extraction_rules.xml');
   assert.match(legacy, /domain="sharedpref" path="bazaar_relay_credentials\.xml"/);
   assert.match(legacy, /domain="sharedpref" path="auth\.xml"/);
-  assert.match(modern, /<cloud-backup>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"/);
-  assert.match(modern, /<device-transfer>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"/);
+  assert.match(legacy, /domain="root" path="app_webview\//);
+  assert.match(modern, /<cloud-backup>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"[\s\S]*?domain="root" path="app_webview\//);
+  assert.match(modern, /<device-transfer>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"[\s\S]*?domain="root" path="app_webview\//);
   assert.doesNotMatch(legacy, /bazaar_relay_worker\.xml/);
   assert.doesNotMatch(modern, /bazaar_relay_worker\.xml/);
 });
