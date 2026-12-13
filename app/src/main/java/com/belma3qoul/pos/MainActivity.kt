@@ -150,6 +150,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Remove bearer tokens left by pre-Keystore app versions on every launch.
+        getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
+
         // Android 15+ enforces edge-to-edge for apps targeting SDK 35+.
         // Draw behind the system bars, then apply their insets to each native root.
         WindowCompat.setDecorFitsSystemWindows(window, false)
