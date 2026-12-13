@@ -994,10 +994,52 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun logout() {
+        fun logout(): Boolean {
+            val manager = WorkManager.getInstance(applicationContext)
+            try {
+                manager.cancelUniqueWork("bazaar-relay-sync-now").result.get(5, TimeUnit.SECONDS)
+                manager.cancelUniqueWork("bazaar-relay-sync-periodic").result.get(5, TimeUnit.SECONDS)
+            } catch (_: Exception) {
+                scheduleRelaySync()
+                scheduleRelaySync(true)
+                return false
+            }
+
+            val workerPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            val hasPendingEvents = synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                val queued = try { org.json.JSONArray(workerPrefs.getString(RelaySyncWorker.KEY_QUEUE, "[]")) }
+                    catch (_: Exception) { org.json.JSONArray() }
+                if (queued.length() > 0) true
+                else {
+                    workerPrefs.edit()
+                        .remove(RelaySyncWorker.KEY_ACKS)
+                        .remove(RelaySyncWorker.KEY_INBOX)
+                        .remove(RelaySyncWorker.KEY_CURSOR)
+                        .remove(RelaySyncWorker.KEY_BOOTSTRAP_READY)
+                        .commit()
+                    false
+                }
+            }
+            if (hasPendingEvents) {
+                // Never discard an unsent sale or attribute it to a different user.
+                scheduleRelaySync()
+                scheduleRelaySync(true)
+                return false
+            }
+
             getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
             Thread { RelayCredentialStore.logout(this@MainActivity) }.start()
-            runOnUiThread { showLogin() }
+            runOnUiThread {
+                // A new account must not inherit the previous account's offline cache.
+                android.webkit.WebStorage.getInstance().deleteAllData()
+                if (::webView.isInitialized) {
+                    webView.clearCache(true)
+                    webView.clearHistory()
+                    webView.clearFormData()
+                }
+                showLogin()
+            }
+            return true
         }
 
         @JavascriptInterface
