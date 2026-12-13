@@ -237,7 +237,7 @@ test('product and customer edits are queued locally for Supabase relay instead o
 });
 
 test('bootstrap rejects incomplete or empty product snapshots without clearing the offline catalogue', () => {
-  assert.match(source, /data\.recordCounts\?\.products/);
+  assert.match(source, /data\?\.recordCounts\?\.products/);
   assert.match(source, /declaredProductCount!==data\.products\.length/);
   assert.match(source, /cachedProducts\.length>0&&data\.products\.length===0/);
   assert.match(source, /relaySnapshot\?\.complete!==true/);
