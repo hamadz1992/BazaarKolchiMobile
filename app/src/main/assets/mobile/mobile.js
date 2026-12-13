@@ -1101,6 +1101,29 @@ async function bootstrap(force=false,silent=false){
     const data=await api('/mobile/bootstrap?limit=500',{preserveConnection:true,timeoutMs:15000});
     const valid=CACHE_DATA_STORES.some(s=>Array.isArray(data?.[s]));
     if(!valid)throw new Error('استجابة البيانات من الخادم غير صالحة.');
+    // A products array is an instruction to replace the local catalogue. Accept
+    // it only from a complete, store-scoped snapshot with a matching independent
+    // Windows row count. A missing array means the account lacks permission and
+    // must leave the local catalogue untouched.
+    if(Array.isArray(data.products)){
+      const relaySnapshot=data?.relaySnapshot;
+      const declaredProductCount=Number(data?.recordCounts?.products);
+      if(relaySnapshot?.version!==1||relaySnapshot?.complete!==true||
+        typeof relaySnapshot?.storeId!=='string'||!relaySnapshot.storeId.trim()||
+        !Number.isSafeInteger(relaySnapshot?.sequence)||relaySnapshot.sequence<0||
+        !Number.isSafeInteger(declaredProductCount)||declaredProductCount<0||
+        declaredProductCount!==data.products.length){
+        throw new Error('لقطة المنتجات غير مكتملة أو عدد سجلاتها غير مطابق؛ تم الاحتفاظ بالنسخة المحلية.');
+      }
+      const cachedProducts=await all('products');
+      if(cachedProducts.length>0&&data.products.length===0){
+        throw new Error('رفض استبدال قائمة المنتجات المحلية بقائمة سحابية فارغة.');
+      }
+      const savedRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
+      if(savedRelayCursor?.storeId&&String(savedRelayCursor.storeId)!==String(relaySnapshot.storeId)){
+        throw new Error('هوية المتجر في النسخة السحابية لا تطابق هوية البيانات المحلية.');
+      }
+    }
     if(previousCursor && Array.isArray(data.sales)){
       const cursorTime=Date.parse(previousCursor)||0;
       for(const sale of data.sales){

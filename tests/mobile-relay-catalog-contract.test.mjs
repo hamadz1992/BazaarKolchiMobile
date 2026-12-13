@@ -236,6 +236,22 @@ test('product and customer edits are queued locally for Supabase relay instead o
   assert.match(source, /if\(route==='\/customers\/debts'\)return Array\.isArray\(state\.debtors\)/);
 });
 
+test('sync safety build increments the Android install version', async () => {
+  const gradle = await readFile(new URL('../app/build.gradle.kts', import.meta.url), 'utf8');
+  assert.match(gradle, /versionCode = 8/);
+  assert.match(gradle, /versionName = "2\.1\.1-sync-safe"/);
+});
+
+test('bootstrap rejects incomplete or empty product snapshots before replacing the offline catalogue', () => {
+  assert.match(source, /data\?\.recordCounts\?\.products/);
+  assert.match(source, /declaredProductCount!==data\.products\.length/);
+  assert.match(source, /cachedProducts\.length>0&&data\.products\.length===0/);
+  assert.match(source, /const cachedProducts=await all\('products'\);/);
+  assert.doesNotMatch(source, /const cachedProducts=await all\('products'\)\.catch/);
+  assert.match(source, /relaySnapshot\?\.complete!==true/);
+  assert.match(source, /savedRelayCursor\?\.storeId[\s\S]*?relaySnapshot\.storeId/);
+});
+
 test('bootstrap snapshots preserve pending local product and customer edits until relay confirmation', () => {
   assert.ok(source.includes('async function mergeBootstrapWithPendingLocalRows(data)'));
   assert.ok(source.includes('row.local_pending===true||row.relay_pending===true'));
