@@ -5004,16 +5004,14 @@ async function initMobile(){
           setStatus('توجد تغييرات لم تكتمل مزامنتها. بياناتك محفوظة؛ أعد تسجيل الخروج بعد اكتمال المزامنة.','warn');
           return;
         }
-        // End the session first. Never delete encrypted local data before
-        // native logout confirms that the outbox is empty.
+        // Logout ends the session only. Keep IndexedDB and its Keystore key:
+        // cached business data must remain available offline after logout.
         const loggedOut=window.AndroidAuth.logout();
         if(loggedOut===false){
           setStatus('تعذر تسجيل الخروج حالياً؛ بياناتك محفوظة. حاول مرة أخرى بعد اكتمال المزامنة.','warn');
           return;
         }
         localStorage.removeItem(TOKEN_KEY);
-        // Clear this account's offline cache only after successful logout.
-        void clearOfflineDatabaseForLogout();
         return;
       }
       localStorage.removeItem(TOKEN_KEY);
