@@ -4,7 +4,7 @@
  */
 const DEMO_MODE=new URLSearchParams(location.search).get('demo')==='1'||location.hostname==='mobile-ui-preview-production.up.railway.app';
 const DB_NAME='bazaar-mobile-clean-v1';
-const DB_VERSION=4;
+const DB_VERSION=5;
 const $=id=>document.getElementById(id);
 
 const API_KEY='bazaar_api_url';
@@ -571,7 +571,7 @@ function fixScannerInput(id){
  * This avoids the old object-store keyPath mismatch and the
  * "key path did not yield a value" error.
  */
-const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns'];
+const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes'];
 let dbPromise=null;
 let offlineDataCryptoFailure=false;
 const encryptedStoreNames=new Set(DB_STORES);
@@ -759,7 +759,7 @@ async function clearOfflineDatabaseForLogout(){
   }catch{return false}
 }
 
-const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements'];
+const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes'];
 // Replace a cached store in ONE transaction: if any write fails or the page is
 // closed midway, IndexedDB rolls back and the previous rows stay intact.
 async function replaceCacheRows(store,rows){
@@ -1070,6 +1070,35 @@ async function api(path,options={}){
       }
       if(route==='/catalog/categories')return Array.isArray(state.categories)?state.categories:[];
       if(route==='/catalog/units')return Array.isArray(state.units)?state.units:[];
+      if(route==='/sales')return (state.sales||[]).filter(row=>row&&row.status!=='cancelled');
+      if(route==='/expenses'){
+        const rows=(state.expenses||[]).filter(row=>row&&row.status!=='cancelled');
+        const params=new URLSearchParams(String(path).split('?')[1]||''),from=params.get('from'),to=params.get('to');
+        return rows.filter(row=>{
+          const at=Date.parse(row.created_at||'');
+          return (!from||at>=Date.parse(from))&&(!to||at<Date.parse(to));
+        });
+      }
+      if(route==='/inventory/history')return Array.isArray(state.inventoryMovements)?state.inventoryMovements:[];
+      if(route==='/suppliers'){
+        const debts=Array.isArray(state.supplierDebts)?state.supplierDebts:[];
+        const payments=Array.isArray(state.supplierPayments)?state.supplierPayments:[];
+        return (state.suppliers||[]).filter(row=>row.active!==false).map(supplier=>{
+          const total_debt=debts.filter(row=>String(row.supplier_id)===String(supplier.id)&&row.status!=='cancelled').reduce((sum,row)=>sum+Number(row.amount||0),0);
+          const total_paid=payments.filter(row=>String(row.supplier_id)===String(supplier.id)&&row.status!=='cancelled').reduce((sum,row)=>sum+Number(row.amount||0),0);
+          return {...supplier,total_debt,total_paid,balance:Math.max(0,total_debt-total_paid)};
+        });
+      }
+      const supplierLedger=route.match(/^\/suppliers\/([^/]+)\/ledger$/);
+      if(supplierLedger){
+        const id=decodeURIComponent(supplierLedger[1]),supplier=(state.suppliers||[]).find(row=>String(row.id)===id&&row.active!==false);
+        if(!supplier)return null;
+        const debts=(state.supplierDebts||[]).filter(row=>String(row.supplier_id)===id&&row.status!=='cancelled').map(row=>({...row,type:'debt'}));
+        const payments=(state.supplierPayments||[]).filter(row=>String(row.supplier_id)===id&&row.status!=='cancelled').map(row=>({...row,type:'payment'}));
+        const entries=[...debts,...payments].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))||String(a.id).localeCompare(String(b.id)));
+        const totalDebt=debts.reduce((sum,row)=>sum+Number(row.amount||0),0),totalPaid=payments.reduce((sum,row)=>sum+Number(row.amount||0),0);
+        return {supplier,entries,totalDebt,totalPaid,balance:Math.max(0,totalDebt-totalPaid)};
+      }
     }
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
     try{
@@ -4338,7 +4367,19 @@ function renderSuppliersMobile(){
 }
 async function loadSuppliersMobile(){
  try{
-  const rows=await api('/suppliers');window.mobileSuppliersRows=Array.isArray(rows)?rows:[];
+  let rows;
+  if(state.connection==='سحابي'&&Array.isArray(state.suppliers)){
+    const debts=Array.isArray(state.supplierDebts)?state.supplierDebts:[];
+    const payments=Array.isArray(state.supplierPayments)?state.supplierPayments:[];
+    rows=state.suppliers.filter(x=>x.active!==false).map(supplier=>{
+      const totalDebt=debts.filter(x=>String(x.supplier_id)===String(supplier.id)&&x.status!=='cancelled').reduce((sum,x)=>sum+Number(x.amount||0),0);
+      const totalPaid=payments.filter(x=>String(x.supplier_id)===String(supplier.id)&&x.status!=='cancelled').reduce((sum,x)=>sum+Number(x.amount||0),0);
+      return {...supplier,total_debt:totalDebt,total_paid:totalPaid,balance:Math.max(0,totalDebt-totalPaid)};
+    });
+  }else{
+    rows=await api('/suppliers');
+  }
+  window.mobileSuppliersRows=Array.isArray(rows)?rows:[];
   const totalDebt=window.mobileSuppliersRows.reduce((a,x)=>a+Number(x.total_debt||0),0),totalPaid=window.mobileSuppliersRows.reduce((a,x)=>a+Number(x.total_paid||0),0),balance=window.mobileSuppliersRows.reduce((a,x)=>a+Number(x.balance||0),0),debtors=window.mobileSuppliersRows.filter(x=>Number(x.balance||0)>0).length;
   $('supplierSummary').textContent=`الموردون: ${window.mobileSuppliersRows.length} · المدينون: ${debtors} · إجمالي الديون: ${fmtMoney(totalDebt)} · المدفوع: ${fmtMoney(totalPaid)} · المتبقي: ${fmtMoney(balance)}`;
   renderSuppliersMobile();
@@ -4351,7 +4392,20 @@ function exportSuppliersMobile(){
  rows.forEach(x=>lines.push([x.name,x.phone,Number(x.total_debt||0),Number(x.total_paid||0),Number(x.balance||0),Number(x.balance||0)>0?'عليه دين':'مسدد'].map(cell).join(';')));
  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});deliverFileMobile(blob,'الموردون-والأرصدة.csv');setStatus('تم تجهيز قائمة الموردين بصيغة Excel XLSX.','ok',{action:true});
 }
-async function addSupplierMobile(){const name=$('supplierName').value.trim();if(!name)return setStatus('أدخل اسم المورد','error');try{await api('/suppliers',{method:'POST',body:JSON.stringify({name,phone:$('supplierPhone').value.trim()})});$('supplierName').value='';$('supplierPhone').value='';setStatus('تمت إضافة المورد','ok',{action:true});await loadSuppliersMobile()}catch(e){setStatus(e.message,'error')}}
+async function addSupplierMobile(){
+ const name=$('supplierName').value.trim();if(!name)return setStatus('أدخل اسم المورد','error');
+ const id=uid(),operationId=uid(),phone=$('supplierPhone').value.trim();
+ try{
+  const result=await api('/suppliers',{method:'POST',body:JSON.stringify({id,operationId,name,phone})});
+  $('supplierName').value='';$('supplierPhone').value='';
+  if(result?.queued){
+    const row={id,name,phone,active:true,created_at:new Date().toISOString(),local_pending:true,relay_pending:true};
+    state.suppliers=[...(state.suppliers||[]).filter(x=>String(x.id)!==id),row];await put('suppliers',row);
+    setStatus('تم إرسال المورد للسحابة. سيظهر على الكمبيوتر بعد استلام المزامنة.','ok',{autoHide:false});
+  }else setStatus('تمت إضافة المورد','ok',{action:true});
+  await loadSuppliersMobile();
+ }catch(e){setStatus(e.message,'error')}
+}
 function renderSupplierLedgerMobile(){
   const x=window.mobileSupplierLedger;
   const q=($('supplierLedgerSearch')?.value||'').trim().toLocaleLowerCase('ar');
@@ -4365,7 +4419,23 @@ function renderSupplierLedgerMobile(){
 async function openSupplierLedgerMobile(id){
   activeSupplierId=id;
   try{
-    const x=await api(`/suppliers/${encodeURIComponent(id)}/ledger`);
+    let x;
+    if(state.connection==='سحابي'&&Array.isArray(state.suppliers)){
+      const supplier=state.suppliers.find(row=>String(row.id)===String(id));
+      if(!supplier)throw new Error('المورد غير موجود في بيانات المتجر السحابية.');
+      const debts=(Array.isArray(state.supplierDebts)?state.supplierDebts:[])
+        .filter(row=>String(row.supplier_id)===String(id)&&row.status!=='cancelled')
+        .map(row=>({...row,type:'debt'}));
+      const payments=(Array.isArray(state.supplierPayments)?state.supplierPayments:[])
+        .filter(row=>String(row.supplier_id)===String(id)&&row.status!=='cancelled')
+        .map(row=>({...row,type:'payment'}));
+      const entries=[...debts,...payments].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)||String(a.id).localeCompare(String(b.id)));
+      const totalDebt=debts.reduce((sum,row)=>sum+Number(row.amount||0),0);
+      const totalPaid=payments.reduce((sum,row)=>sum+Number(row.amount||0),0);
+      x={supplier,entries,totalDebt,totalPaid,balance:Math.max(0,totalDebt-totalPaid)};
+    }else{
+      x=await api(`/suppliers/${encodeURIComponent(id)}/ledger`);
+    }
     window.mobileSupplierLedger=x;
     $('supplierLedgerSearch').value='';
     $('supplierLedgerCard').hidden=false;
@@ -4391,7 +4461,22 @@ function exportSupplierLedgerMobile(){
   deliverFileMobile(blob,fileName);
   setStatus(`تم تجهيز ${entries.length} حركة في كشف الحساب للتصدير.`,'ok',{action:true});
 }
-async function supplierTransactionMobile(kind){if(!activeSupplierId)return;const amount=Number($('supplierAmount').value);if(!(amount>0))return setStatus('أدخل مبلغاً صحيحاً','error');try{await api(`/suppliers/${encodeURIComponent(activeSupplierId)}/${kind}`,{method:'POST',body:JSON.stringify({amount,note:$('supplierNote').value.trim()})});$('supplierAmount').value='';$('supplierNote').value='';setStatus(kind==='debts'?'تم تسجيل الدين':'تم تسجيل التسديد','ok',{action:true});await openSupplierLedgerMobile(activeSupplierId);await loadSuppliersMobile()}catch(e){setStatus(e.message,'error')}}
+async function supplierTransactionMobile(kind){
+ if(!activeSupplierId)return;
+ const amount=Number($('supplierAmount').value);if(!(amount>0))return setStatus('أدخل مبلغاً صحيحاً','error');
+ const id=uid(),operationId=uid(),note=$('supplierNote').value.trim();
+ try{
+  const result=await api(`/suppliers/${encodeURIComponent(activeSupplierId)}/${kind}`,{method:'POST',body:JSON.stringify({id,operationId,amount,note})});
+  $('supplierAmount').value='';$('supplierNote').value='';
+  if(result?.queued){
+    const row={id,supplier_id:activeSupplierId,amount,note,status:'active',created_at:new Date().toISOString(),local_pending:true,relay_pending:true};
+    const store=kind==='debts'?'supplierDebts':'supplierPayments';
+    state[store]=[...(state[store]||[]).filter(x=>String(x.id)!==id),row];await put(store,row);
+    setStatus('تم إرسال الحركة للسحابة. ستظهر على الكمبيوتر بعد استلام المزامنة.','ok',{autoHide:false});
+  }else setStatus(kind==='debts'?'تم تسجيل الدين':'تم تسجيل التسديد','ok',{action:true});
+  await openSupplierLedgerMobile(activeSupplierId);await loadSuppliersMobile();
+ }catch(e){setStatus(e.message,'error')}
+}
 
 function populateSelectors(){
   // Preserve the user's current selection. Background synchronization must
