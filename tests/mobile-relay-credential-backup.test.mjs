@@ -57,20 +57,20 @@ test('Android WebView reads bearer tokens from native storage without persisting
   assert.match(activity, /onReceivedSslError\([\s\S]*?handler\?\.cancel\(\)/);
 });
 
-test('Android logout preserves pending outbox events and clears prior-user WebView storage after drain', async () => {
+test('Android logout preserves pending outbox events and local IndexedDB data', async () => {
   const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
   const mobile = await read('app/src/main/assets/mobile/mobile.js');
   assert.match(activity, /fun logout\(\): Boolean/);
   assert.match(activity, /cancelUniqueWork\("bazaar-relay-sync-now"\)/);
   assert.match(activity, /RelaySyncWorker\.KEY_QUEUE/);
   assert.match(activity, /if \(hasPendingEvents\)[\s\S]*?return false/);
-  assert.match(activity, /WebStorage\.getInstance\(\)\.deleteAllData\(\)/);
+  assert.doesNotMatch(activity, /WebStorage\.getInstance\(\)\.deleteAllData\(\)/);
   assert.match(activity, /remove\(RelaySyncWorker\.KEY_INBOX\)/);
-  assert.match(mobile, /const localPending=await all\('queue'\)/);
+  assert.match(mobile, /let localPending;[\s\S]*?localPending=await all\('queue'\)/);
   assert.match(mobile, /nativePending>0/);
   assert.match(mobile, /await syncQueue\(true\)/);
   assert.match(mobile, /window\.AndroidAuth\.logout\(\)/);
-  assert.match(mobile, /indexedDB\.deleteDatabase\(DB_NAME\)/);
+
 });
 
 test('Android cloud backup and device transfer exclude relay and legacy auth preferences', async () => {
@@ -135,4 +135,20 @@ test('offline encryption covers every mobile IndexedDB store and preserves the s
   }
   assert.match(mobile, /\{id,__bazaar_encrypted_v1:true,payload:ciphertext\}/);
   assert.match(mobile, /legacyRows=rawRows\.filter/);
+});
+
+test('mobile logout preserves the encrypted offline database and fails closed on queue read errors', async () => {
+  const mobile = await read('app/src/main/assets/mobile/mobile.js');
+  const start = mobile.indexOf("if($('logoutBtn')) $('logoutBtn').onclick=async()=>{");
+  const end = mobile.indexOf('// إصلاح 1:', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = mobile.slice(start, end);
+  assert.match(handler, /try\{localPending=await all\('queue'\)\}[\s\S]*?catch\{[\s\S]*?return;/);
+  assert.match(handler, /window\.AndroidAuth\.logout\(\)/);
+  assert.match(handler, /if\(loggedOut===false\)[\s\S]*?return;/);
+  assert.doesNotMatch(handler, /clearOfflineDatabaseForLogout|clearOfflineDataKey|indexedDB\.deleteDatabase/);
+  assert.doesNotMatch(handler, /all\('queue'\)\.catch\(\(\)=>\[\]\)/);
+  const drawerLogout = mobile.slice(mobile.indexOf("if(e.target.closest('#moreLogoutBtn'))"), mobile.indexOf("\n    }", mobile.indexOf("if(e.target.closest('#moreLogoutBtn'))")));
+  assert.match(drawerLogout, /\$\('logoutBtn'\)\?\.click\(\)/);
+  assert.doesNotMatch(drawerLogout, /localStorage\.removeItem|location\.reload/);
 });

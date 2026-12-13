@@ -4990,27 +4990,25 @@ async function initMobile(){
 
     if($('logoutBtn')) $('logoutBtn').onclick=async()=>{
       if(window.AndroidAuth?.logout){
-        const localPending=await all('queue').catch(()=>[]);
+        let localPending;
+        try{localPending=await all('queue')}
+        catch{
+          setStatus('تعذر التحقق من عمليات المزامنة؛ لم نسجل الخروج ولم نحذف بياناتك.','warn');
+          return;
+        }
         let nativePending=0;
         try{nativePending=Number(JSON.parse(window.AndroidAuth.getRelaySyncStatus?.()||'{}').queuedEvents)||0}catch{}
         if(localPending.length||nativePending>0){
           try{await syncQueue(true)}catch{}
           try{window.AndroidAuth.runRelaySyncNow?.()}catch{}
-          setStatus('توجد عمليات لم تكتمل مزامنتها. أبقينا الحساب والبيانات محفوظة؛ انتظر اكتمال المزامنة ثم أعد تسجيل الخروج.','warn');
+          setStatus('توجد تغييرات لم تكتمل مزامنتها. بياناتك محفوظة؛ أعد تسجيل الخروج بعد اكتمال المزامنة.','warn');
           return;
         }
-        document.body.style.pointerEvents='none';
-        const cacheCleared=await clearOfflineDatabaseForLogout();
-        if(!cacheCleared){
-          document.body.style.pointerEvents='';
-          setStatus('تعذر مسح قاعدة البيانات المحلية بأمان؛ لم نسجل الخروج ولم نمسح الجلسة.','warn');
-          return;
-        }
+        // Logout ends the session only. Keep IndexedDB and its Keystore key:
+        // cached business data must remain available offline after logout.
         const loggedOut=window.AndroidAuth.logout();
         if(loggedOut===false){
-          document.body.style.pointerEvents='';
-
-          setStatus('تعذر تسجيل الخروج بأمان لأن طابور المزامنة لم يفرغ بعد. أعد المحاولة بعد اكتمال المزامنة.','warn');
+          setStatus('تعذر تسجيل الخروج حالياً؛ بياناتك محفوظة. حاول مرة أخرى بعد اكتمال المزامنة.','warn');
           return;
         }
         localStorage.removeItem(TOKEN_KEY);
@@ -5162,8 +5160,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
     if(e.target.closest('#moreLogoutBtn')){
       e.preventDefault();close();
-      if(typeof $==='function') localStorage.removeItem(TOKEN_KEY);
-      location.reload();
+      // Route every logout entry point through the same safe native handler.
+      $('logoutBtn')?.click();
+      return;
     }
   });
 })();

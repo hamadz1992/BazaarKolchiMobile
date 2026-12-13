@@ -1054,8 +1054,8 @@ class MainActivity : AppCompatActivity() {
             getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
             Thread { RelayCredentialStore.logout(this@MainActivity) }.start()
             runOnUiThread {
-                // A new account must not inherit the previous account's offline cache.
-                android.webkit.WebStorage.getInstance().deleteAllData()
+                // Preserve WebView DOM storage and IndexedDB: logout ends the session,
+                // but cached business data remains available for offline use.
                 if (::webView.isInitialized) {
                     webView.clearCache(true)
                     webView.clearHistory()
