@@ -240,6 +240,8 @@ test('bootstrap rejects incomplete or empty product snapshots before replacing t
   assert.match(source, /data\?\.recordCounts\?\.products/);
   assert.match(source, /declaredProductCount!==data\.products\.length/);
   assert.match(source, /cachedProducts\.length>0&&data\.products\.length===0/);
+  assert.match(source, /const cachedProducts=await all\('products'\);/);
+  assert.doesNotMatch(source, /const cachedProducts=await all\('products'\)\.catch/);
   assert.match(source, /relaySnapshot\?\.complete!==true/);
   assert.match(source, /savedRelayCursor\?\.storeId[\s\S]*?relaySnapshot\.storeId/);
 });
