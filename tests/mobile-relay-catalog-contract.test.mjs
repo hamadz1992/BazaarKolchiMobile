@@ -243,8 +243,8 @@ test('Android debug APK workflow invokes Gradle through Bash on Linux runners', 
 
 test('sync safety build increments the Android install version', async () => {
   const gradle = await readFile(new URL('../app/build.gradle.kts', import.meta.url), 'utf8');
-  assert.match(gradle, /versionCode = 10/);
-  assert.match(gradle, /versionName = "2\.1\.3-fast-cache"/);
+  assert.match(gradle, /versionCode = 11/);
+  assert.match(gradle, /versionName = "2\.1\.4-fast-cache"/);
 });
 
 test('bootstrap rejects incomplete or empty product snapshots before replacing the offline catalogue', () => {
