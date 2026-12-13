@@ -6,10 +6,12 @@ on:
       - feature/supabase-mobile-sync
       - feature/supabase-mobile-cloud-mirror
       - feature/supabase-first-android-auth
+      - feat/android-device-scoped-passwords
   pull_request:
     branches:
       - main
       - feature/supabase-mobile-cloud-mirror
+      - feat/full-cloud-bootstrap-records
   workflow_dispatch:
 
 jobs:
