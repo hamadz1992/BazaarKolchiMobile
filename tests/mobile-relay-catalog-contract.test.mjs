@@ -236,6 +236,11 @@ test('product and customer edits are queued locally for Supabase relay instead o
   assert.match(source, /if\(route==='\/customers\/debts'\)return Array\.isArray\(state\.debtors\)/);
 });
 
+test('Android debug APK workflow invokes Gradle through Bash on Linux runners', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /run: bash \.\/gradlew --no-daemon assembleDebug/);
+});
+
 test('sync safety build increments the Android install version', async () => {
   const gradle = await readFile(new URL('../app/build.gradle.kts', import.meta.url), 'utf8');
   assert.match(gradle, /versionCode = 8/);
