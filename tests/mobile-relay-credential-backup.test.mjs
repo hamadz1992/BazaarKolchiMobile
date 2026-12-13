@@ -44,6 +44,17 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.doesNotMatch(worker + activity, /putString\(KEY_TOKEN|putString\(RelaySyncWorker\.KEY_TOKEN/);
 });
 
+test('Android WebView reads bearer tokens from native storage without persisting them in browser storage', async () => {
+  const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
+  const mobile = await read('app/src/main/assets/mobile/mobile.js');
+  assert.match(mobile, /function token\(\)[\s\S]*?window\.AndroidAuth\?\.getToken/);
+  assert.doesNotMatch(mobile, /localStorage\.setItem\(TOKEN_KEY,\s*nativeToken\)/);
+  assert.doesNotMatch(activity, /localStorage\.setItem\('bazaar_api_token'/);
+  assert.match(activity, /fun getToken\(\): String = RelayCredentialStore\.accessToken\(this@MainActivity\)/);
+  assert.match(activity, /MIXED_CONTENT_NEVER_ALLOW/);
+  assert.match(activity, /onReceivedSslError\([\s\S]*?handler\?\.cancel\(\)/);
+});
+
 test('Android cloud backup and device transfer exclude relay and legacy auth preferences', async () => {
   const legacy = await read('app/src/main/res/xml/backup_rules.xml');
   const modern = await read('app/src/main/res/xml/data_extraction_rules.xml');
