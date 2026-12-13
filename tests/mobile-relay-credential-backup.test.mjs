@@ -18,6 +18,10 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.match(credentialStore, /EXPECTED_RELAY_HOST = "sfkexloenuyjkofkrktl\.supabase\.co"/);
   assert.match(credentialStore, /parsed\.path == EXPECTED_RELAY_PATH/);
   assert.match(credentialStore, /AndroidKeyStore/);
+  assert.match(credentialStore, /fun accessToken\(context: Context\): String =\s*read\(context\)\?\.optString\("token"\)\.orEmpty\(\)/);
+  assert.doesNotMatch(credentialStore, /putString\("token", token\)/);
+  assert.match(activity, /fun getToken\(\): String = RelayCredentialStore\.accessToken\(this@MainActivity\)/);
+  assert.doesNotMatch(activity, /getSharedPreferences\("auth", MODE_PRIVATE\)\.edit\(\)\.putString\("token"/);
   assert.match(credentialStore, /AES\/GCM\/NoPadding/);
   assert.match(credentialStore, /GCMParameterSpec/);
   assert.match(credentialStore, /refreshToken/);
@@ -40,12 +44,13 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.doesNotMatch(worker + activity, /putString\(KEY_TOKEN|putString\(RelaySyncWorker\.KEY_TOKEN/);
 });
 
-test('Android cloud backup and device transfer exclude only the credential file', async () => {
+test('Android cloud backup and device transfer exclude relay and legacy auth preferences', async () => {
   const legacy = await read('app/src/main/res/xml/backup_rules.xml');
   const modern = await read('app/src/main/res/xml/data_extraction_rules.xml');
   assert.match(legacy, /domain="sharedpref" path="bazaar_relay_credentials\.xml"/);
-  assert.match(modern, /<cloud-backup>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"/);
-  assert.match(modern, /<device-transfer>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"/);
+  assert.match(legacy, /domain="sharedpref" path="auth\.xml"/);
+  assert.match(modern, /<cloud-backup>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"/);
+  assert.match(modern, /<device-transfer>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"/);
   assert.doesNotMatch(legacy, /bazaar_relay_worker\.xml/);
   assert.doesNotMatch(modern, /bazaar_relay_worker\.xml/);
 });
