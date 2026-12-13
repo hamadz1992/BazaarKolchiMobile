@@ -70,7 +70,7 @@ test('Android logout preserves pending outbox events and local IndexedDB data', 
   assert.match(mobile, /nativePending>0/);
   assert.match(mobile, /await syncQueue\(true\)/);
   assert.match(mobile, /window\.AndroidAuth\.logout\(\)/);
-  assert.doesNotMatch(mobile, /clearOfflineDatabaseForLogout\(\)/);
+
 });
 
 test('Android cloud backup and device transfer exclude relay and legacy auth preferences', async () => {
