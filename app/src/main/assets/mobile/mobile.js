@@ -1115,11 +1115,11 @@ async function bootstrap(force=false,silent=false){
         declaredProductCount!==data.products.length){
         throw new Error('لقطة المنتجات غير مكتملة أو عدد سجلاتها غير مطابق؛ تم الاحتفاظ بالنسخة المحلية.');
       }
-      const cachedProducts=await all('products').catch(()=>[]);
+      const cachedProducts=await all('products');
       if(cachedProducts.length>0&&data.products.length===0){
         throw new Error('رفض استبدال قائمة المنتجات المحلية بقائمة سحابية فارغة.');
       }
-      const savedRelayCursor=(await all('meta').catch(()=>[])).find(row=>row.id===RELAY_CURSOR_META_ID);
+      const savedRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
       if(savedRelayCursor?.storeId&&String(savedRelayCursor.storeId)!==String(relaySnapshot.storeId)){
         throw new Error('هوية المتجر في النسخة السحابية لا تطابق هوية البيانات المحلية.');
       }
