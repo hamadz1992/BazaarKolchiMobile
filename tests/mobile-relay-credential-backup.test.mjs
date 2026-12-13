@@ -136,3 +136,15 @@ test('offline encryption covers every mobile IndexedDB store and preserves the s
   assert.match(mobile, /\{id,__bazaar_encrypted_v1:true,payload:ciphertext\}/);
   assert.match(mobile, /legacyRows=rawRows\.filter/);
 });
+
+test('mobile logout ends the session before deleting encrypted offline data and fails closed on queue read errors', async () => {
+  const mobile = await read('app/src/main/assets/mobile/mobile.js');
+  const start = mobile.indexOf("if($('logoutBtn')) $('logoutBtn').onclick=async()=>{");
+  const end = mobile.indexOf('// إصلاح 1:', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = mobile.slice(start, end);
+  assert.match(handler, /try\{localPending=await all\('queue'\)\}[\s\S]*?catch\{[\s\S]*?return;/);
+  assert.ok(handler.indexOf('window.AndroidAuth.logout()') < handler.indexOf('clearOfflineDatabaseForLogout()'));
+  assert.match(handler, /if\(loggedOut===false\)[\s\S]*?return;/);
+  assert.doesNotMatch(handler, /all\('queue'\)\.catch\(\(\)=>\[\]\)/);
+});
