@@ -1054,8 +1054,11 @@ class MainActivity : AppCompatActivity() {
             // Invalidate the old session synchronously before showing login. Capture
             // its relay credentials first, then revoke that snapshot in the background.
             // A delayed network request must never clear credentials from a new login.
-            val credentialsToRevoke = RelayCredentialStore.logoutLocally(this@MainActivity)
-            getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").commit()
+            val credentialsToRevoke = try {
+                RelayCredentialStore.logoutLocally(this@MainActivity)
+            } catch (_: Exception) {
+                return false
+            }
             Thread { RelayCredentialStore.revoke(credentialsToRevoke) }.start()
             runOnUiThread {
                 // Preserve WebView DOM storage and IndexedDB: logout ends the session,
