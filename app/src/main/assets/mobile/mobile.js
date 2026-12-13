@@ -164,7 +164,11 @@ function token(){
   // On Android, keep the bearer token in native memory/Keystore-backed storage;
   // never persist it in WebView localStorage.
   if(window.AndroidAuth?.getToken){
-    try{return String(window.AndroidAuth.getToken()||'').trim()}catch{return ''}
+    try{
+      // Purge any plaintext bearer token written by older app versions.
+      localStorage.removeItem(TOKEN_KEY);
+      return String(window.AndroidAuth.getToken()||'').trim();
+    }catch{return ''}
   }
   return localStorage.getItem(TOKEN_KEY)||'';
 }
