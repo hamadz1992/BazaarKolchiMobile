@@ -66,7 +66,7 @@ test('Android logout preserves pending outbox events and local IndexedDB data', 
   assert.match(activity, /if \(hasPendingEvents\)[\s\S]*?return false/);
   assert.doesNotMatch(activity, /WebStorage\.getInstance\(\)\.deleteAllData\(\)/);
   assert.match(activity, /remove\(RelaySyncWorker\.KEY_INBOX\)/);
-  assert.match(mobile, /const localPending=await all\('queue'\)/);
+  assert.match(mobile, /let localPending;[\s\S]*?localPending=await all\('queue'\)/);
   assert.match(mobile, /nativePending>0/);
   assert.match(mobile, /await syncQueue\(true\)/);
   assert.match(mobile, /window\.AndroidAuth\.logout\(\)/);
