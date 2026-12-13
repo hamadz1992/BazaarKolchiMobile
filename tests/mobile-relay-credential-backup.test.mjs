@@ -56,6 +56,21 @@ test('Android WebView reads bearer tokens from native storage without persisting
   assert.match(activity, /onReceivedSslError\([\s\S]*?handler\?\.cancel\(\)/);
 });
 
+test('Android logout preserves pending outbox events and clears prior-user WebView storage after drain', async () => {
+  const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
+  const mobile = await read('app/src/main/assets/mobile/mobile.js');
+  assert.match(activity, /fun logout\(\): Boolean/);
+  assert.match(activity, /cancelUniqueWork\("bazaar-relay-sync-now"\)/);
+  assert.match(activity, /RelaySyncWorker\.KEY_QUEUE/);
+  assert.match(activity, /if \(hasPendingEvents\)[\s\S]*?return false/);
+  assert.match(activity, /WebStorage\.getInstance\(\)\.deleteAllData\(\)/);
+  assert.match(activity, /remove\(RelaySyncWorker\.KEY_INBOX\)/);
+  assert.match(mobile, /const localPending=await all\('queue'\)/);
+  assert.match(mobile, /nativePending>0/);
+  assert.match(mobile, /await syncQueue\(true\)/);
+  assert.match(mobile, /window\.AndroidAuth\.logout\(\)/);
+});
+
 test('Android cloud backup and device transfer exclude relay and legacy auth preferences', async () => {
   const legacy = await read('app/src/main/res/xml/backup_rules.xml');
   const modern = await read('app/src/main/res/xml/data_extraction_rules.xml');
