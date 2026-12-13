@@ -666,6 +666,14 @@ class MainActivity : AppCompatActivity() {
         manager.notify((System.currentTimeMillis() and 0x7fffffff).toInt(), notification)
     }
 
+    private fun isTrustedOfflineCryptoCall(): Boolean {
+        if (!::webView.isInitialized) return false
+        return try {
+            val uri = Uri.parse(webView.url ?: return false)
+            uri.scheme == "https" && uri.host == "appassets.androidplatform.net"
+        } catch (_: Exception) { false }
+    }
+
     private inner class AndroidAuthBridge {
         @JavascriptInterface
         fun showNativeLogin() {
@@ -674,6 +682,24 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getToken(): String = RelayCredentialStore.accessToken(this@MainActivity)
+
+        @JavascriptInterface
+        fun encryptOfflineRecord(storeName: String, recordId: String, plaintext: String): String {
+            if (!isTrustedOfflineCryptoCall() || plaintext.length > 2_000_000) return ""
+            return OfflineDataCipher.encrypt(this@MainActivity, storeName, recordId, plaintext).orEmpty()
+        }
+
+        @JavascriptInterface
+        fun decryptOfflineRecord(storeName: String, recordId: String, ciphertext: String): String {
+            if (!isTrustedOfflineCryptoCall() || ciphertext.length > 3_000_000) return ""
+            return OfflineDataCipher.decrypt(this@MainActivity, storeName, recordId, ciphertext).orEmpty()
+        }
+
+        @JavascriptInterface
+        fun clearOfflineDataKey(): Boolean {
+            if (!isTrustedOfflineCryptoCall()) return false
+            return OfflineDataCipher.deleteKey()
+        }
 
         @JavascriptInterface
         fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String, userId: String) {
