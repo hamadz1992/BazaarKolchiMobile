@@ -4339,7 +4339,7 @@ function renderSuppliersMobile(){
 async function loadSuppliersMobile(){
  try{
   let rows;
-  if(Array.isArray(state.suppliers)){
+  if(state.connection==='سحابي'&&Array.isArray(state.suppliers)){
     const debts=Array.isArray(state.supplierDebts)?state.supplierDebts:[];
     const payments=Array.isArray(state.supplierPayments)?state.supplierPayments:[];
     rows=state.suppliers.filter(x=>x.active!==false).map(supplier=>{
@@ -4363,7 +4363,20 @@ function exportSuppliersMobile(){
  rows.forEach(x=>lines.push([x.name,x.phone,Number(x.total_debt||0),Number(x.total_paid||0),Number(x.balance||0),Number(x.balance||0)>0?'عليه دين':'مسدد'].map(cell).join(';')));
  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});deliverFileMobile(blob,'الموردون-والأرصدة.csv');setStatus('تم تجهيز قائمة الموردين بصيغة Excel XLSX.','ok',{action:true});
 }
-async function addSupplierMobile(){const name=$('supplierName').value.trim();if(!name)return setStatus('أدخل اسم المورد','error');try{await api('/suppliers',{method:'POST',body:JSON.stringify({name,phone:$('supplierPhone').value.trim()})});$('supplierName').value='';$('supplierPhone').value='';setStatus('تمت إضافة المورد','ok',{action:true});await loadSuppliersMobile()}catch(e){setStatus(e.message,'error')}}
+async function addSupplierMobile(){
+ const name=$('supplierName').value.trim();if(!name)return setStatus('أدخل اسم المورد','error');
+ const id=uid(),operationId=uid(),phone=$('supplierPhone').value.trim();
+ try{
+  const result=await api('/suppliers',{method:'POST',body:JSON.stringify({id,operationId,name,phone})});
+  $('supplierName').value='';$('supplierPhone').value='';
+  if(result?.queued){
+    const row={id,name,phone,active:true,created_at:new Date().toISOString(),local_pending:true,relay_pending:true};
+    state.suppliers=[...(state.suppliers||[]).filter(x=>String(x.id)!==id),row];await put('suppliers',row);
+    setStatus('تم إرسال المورد للسحابة. سيظهر على الكمبيوتر بعد استلام المزامنة.','ok',{autoHide:false});
+  }else setStatus('تمت إضافة المورد','ok',{action:true});
+  await loadSuppliersMobile();
+ }catch(e){setStatus(e.message,'error')}
+}
 function renderSupplierLedgerMobile(){
   const x=window.mobileSupplierLedger;
   const q=($('supplierLedgerSearch')?.value||'').trim().toLocaleLowerCase('ar');
@@ -4378,7 +4391,7 @@ async function openSupplierLedgerMobile(id){
   activeSupplierId=id;
   try{
     let x;
-    if(Array.isArray(state.suppliers)){
+    if(state.connection==='سحابي'&&Array.isArray(state.suppliers)){
       const supplier=state.suppliers.find(row=>String(row.id)===String(id));
       if(!supplier)throw new Error('المورد غير موجود في بيانات المتجر السحابية.');
       const debts=(Array.isArray(state.supplierDebts)?state.supplierDebts:[])
@@ -4419,7 +4432,22 @@ function exportSupplierLedgerMobile(){
   deliverFileMobile(blob,fileName);
   setStatus(`تم تجهيز ${entries.length} حركة في كشف الحساب للتصدير.`,'ok',{action:true});
 }
-async function supplierTransactionMobile(kind){if(!activeSupplierId)return;const amount=Number($('supplierAmount').value);if(!(amount>0))return setStatus('أدخل مبلغاً صحيحاً','error');try{await api(`/suppliers/${encodeURIComponent(activeSupplierId)}/${kind}`,{method:'POST',body:JSON.stringify({amount,note:$('supplierNote').value.trim()})});$('supplierAmount').value='';$('supplierNote').value='';setStatus(kind==='debts'?'تم تسجيل الدين':'تم تسجيل التسديد','ok',{action:true});await openSupplierLedgerMobile(activeSupplierId);await loadSuppliersMobile()}catch(e){setStatus(e.message,'error')}}
+async function supplierTransactionMobile(kind){
+ if(!activeSupplierId)return;
+ const amount=Number($('supplierAmount').value);if(!(amount>0))return setStatus('أدخل مبلغاً صحيحاً','error');
+ const id=uid(),operationId=uid(),note=$('supplierNote').value.trim();
+ try{
+  const result=await api(`/suppliers/${encodeURIComponent(activeSupplierId)}/${kind}`,{method:'POST',body:JSON.stringify({id,operationId,amount,note})});
+  $('supplierAmount').value='';$('supplierNote').value='';
+  if(result?.queued){
+    const row={id,supplier_id:activeSupplierId,amount,note,status:'active',created_at:new Date().toISOString(),local_pending:true,relay_pending:true};
+    const store=kind==='debts'?'supplierDebts':'supplierPayments';
+    state[store]=[...(state[store]||[]).filter(x=>String(x.id)!==id),row];await put(store,row);
+    setStatus('تم إرسال الحركة للسحابة. ستظهر على الكمبيوتر بعد استلام المزامنة.','ok',{autoHide:false});
+  }else setStatus(kind==='debts'?'تم تسجيل الدين':'تم تسجيل التسديد','ok',{action:true});
+  await openSupplierLedgerMobile(activeSupplierId);await loadSuppliersMobile();
+ }catch(e){setStatus(e.message,'error')}
+}
 
 function populateSelectors(){
   // Preserve the user's current selection. Background synchronization must
