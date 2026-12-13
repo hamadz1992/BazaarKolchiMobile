@@ -1089,7 +1089,7 @@ async function api(path,options={}){
           return {...supplier,total_debt,total_paid,balance:Math.max(0,total_debt-total_paid)};
         });
       }
-      const supplierLedger=route.match(/^\\/suppliers\\/([^/]+)\\/ledger$/);
+      const supplierLedger=route.match(/^\/suppliers\/([^/]+)\/ledger$/);
       if(supplierLedger){
         const id=decodeURIComponent(supplierLedger[1]),supplier=(state.suppliers||[]).find(row=>String(row.id)===id&&row.active!==false);
         if(!supplier)return null;
