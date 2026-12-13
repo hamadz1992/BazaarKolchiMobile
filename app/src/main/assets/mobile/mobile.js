@@ -159,7 +159,19 @@ function setConnection(connection,online=true,reason='state-change'){
   renderOnline?.();
 }
 
-function token(){return DEMO_MODE?'demo-preview-session':(localStorage.getItem(TOKEN_KEY)||'')}
+function token(){
+  if(DEMO_MODE)return 'demo-preview-session';
+  // On Android, keep the bearer token in native memory/Keystore-backed storage;
+  // never persist it in WebView localStorage.
+  if(window.AndroidAuth?.getToken){
+    try{
+      // Purge any plaintext bearer token written by older app versions.
+      localStorage.removeItem(TOKEN_KEY);
+      return String(window.AndroidAuth.getToken()||'').trim();
+    }catch{return ''}
+  }
+  return localStorage.getItem(TOKEN_KEY)||'';
+}
 
 // Register Android FCM tokens directly with Supabase. The access token is the
 // existing short-lived mobile-sync-relay session token; no Firebase secret is shipped.
@@ -617,6 +629,21 @@ async function del(store,id){
     const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(id);
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
   });
+}
+
+async function clearOfflineDatabaseForLogout(){
+  if(DEMO_MODE)return true;
+  try{
+    const opened=await openDB();
+    opened.close();
+    dbPromise=null;
+    return await new Promise(resolve=>{
+      const request=indexedDB.deleteDatabase(DB_NAME);
+      request.onsuccess=()=>resolve(true);
+      request.onerror=()=>resolve(false);
+      request.onblocked=()=>resolve(false);
+    });
+  }catch{return false}
 }
 
 const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements'];
@@ -4647,13 +4674,7 @@ function seedDemoPreviewData(){
 
 async function initMobile(){
   try{
-    // Android owns authentication. The WebView never renders a second login form.
-    if(window.AndroidAuth?.getToken){
-      try{
-        const nativeToken=String(window.AndroidAuth.getToken()||'').trim();
-        if(nativeToken)localStorage.setItem(TOKEN_KEY,nativeToken);
-      }catch(error){console.warn('[BAZAAR-AUTH] Native session read failed:',error?.message||error)}
-    }
+    // Android owns authentication; token() reads the session from the native bridge.
     if(!token()){
       $('appView').hidden=true;
       if(window.AndroidAuth?.showNativeLogin){window.AndroidAuth.showNativeLogin();return;}
@@ -4856,7 +4877,37 @@ async function initMobile(){
     if($('createBackupBtn'))$('createBackupBtn').onclick=createBackupMobile;
     if($('saveBackupScheduleBtn'))$('saveBackupScheduleBtn').onclick=saveBackupScheduleMobile;
 
-    if($('logoutBtn')) $('logoutBtn').onclick=()=>{localStorage.removeItem(TOKEN_KEY);if(window.AndroidAuth?.logout){window.AndroidAuth.logout();return}location.reload()};
+    if($('logoutBtn')) $('logoutBtn').onclick=async()=>{
+      if(window.AndroidAuth?.logout){
+        const localPending=await all('queue').catch(()=>[]);
+        let nativePending=0;
+        try{nativePending=Number(JSON.parse(window.AndroidAuth.getRelaySyncStatus?.()||'{}').queuedEvents)||0}catch{}
+        if(localPending.length||nativePending>0){
+          try{await syncQueue(true)}catch{}
+          try{window.AndroidAuth.runRelaySyncNow?.()}catch{}
+          setStatus('توجد عمليات لم تكتمل مزامنتها. أبقينا الحساب والبيانات محفوظة؛ انتظر اكتمال المزامنة ثم أعد تسجيل الخروج.','warn');
+          return;
+        }
+        document.body.style.pointerEvents='none';
+        const cacheCleared=await clearOfflineDatabaseForLogout();
+        if(!cacheCleared){
+          document.body.style.pointerEvents='';
+          setStatus('تعذر مسح قاعدة البيانات المحلية بأمان؛ لم نسجل الخروج ولم نمسح الجلسة.','warn');
+          return;
+        }
+        const loggedOut=window.AndroidAuth.logout();
+        if(loggedOut===false){
+          document.body.style.pointerEvents='';
+
+          setStatus('تعذر تسجيل الخروج بأمان لأن طابور المزامنة لم يفرغ بعد. أعد المحاولة بعد اكتمال المزامنة.','warn');
+          return;
+        }
+        localStorage.removeItem(TOKEN_KEY);
+        return;
+      }
+      localStorage.removeItem(TOKEN_KEY);
+      location.reload();
+    };
     // إصلاح 1: navigator.onLine هو مجرد مؤشر لحالة واجهة الشبكة على الهاتف، وليس دليلًا
     // على أن كمبيوتر البازار متاح. أي حدث online/offline من WebView هو مجرد إشارة لإعادة
     // فحص الخادم الحقيقي عبر /api/health — الحكم النهائي دائمًا هو نتيجة هذا الفحص.
@@ -4878,14 +4929,6 @@ async function initMobile(){
   // Ignore navigator.onLine: the hotspot can have no Internet while the
   // Bazaar PC/API remains reachable over the local network.
 });
-    // Android native login is the only official login screen.
-    // Transfer its authenticated token into the WebView session and open the app directly.
-    if(window.AndroidAuth?.getToken){
-      try{
-        const nativeToken=String(window.AndroidAuth.getToken()||'').trim();
-        if(nativeToken)localStorage.setItem(TOKEN_KEY,nativeToken);
-      }catch{}
-    }
     if(token()){
       $('appView').hidden=false;
       try{

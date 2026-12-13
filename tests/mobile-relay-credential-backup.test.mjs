@@ -18,6 +18,11 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.match(credentialStore, /EXPECTED_RELAY_HOST = "sfkexloenuyjkofkrktl\.supabase\.co"/);
   assert.match(credentialStore, /parsed\.path == EXPECTED_RELAY_PATH/);
   assert.match(credentialStore, /AndroidKeyStore/);
+  assert.match(credentialStore, /fun accessToken\(context: Context\): String =\s*read\(context\)\?\.optString\("token"\)\.orEmpty\(\)/);
+  assert.doesNotMatch(credentialStore, /putString\("token", token\)/);
+  assert.match(activity, /fun getToken\(\): String = RelayCredentialStore\.accessToken\(this@MainActivity\)/);
+  assert.match(activity, /onCreate\(savedInstanceState: Bundle\?\)[\s\S]*?getSharedPreferences\("auth", MODE_PRIVATE\)\.edit\(\)\.remove\("token"\)/);
+  assert.doesNotMatch(activity, /getSharedPreferences\("auth", MODE_PRIVATE\)\.edit\(\)\.putString\("token"/);
   assert.match(credentialStore, /AES\/GCM\/NoPadding/);
   assert.match(credentialStore, /GCMParameterSpec/);
   assert.match(credentialStore, /refreshToken/);
@@ -40,12 +45,42 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.doesNotMatch(worker + activity, /putString\(KEY_TOKEN|putString\(RelaySyncWorker\.KEY_TOKEN/);
 });
 
-test('Android cloud backup and device transfer exclude only the credential file', async () => {
+test('Android WebView reads bearer tokens from native storage without persisting them in browser storage', async () => {
+  const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
+  const mobile = await read('app/src/main/assets/mobile/mobile.js');
+  assert.match(mobile, /function token\(\)[\s\S]*?window\.AndroidAuth\?\.getToken/);
+  assert.match(mobile, /localStorage\.removeItem\(TOKEN_KEY\)/);
+  assert.doesNotMatch(mobile, /localStorage\.setItem\(TOKEN_KEY,\s*nativeToken\)/);
+  assert.doesNotMatch(activity, /localStorage\.setItem\('bazaar_api_token'/);
+  assert.match(activity, /fun getToken\(\): String = RelayCredentialStore\.accessToken\(this@MainActivity\)/);
+  assert.match(activity, /MIXED_CONTENT_NEVER_ALLOW/);
+  assert.match(activity, /onReceivedSslError\([\s\S]*?handler\?\.cancel\(\)/);
+});
+
+test('Android logout preserves pending outbox events and clears prior-user WebView storage after drain', async () => {
+  const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
+  const mobile = await read('app/src/main/assets/mobile/mobile.js');
+  assert.match(activity, /fun logout\(\): Boolean/);
+  assert.match(activity, /cancelUniqueWork\("bazaar-relay-sync-now"\)/);
+  assert.match(activity, /RelaySyncWorker\.KEY_QUEUE/);
+  assert.match(activity, /if \(hasPendingEvents\)[\s\S]*?return false/);
+  assert.match(activity, /WebStorage\.getInstance\(\)\.deleteAllData\(\)/);
+  assert.match(activity, /remove\(RelaySyncWorker\.KEY_INBOX\)/);
+  assert.match(mobile, /const localPending=await all\('queue'\)/);
+  assert.match(mobile, /nativePending>0/);
+  assert.match(mobile, /await syncQueue\(true\)/);
+  assert.match(mobile, /window\.AndroidAuth\.logout\(\)/);
+  assert.match(mobile, /indexedDB\.deleteDatabase\(DB_NAME\)/);
+});
+
+test('Android cloud backup and device transfer exclude relay and legacy auth preferences', async () => {
   const legacy = await read('app/src/main/res/xml/backup_rules.xml');
   const modern = await read('app/src/main/res/xml/data_extraction_rules.xml');
   assert.match(legacy, /domain="sharedpref" path="bazaar_relay_credentials\.xml"/);
-  assert.match(modern, /<cloud-backup>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"/);
-  assert.match(modern, /<device-transfer>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"/);
+  assert.match(legacy, /domain="sharedpref" path="auth\.xml"/);
+  assert.match(legacy, /domain="root" path="app_webview\//);
+  assert.match(modern, /<cloud-backup>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"[\s\S]*?domain="root" path="app_webview\//);
+  assert.match(modern, /<device-transfer>[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"[\s\S]*?domain="root" path="app_webview\//);
   assert.doesNotMatch(legacy, /bazaar_relay_worker\.xml/);
   assert.doesNotMatch(modern, /bazaar_relay_worker\.xml/);
 });

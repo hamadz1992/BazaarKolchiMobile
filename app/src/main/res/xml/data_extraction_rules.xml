@@ -3,9 +3,13 @@
     <cloud-backup>
         <!-- Keep the durable queue, but never export bearer credentials. -->
         <exclude domain="sharedpref" path="bazaar_relay_credentials.xml" />
+        <exclude domain="sharedpref" path="auth.xml" />
+        <exclude domain="root" path="app_webview/" />
     </cloud-backup>
     <device-transfer>
         <!-- A restored device must obtain a fresh relay credential. -->
         <exclude domain="sharedpref" path="bazaar_relay_credentials.xml" />
+        <exclude domain="sharedpref" path="auth.xml" />
+        <exclude domain="root" path="app_webview/" />
     </device-transfer>
 </data-extraction-rules>

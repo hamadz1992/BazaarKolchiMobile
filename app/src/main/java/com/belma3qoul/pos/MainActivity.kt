@@ -150,6 +150,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Remove bearer tokens left by pre-Keystore app versions on every launch.
+        getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
+
         // Android 15+ enforces edge-to-edge for apps targeting SDK 35+.
         // Draw behind the system bars, then apply their insets to each native root.
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -575,7 +578,7 @@ class MainActivity : AppCompatActivity() {
                     btn.isEnabled = true
                     btn.text = "دخول"
                     if (successToken.isNotBlank()) {
-                        getSharedPreferences("auth", MODE_PRIVATE).edit().putString("token", successToken).apply()
+                        getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
                         scheduleRelaySync()
                         openWebView()
                     } else {
@@ -670,7 +673,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun getToken(): String = getSharedPreferences("auth", MODE_PRIVATE).getString("token", "") ?: ""
+        fun getToken(): String = RelayCredentialStore.accessToken(this@MainActivity)
 
         @JavascriptInterface
         fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String, userId: String) {
@@ -994,10 +997,52 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun logout() {
+        fun logout(): Boolean {
+            val manager = WorkManager.getInstance(applicationContext)
+            try {
+                manager.cancelUniqueWork("bazaar-relay-sync-now").result.get(5, TimeUnit.SECONDS)
+                manager.cancelUniqueWork("bazaar-relay-sync-periodic").result.get(5, TimeUnit.SECONDS)
+            } catch (_: Exception) {
+                scheduleRelaySync()
+                scheduleRelaySync(true)
+                return false
+            }
+
+            val workerPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            val hasPendingEvents = synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                val queued = try { org.json.JSONArray(workerPrefs.getString(RelaySyncWorker.KEY_QUEUE, "[]")) }
+                    catch (_: Exception) { org.json.JSONArray() }
+                if (queued.length() > 0) true
+                else {
+                    workerPrefs.edit()
+                        .remove(RelaySyncWorker.KEY_ACKS)
+                        .remove(RelaySyncWorker.KEY_INBOX)
+                        .remove(RelaySyncWorker.KEY_CURSOR)
+                        .remove(RelaySyncWorker.KEY_BOOTSTRAP_READY)
+                        .commit()
+                    false
+                }
+            }
+            if (hasPendingEvents) {
+                // Never discard an unsent sale or attribute it to a different user.
+                scheduleRelaySync()
+                scheduleRelaySync(true)
+                return false
+            }
+
             getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
             Thread { RelayCredentialStore.logout(this@MainActivity) }.start()
-            runOnUiThread { showLogin() }
+            runOnUiThread {
+                // A new account must not inherit the previous account's offline cache.
+                android.webkit.WebStorage.getInstance().deleteAllData()
+                if (::webView.isInitialized) {
+                    webView.clearCache(true)
+                    webView.clearHistory()
+                    webView.clearFormData()
+                }
+                showLogin()
+            }
+            return true
         }
 
         @JavascriptInterface
@@ -1098,13 +1143,9 @@ class MainActivity : AppCompatActivity() {
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
-        // The local Bazaar API intentionally uses HTTP on the LAN (for example
-        // http://10.x.x.x:8787), while the bundled WebView page is served from
-        // https://appassets.androidplatform.net. Chromium otherwise blocks these
-        // local API requests as Mixed Content. Android native discovery already
-        // establishes the local endpoint, so allow mixed content inside this
-        // dedicated app WebView; external/cloud endpoints should still use HTTPS.
-        webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        // The Android client is cloud-only; all remote API traffic must use HTTPS.
+        // Do not allow active or passive mixed content inside the trusted app origin.
+        webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         // The UI is served through WebViewAssetLoader; direct file:// access is
         // unnecessary and is disabled to reduce the impact of content injection.
         webView.settings.allowFileAccess = false
@@ -1196,6 +1237,16 @@ class MainActivity : AppCompatActivity() {
                 return url?.let { assetLoader.shouldInterceptRequest(Uri.parse(it)) }
             }
 
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: android.webkit.SslErrorHandler?,
+                error: android.net.http.SslError?
+            ) {
+                // Never allow a certificate error to be bypassed by the embedded browser.
+                handler?.cancel()
+                Log.e("BAZAAR-WEBVIEW", "SSL certificate error")
+            }
+
             override fun onReceivedError(
                 view: WebView?,
                 request: android.webkit.WebResourceRequest?,
@@ -1211,31 +1262,8 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 Log.i("BAZAAR-WEBVIEW", "page finished: ${url ?: "(null)"}")
 
-                // The native login is authoritative. Ensure its session reaches the
-                // WebView origin after the page has loaded; the JS bridge can be
-                // unavailable during the first document-start initialization.
-                val nativeToken = getSharedPreferences("auth", MODE_PRIVATE)
-                    .getString("token", "")?.trim().orEmpty()
-                if (nativeToken.isNotBlank()) {
-                    val escapedToken = JSONObject.quote(nativeToken)
-                    view?.evaluateJavascript(
-                        """
-                        (function () {
-                            try {
-                                var nativeToken = $escapedToken;
-                                if (localStorage.getItem('bazaar_api_token') !== nativeToken) {
-                                    localStorage.setItem('bazaar_api_token', nativeToken);
-                                    window.location.reload();
-                                }
-                            } catch (error) {
-                                console.error('[BAZAAR-AUTH] Native session handoff failed:', error);
-                            }
-                        })();
-                        """.trimIndent(),
-                        null
-                    )
-                }
-
+                // The bearer token is read on demand through the native bridge and is
+                // never copied into WebView localStorage.
                 // Keep WebView connection storage synchronized with native mode.
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                 val mode = prefs.getString(CONNECTION_MODE_KEY, "") ?: ""
