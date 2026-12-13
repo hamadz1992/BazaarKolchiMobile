@@ -159,7 +159,15 @@ function setConnection(connection,online=true,reason='state-change'){
   renderOnline?.();
 }
 
-function token(){return DEMO_MODE?'demo-preview-session':(localStorage.getItem(TOKEN_KEY)||'')}
+function token(){
+  if(DEMO_MODE)return 'demo-preview-session';
+  // On Android, keep the bearer token in native memory/Keystore-backed storage;
+  // never persist it in WebView localStorage.
+  if(window.AndroidAuth?.getToken){
+    try{return String(window.AndroidAuth.getToken()||'').trim()}catch{return ''}
+  }
+  return localStorage.getItem(TOKEN_KEY)||'';
+}
 
 // Register Android FCM tokens directly with Supabase. The access token is the
 // existing short-lived mobile-sync-relay session token; no Firebase secret is shipped.
@@ -4647,13 +4655,7 @@ function seedDemoPreviewData(){
 
 async function initMobile(){
   try{
-    // Android owns authentication. The WebView never renders a second login form.
-    if(window.AndroidAuth?.getToken){
-      try{
-        const nativeToken=String(window.AndroidAuth.getToken()||'').trim();
-        if(nativeToken)localStorage.setItem(TOKEN_KEY,nativeToken);
-      }catch(error){console.warn('[BAZAAR-AUTH] Native session read failed:',error?.message||error)}
-    }
+    // Android owns authentication; token() reads the session from the native bridge.
     if(!token()){
       $('appView').hidden=true;
       if(window.AndroidAuth?.showNativeLogin){window.AndroidAuth.showNativeLogin();return;}
@@ -4878,14 +4880,6 @@ async function initMobile(){
   // Ignore navigator.onLine: the hotspot can have no Internet while the
   // Bazaar PC/API remains reachable over the local network.
 });
-    // Android native login is the only official login screen.
-    // Transfer its authenticated token into the WebView session and open the app directly.
-    if(window.AndroidAuth?.getToken){
-      try{
-        const nativeToken=String(window.AndroidAuth.getToken()||'').trim();
-        if(nativeToken)localStorage.setItem(TOKEN_KEY,nativeToken);
-      }catch{}
-    }
     if(token()){
       $('appView').hidden=false;
       try{
