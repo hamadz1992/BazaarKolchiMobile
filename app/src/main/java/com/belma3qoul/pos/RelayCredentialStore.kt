@@ -147,8 +147,26 @@ object RelayCredentialStore {
     fun accessToken(context: Context): String =
         read(context)?.optString("token").orEmpty()
 
-    fun logout(context: Context) {
+    /**
+     * Ends the local session synchronously and returns an immutable snapshot
+     * used only for best-effort server-side revocation.
+     */
+    fun logoutLocally(context: Context): JSONObject? {
         val credentials = read(context)
+        val credentialsCleared = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().remove(KEY_BLOB).commit()
+        val legacyCleared = context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+            .edit().remove("token").commit()
+        if (!credentialsCleared || !legacyCleared) {
+            // Fail closed: do not proceed as if logout completed when local
+            // credential invalidation could not be persisted.
+            throw IllegalStateException("Could not clear local session credentials")
+        }
+        return credentials
+    }
+
+    /** Best-effort revocation using only the pre-logout credential snapshot. */
+    fun revoke(credentials: JSONObject?) {
         try {
             if (credentials != null) {
                 val relayUrl = credentials.optString("relayUrl")
@@ -163,14 +181,19 @@ object RelayCredentialStore {
                         setRequestProperty("Authorization", "Bearer " + token)
                     }
                     try {
-                        connection.outputStream.use { it.write(JSONObject().put("action", "logout").toString().toByteArray(Charsets.UTF_8)) }
+                        connection.outputStream.use {
+                            it.write(JSONObject().put("action", "logout").toString().toByteArray(Charsets.UTF_8))
+                        }
                         connection.responseCode
                     } finally { connection.disconnect() }
                 }
             }
         } catch (_: Exception) { }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_BLOB).commit()
-        context.getSharedPreferences("auth", Context.MODE_PRIVATE).edit().remove("token").commit()
+    }
+
+    /** Backward-compatible helper for non-UI callers. */
+    fun logout(context: Context) {
+        revoke(logoutLocally(context))
     }
 
     fun read(context: Context): JSONObject? {
