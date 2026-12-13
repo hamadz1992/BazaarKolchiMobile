@@ -102,3 +102,37 @@ test('Android cloud settings are pinned to Supabase and ignore legacy tunnel URL
   assert.match(mobile, /SUPABASE_RELAY_API_BASE='https:\/\/sfkexloenuyjkofkrktl\.supabase\.co\/functions\/v1\/mobile-sync-relay\/api'/);
   assert.doesNotMatch(html, /id="cloudApiInput"/);
 });
+
+
+test('IndexedDB records are AES-GCM encrypted by a device-bound Android Keystore key', async () => {
+  const mobile = await read('app/src/main/assets/mobile/mobile.js');
+  const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
+  const cipher = await read('app/src/main/java/com/belma3qoul/pos/OfflineDataCipher.kt');
+  assert.match(cipher, /AndroidKeyStore/);
+  assert.match(cipher, /AES\/GCM\/NoPadding/);
+  assert.match(cipher, /\.setKeySize\(256\)/);
+  assert.match(cipher, /updateAAD\(aad\(storeName, recordId\)\)/);
+  assert.match(cipher, /deleteKey\(\)/);
+  assert.match(activity, /fun encryptOfflineRecord\(/);
+  assert.match(activity, /fun decryptOfflineRecord\(/);
+  assert.match(activity, /fun clearOfflineDataKey\(\): Boolean/);
+  assert.match(activity, /isTrustedOfflineCryptoCall\(\)/);
+  assert.match(mobile, /IDBObjectStore\.prototype\.put/);
+  assert.match(mobile, /IDBRequest\.prototype,'result'/);
+  assert.match(mobile, /refusing plaintext IndexedDB write/);
+  assert.match(mobile, /migrateLegacyOfflineRecords/);
+  assert.match(mobile, /offline-encryption-v1/);
+  assert.match(mobile, /clearOfflineDataKey/);
+});
+
+test('offline encryption covers every mobile IndexedDB store and preserves the stable record key only', async () => {
+  const mobile = await read('app/src/main/assets/mobile/mobile.js');
+  const cipher = await read('app/src/main/java/com/belma3qoul/pos/OfflineDataCipher.kt');
+  const stores = ['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns'];
+  for (const store of stores) {
+    assert.match(mobile, new RegExp(`['"]${store}['"]`));
+    assert.match(cipher, new RegExp(`"${store}"`));
+  }
+  assert.match(mobile, /\{id,__bazaar_encrypted_v1:true,payload:ciphertext\}/);
+  assert.match(mobile, /legacyRows=rawRows\.filter/);
+});
