@@ -48,6 +48,7 @@ test('Android WebView reads bearer tokens from native storage without persisting
   const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
   const mobile = await read('app/src/main/assets/mobile/mobile.js');
   assert.match(mobile, /function token\(\)[\s\S]*?window\.AndroidAuth\?\.getToken/);
+  assert.match(mobile, /localStorage\.removeItem\(TOKEN_KEY\)/);
   assert.doesNotMatch(mobile, /localStorage\.setItem\(TOKEN_KEY,\s*nativeToken\)/);
   assert.doesNotMatch(activity, /localStorage\.setItem\('bazaar_api_token'/);
   assert.match(activity, /fun getToken\(\): String = RelayCredentialStore\.accessToken\(this@MainActivity\)/);
