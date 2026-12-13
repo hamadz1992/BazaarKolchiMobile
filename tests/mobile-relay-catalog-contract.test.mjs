@@ -236,6 +236,14 @@ test('product and customer edits are queued locally for Supabase relay instead o
   assert.match(source, /if\(route==='\/customers\/debts'\)return Array\.isArray\(state\.debtors\)/);
 });
 
+test('bootstrap rejects incomplete or empty product snapshots without clearing the offline catalogue', () => {
+  assert.match(source, /data\.recordCounts\?\.products/);
+  assert.match(source, /declaredProductCount!==data\.products\.length/);
+  assert.match(source, /cachedProducts\.length>0&&data\.products\.length===0/);
+  assert.match(source, /relaySnapshot\?\.complete!==true/);
+  assert.match(source, /savedRelayCursor\?\.storeId[\s\S]*?relaySnapshot\.storeId/);
+});
+
 test('bootstrap snapshots preserve pending local product and customer edits until relay confirmation', () => {
   assert.ok(source.includes('async function mergeBootstrapWithPendingLocalRows(data)'));
   assert.ok(source.includes('row.local_pending===true||row.relay_pending===true'));
