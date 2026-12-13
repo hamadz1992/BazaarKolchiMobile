@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity() {
     private var apiUrl = ""
     private var discoveryLock = Any()
     private lateinit var webView: WebView
+    private var webViewRetired = false
     private var pendingCameraRequest: PermissionRequest? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var nativeBarcodeScanner: NativeBarcodeScanner? = null
@@ -179,7 +180,7 @@ class MainActivity : AppCompatActivity() {
         showLogin()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (!::webView.isInitialized) {
+                if (!::webView.isInitialized || webViewRetired) {
                     finish()
                     return
                 }
@@ -456,8 +457,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLogin() {
-        if (::webView.isInitialized) {
-            webView.evaluateJavascript("localStorage.removeItem('bazaar_api_token');localStorage.removeItem('bazaar_current_user');", null)
+        // Destroy the signed-out page so its timers cannot keep running next to
+        // the page created by the following login. IndexedDB is not touched.
+        if (::webView.isInitialized && !webViewRetired) {
+            webViewRetired = true
+            val retired = webView
+            retired.evaluateJavascript("localStorage.removeItem('bazaar_api_token');localStorage.removeItem('bazaar_current_user');") {
+                (retired.parent as? android.view.ViewGroup)?.removeView(retired)
+                retired.destroy()
+            }
         }
         setContentView(R.layout.login_screen)
         findViewById<TextView>(R.id.login_version).text =
@@ -1171,6 +1179,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openWebView() {
         webView = WebView(this)
+        webViewRetired = false
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         // The Android client is cloud-only; all remote API traffic must use HTTPS.
@@ -1298,6 +1307,13 @@ class MainActivity : AppCompatActivity() {
                     trustedOfflineCryptoOrigin.set(false)
                     Log.e("BAZAAR-WEBVIEW", "main-frame load failed: ${error?.errorCode} ${error?.description} url=${request.url}")
                 }
+            }
+
+            // Page scripts read the encrypted cache before onPageFinished, so the
+            // trust decision must already be made when the page starts.
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                trustedOfflineCryptoOrigin.set(url != null && isTrustedAppAsset(Uri.parse(url)))
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -1442,7 +1458,7 @@ class MainActivity : AppCompatActivity() {
             destroy()
         }
         activePdfPrintWebView = null
-        if (::webView.isInitialized) {
+        if (::webView.isInitialized && !webViewRetired) {
             webView.webChromeClient = null
             webView.stopLoading()
             webView.destroy()

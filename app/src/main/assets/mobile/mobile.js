@@ -758,10 +758,27 @@ async function clearOfflineDatabaseForLogout(){
 }
 
 const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements'];
+// Replace a cached store in ONE transaction: if any write fails or the page is
+// closed midway, IndexedDB rolls back and the previous rows stay intact.
 async function replaceCacheRows(store,rows){
-  if(!Array.isArray(rows))return;
-  await clear(store);
-  for(const row of rows)if(row&&row.id!=null)await put(store,{...row,id:row.id});
+  if(DEMO_MODE||!Array.isArray(rows))return;
+  if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB replace.');
+  const db=await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(store,'readwrite');
+    const fail=error=>reject(error||tx.error||new Error(`IndexedDB replace failed: ${store}`));
+    tx.oncomplete=resolve;
+    tx.onerror=()=>fail();
+    tx.onabort=()=>fail();
+    try{
+      const target=tx.objectStore(store);
+      target.clear();
+      for(const row of rows)if(row&&row.id!=null)target.put(recordWithKey({...row,id:row.id}));
+    }catch(error){
+      try{tx.abort()}catch{}
+      fail(error);
+    }
+  });
 }
 function bootstrapRowMatchesPendingEdit(store,serverRow,localRow){
   const fields=store==='products'
@@ -912,7 +929,8 @@ async function incrementalRefresh(silent=true){
   bootstrapBusy=true;
   try{
     const data=await api(`/mobile/bootstrap?since=${encodeURIComponent(since)}&limit=1000`,{preserveConnection:true,timeoutMs:15000});
-    if(data?.fullSyncRequired){await bootstrap(true,silent);return true;}
+    // bootstrap() ignores calls while busy, so release the flag before delegating.
+    if(data?.fullSyncRequired){bootstrapBusy=false;await bootstrap(true,silent);return true;}
     await applyMobileChanges(data);
     renderAll();
     return true;
@@ -5070,10 +5088,13 @@ async function initMobile(){
         }
       }catch{}
       showScreen('homeScreen',false);
-      await loadLocal();
+      // A cache read problem must not stop the cloud refresh below.
+      await loadLocal().catch(error=>console.warn('[BAZAAR-CACHE] Local load failed:',error?.message||error));
       if(DEMO_MODE){seedDemoPreviewData();showScreen('homeScreen',false);renderAll();}
       else {
-      renderAll();await bootstrap(); await applyPendingRelayInbox(200); await loadShopHeader();
+      renderAll();
+      if(!(state.products||[]).length)setStatus('جارٍ تحميل البيانات…','ok');
+      await bootstrap(); renderAll(); await applyPendingRelayInbox(200); await loadShopHeader();
       // تحديث تدريجي سريع، مع جلب لقطة كاملة دوريًا كشبكة أمان:
       // بعض تعديلات سطح المكتب قد لا تظهر في سجل /mobile/changes.
       let lastFullSnapshotAt=Date.now();
@@ -5089,9 +5110,9 @@ async function initMobile(){
               await bootstrap(true,true);
               await refreshActiveScreenMobile();
               lastFullSnapshotAt=Date.now();
-            }else{
-              await incrementalRefresh(true);
             }
+            // No incremental call here: the cloud answers it with a full snapshot,
+            // so polling it every 2 seconds only re-downloaded the whole store.
             if(Date.now()-lastRelayPullAt>=5000){
               await pullRelayInbox();
               lastRelayPullAt=Date.now();
