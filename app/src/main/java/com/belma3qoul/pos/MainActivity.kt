@@ -575,7 +575,7 @@ class MainActivity : AppCompatActivity() {
                     btn.isEnabled = true
                     btn.text = "دخول"
                     if (successToken.isNotBlank()) {
-                        getSharedPreferences("auth", MODE_PRIVATE).edit().putString("token", successToken).apply()
+                        getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
                         scheduleRelaySync()
                         openWebView()
                     } else {
@@ -670,7 +670,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun getToken(): String = getSharedPreferences("auth", MODE_PRIVATE).getString("token", "") ?: ""
+        fun getToken(): String = RelayCredentialStore.accessToken(this@MainActivity)
 
         @JavascriptInterface
         fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String, userId: String) {
@@ -1214,8 +1214,7 @@ class MainActivity : AppCompatActivity() {
                 // The native login is authoritative. Ensure its session reaches the
                 // WebView origin after the page has loaded; the JS bridge can be
                 // unavailable during the first document-start initialization.
-                val nativeToken = getSharedPreferences("auth", MODE_PRIVATE)
-                    .getString("token", "")?.trim().orEmpty()
+                val nativeToken = RelayCredentialStore.accessToken(this@MainActivity).trim()
                 if (nativeToken.isNotBlank()) {
                     val escapedToken = JSONObject.quote(nativeToken)
                     view?.evaluateJavascript(
