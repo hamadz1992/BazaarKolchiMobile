@@ -4,7 +4,7 @@
  */
 const DEMO_MODE=new URLSearchParams(location.search).get('demo')==='1'||location.hostname==='mobile-ui-preview-production.up.railway.app';
 const DB_NAME='bazaar-mobile-clean-v1';
-const DB_VERSION=4;
+const DB_VERSION=5;
 const $=id=>document.getElementById(id);
 
 const API_KEY='bazaar_api_url';
@@ -571,7 +571,7 @@ function fixScannerInput(id){
  * This avoids the old object-store keyPath mismatch and the
  * "key path did not yield a value" error.
  */
-const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns'];
+const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes'];
 let dbPromise=null;
 let offlineDataCryptoFailure=false;
 const encryptedStoreNames=new Set(DB_STORES);
@@ -759,7 +759,7 @@ async function clearOfflineDatabaseForLogout(){
   }catch{return false}
 }
 
-const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements'];
+const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes'];
 // Replace a cached store in ONE transaction: if any write fails or the page is
 // closed midway, IndexedDB rolls back and the previous rows stay intact.
 async function replaceCacheRows(store,rows){
