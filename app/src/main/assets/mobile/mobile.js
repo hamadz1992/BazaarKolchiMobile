@@ -631,6 +631,21 @@ async function del(store,id){
   });
 }
 
+async function clearOfflineDatabaseForLogout(){
+  if(DEMO_MODE)return true;
+  try{
+    const opened=await openDB();
+    opened.close();
+    dbPromise=null;
+    return await new Promise(resolve=>{
+      const request=indexedDB.deleteDatabase(DB_NAME);
+      request.onsuccess=()=>resolve(true);
+      request.onerror=()=>resolve(false);
+      request.onblocked=()=>resolve(false);
+    });
+  }catch{return false}
+}
+
 const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements'];
 async function replaceCacheRows(store,rows){
   if(!Array.isArray(rows))return;
@@ -4873,8 +4888,17 @@ async function initMobile(){
           setStatus('توجد عمليات لم تكتمل مزامنتها. أبقينا الحساب والبيانات محفوظة؛ انتظر اكتمال المزامنة ثم أعد تسجيل الخروج.','warn');
           return;
         }
+        document.body.style.pointerEvents='none';
+        const cacheCleared=await clearOfflineDatabaseForLogout();
+        if(!cacheCleared){
+          document.body.style.pointerEvents='';
+          setStatus('تعذر مسح قاعدة البيانات المحلية بأمان؛ لم نسجل الخروج ولم نمسح الجلسة.','warn');
+          return;
+        }
         const loggedOut=window.AndroidAuth.logout();
         if(loggedOut===false){
+          document.body.style.pointerEvents='';
+
           setStatus('تعذر تسجيل الخروج بأمان لأن طابور المزامنة لم يفرغ بعد. أعد المحاولة بعد اكتمال المزامنة.','warn');
           return;
         }
