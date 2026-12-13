@@ -578,6 +578,7 @@ const nativeObjectStorePut=IDBObjectStore.prototype.put;
 const nativeObjectStoreAdd=IDBObjectStore.prototype.add;
 
 function encryptOfflineRecord(storeName,record){
+  if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing further IndexedDB access.');
   if(!record||typeof record!=='object'||Array.isArray(record)||record.id===undefined||record.id===null)
     throw new Error('Offline record has no stable key.');
   if(record.__bazaar_encrypted_v1===true)return record;
@@ -707,6 +708,7 @@ async function put(store,value){
 }
 async function clear(store){
   if(DEMO_MODE)return;
+  if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB clear.');
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(store,'readwrite');tx.objectStore(store).clear();
@@ -718,12 +720,16 @@ async function all(store){
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const request=db.transaction(store,'readonly').objectStore(store).getAll();
-    request.onsuccess=()=>resolve(request.result||[]);
+    request.onsuccess=()=>{
+      if(offlineDataCryptoFailure)return reject(new Error('Offline data could not be authenticated; records were not returned.'));
+      resolve(request.result||[]);
+    };
     request.onerror=()=>reject(request.error);
   });
 }
 async function del(store,id){
   if(DEMO_MODE)return;
+  if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB delete.');
   const db=await openDB();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(id);
