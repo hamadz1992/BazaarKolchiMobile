@@ -1116,7 +1116,9 @@ async function bootstrap(force=false,silent=false){
     const previousCursor=await getSyncCursor();
     const cachedSales=await all('sales').catch(()=>[]);
     const previousSaleIds=new Set([...(state.sales||[]),...(cachedSales||[])].map(x=>String(x?.id??'' )).filter(Boolean));
+    const downloadStartedAt=performance.now();
     const data=await api('/mobile/bootstrap?limit=500',{preserveConnection:true,timeoutMs:15000});
+    logTiming('download',downloadStartedAt,CACHE_DATA_STORES.reduce((n,s)=>n+(Array.isArray(data?.[s])?data[s].length:0),0));
     const valid=CACHE_DATA_STORES.some(s=>Array.isArray(data?.[s]));
     if(!valid)throw new Error('استجابة البيانات من الخادم غير صالحة.');
     // A products array is an instruction to replace the local catalogue. Accept
@@ -1156,7 +1158,9 @@ async function bootstrap(force=false,silent=false){
     // Windows snapshot must not erase an offline product/customer change.
     const mergedData=await mergeBootstrapWithPendingLocalRows(data);
     state={...state,...mergedData};
+    const writeStartedAt=performance.now();
     await cacheBootstrapData(mergedData);
+    logTiming('cache-write',writeStartedAt);
     // A first-time relay cursor is valid only when the server supplies a
     // coordinated, complete historical snapshot and its matching relay
     // high-water sequence. A timestamp-only bootstrap is not such a boundary.
@@ -1192,6 +1196,7 @@ async function bootstrap(force=false,silent=false){
     await reconcileLocalReferences().catch(()=>{});
     if(!silent)setStatus('تم تحديث البيانات','ok',{action:true});
   }catch(e){
+    console.warn('[BAZAAR-TIMING] bootstrap failed:',e?.message||e);
     await loadLocal().catch(()=>{});
     const reachable=await recoverConnection('bootstrap-failed');
     if(!silent)setStatus(reachable?'تم الحفاظ على الاتصال بالخادم.':'لا يمكن الوصول للخادم — تم تشغيل البيانات المحلية.','warn');
@@ -1253,8 +1258,14 @@ async function applyNativeRelayAcknowledgements(){
     return applied;
   }catch{return 0}
 }
+// Timing lines only: stage name, milliseconds and row count. No business data.
+function logTiming(stage,startedAt,rows){
+  console.log(`[BAZAAR-TIMING] ${stage}: ${Math.round(performance.now()-startedAt)} ms${rows===undefined?'':`, rows=${rows}`}`);
+}
 async function loadLocal(){
+  const startedAt=performance.now();
   for(const s of CACHE_DATA_STORES)state[s]=await all(s);
+  logTiming('cache-read',startedAt,CACHE_DATA_STORES.reduce((n,s)=>n+(state[s]||[]).length,0));
   await applyNativeRelayAcknowledgements();
   await importNativeRelayInbox();
 }
