@@ -148,4 +148,7 @@ test('mobile logout preserves the encrypted offline database and fails closed on
   assert.match(handler, /if\(loggedOut===false\)[\s\S]*?return;/);
   assert.doesNotMatch(handler, /clearOfflineDatabaseForLogout|clearOfflineDataKey|indexedDB\.deleteDatabase/);
   assert.doesNotMatch(handler, /all\('queue'\)\.catch\(\(\)=>\[\]\)/);
+  const drawerLogout = mobile.slice(mobile.indexOf("if(e.target.closest('#moreLogoutBtn'))"), mobile.indexOf("\n    }", mobile.indexOf("if(e.target.closest('#moreLogoutBtn'))")));
+  assert.match(drawerLogout, /\$\('logoutBtn'\)\?\.click\(\)/);
+  assert.doesNotMatch(drawerLogout, /localStorage\.removeItem|location\.reload/);
 });
