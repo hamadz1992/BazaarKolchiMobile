@@ -355,7 +355,7 @@ test('expenses and returns use the relay queue, and a refused event does not blo
   assert.match(source, /if\(!direct\)\{/);
   const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
   assert.match(worker, /while \(queue\.length\(\) > deferred\)/);
-  assert.match(worker, /if \(!refused\) return@withContext Result\.retry\(\)/);
+  assert.match(worker, /if \(!refused\) \{[\s\S]*?appendNeedsRetry = true[\s\S]*?break/);
 });
 
 
