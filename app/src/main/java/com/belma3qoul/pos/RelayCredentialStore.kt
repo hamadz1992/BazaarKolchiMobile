@@ -217,7 +217,8 @@ object RelayCredentialStore {
                 credentials.optString("expiresAt").isBlank() ||
                 credentials.optString("refreshToken").isBlank() ||
                 credentials.optString("storeId").isBlank() ||
-                credentials.optString("deviceId").isBlank()) {
+                credentials.optString("deviceId").isBlank() ||
+                credentials.optString("userId").isBlank()) {
                 throw IllegalStateException("Incomplete relay credential")
             }
             credentials
