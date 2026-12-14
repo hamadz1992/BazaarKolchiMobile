@@ -1318,8 +1318,16 @@ async function loadLocal(){
 
 async function enqueue(entityType,payload){
   if(DEMO_MODE)throw new Error('هذه معاينة ببيانات وهمية؛ الحفظ والمزامنة معطّلان.');
-  const accountId=String(state.user?.id||'');
-  if(!accountId)throw new Error('تعذر ربط العملية بالحساب الحالي؛ سجّل الدخول مجدداً قبل الحفظ.');
+  const cloudRoute=connectionMode()==='cloud'||
+    (activeApiBase&&normalizeApi(activeApiBase)===normalizeApi(configuredCloudApi()));
+  const relayAuth=cloudRoute?await getRelayToken().catch(()=>null):null;
+  const relayMeta=cloudRoute?(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID):null;
+  if(cloudRoute&&state.user?.id&&relayAuth?.userId&&String(state.user.id)!==String(relayAuth.userId))
+    throw new Error('حساب الجلسة لا يطابق حساب اعتماد المزامنة؛ حدّث الجلسة قبل حفظ العملية.');
+  const accountId=cloudRoute
+    ?String(relayAuth?.userId||state.user?.id||relayMeta?.userId||'')
+    :String(state.user?.id||'');
+  if(!accountId)throw new Error('تعذر ربط العملية بالحساب الحالي؛ اتصل بالحساب نفسه ثم أعد المحاولة.');
   const row={id:uid(),entityType,payload,accountId,createdAt:new Date().toISOString(),deviceId:deviceId()};
   await put('queue',row);return row;
 }
@@ -2469,7 +2477,11 @@ async function syncQueue(silent=false){
   // 400s and can mask the durable native relay outbox.
   const cloudRoute=connectionMode()==='cloud' ||
     (activeApiBase && normalizeApi(activeApiBase)===normalizeApi(configuredCloudApi()));
-  const currentAccountId=String(state.user?.id||'');
+  const relayAuth=cloudRoute?await getRelayToken().catch(()=>null):null;
+  const relayMeta=cloudRoute?(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID):null;
+  const currentAccountId=cloudRoute
+    ?String(relayAuth?.userId||state.user?.id||relayMeta?.userId||'')
+    :String(state.user?.id||'');
   for(const row of rows){
     if(!row.accountId){
       lastRelayQueueDiagnostic='account_unbound';
