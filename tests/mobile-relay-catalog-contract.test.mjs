@@ -358,3 +358,14 @@ test('expenses and returns use the relay queue, and a refused event does not blo
   assert.match(worker, /while \(queue\.length\(\) > deferred\)/);
   assert.match(worker, /if \(!refused\) return@withContext Result\.retry\(\)/);
 });
+
+
+test('mobile outbox operations remain bound to the account that created them', async () => {
+  assert.match(source, /accountId,createdAt/);
+  assert.match(source, /queuedAccountId!==userId/);
+  assert.match(source, /lastRelayQueueDiagnostic='account_mismatch'/);
+  const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
+  assert.match(worker, /event\.optString\("actor_user_id"\) != authenticatedUserId/);
+  const credentials = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt', import.meta.url), 'utf8');
+  assert.match(credentials, /credentials\.optString\("userId"\)\.isBlank\(\)/);
+});
