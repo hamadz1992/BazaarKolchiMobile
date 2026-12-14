@@ -1296,7 +1296,7 @@ async function bootstrap(force=false,silent=false){
       'reports.view':['debtors'],
       'expenses.view':['expenses','suppliers','supplierDebts','supplierPayments']
     };
-    const clearStores=identityChanged?[...CACHE_DATA_STORES]:Object.entries(permissionStores)
+    const clearStores=identityChanged?[]:Object.entries(permissionStores)
       .filter(([permission])=>Array.isArray(data.permissions)&&!permissions.includes(permission))
       .flatMap(([,stores])=>stores);
     for(const store of clearStores)if(Array.isArray(mergedData[store]))mergedData[store]=[];
