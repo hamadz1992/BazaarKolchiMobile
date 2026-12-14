@@ -1267,7 +1267,7 @@ async function bootstrap(force=false,silent=false){
       'customers.view':['customers','customerPayments'],
       'sales.view':['sales','returns','payments'],
       'reports.view':['debtors'],
-      'expenses.view':['expenses']
+      'expenses.view':['expenses','suppliers','supplierDebts','supplierPayments']
     };
     const clearStores=Object.entries(permissionStores)
       .filter(([permission])=>Array.isArray(data.permissions)&&!permissions.includes(permission))
@@ -1281,6 +1281,7 @@ async function bootstrap(force=false,silent=false){
       Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
       ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
     const nextState={...state,...mergedData};
+    for(const store of clearStores)if(Array.isArray(nextState[store]))nextState[store]=[];
     if(Array.isArray(data.permissions)){
       if(!permissions.includes('products.view')){nextState.products=[];nextState.favorites=[];}
       if(!permissions.includes('customers.view'))nextState.customers=[];
