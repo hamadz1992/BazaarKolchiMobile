@@ -136,6 +136,7 @@ object RelayCredentialStore {
                 .put("expiresAt", refreshed.optString("expiresAt"))
                 .put("storeId", credentials.optString("storeId"))
                 .put("deviceId", credentials.optString("deviceId"))
+                .put("userId", credentials.optString("userId"))
         } catch (_: Exception) {
             null
         } finally {
@@ -217,7 +218,8 @@ object RelayCredentialStore {
                 credentials.optString("expiresAt").isBlank() ||
                 credentials.optString("refreshToken").isBlank() ||
                 credentials.optString("storeId").isBlank() ||
-                credentials.optString("deviceId").isBlank()) {
+                credentials.optString("deviceId").isBlank() ||
+                credentials.optString("userId").isBlank()) {
                 throw IllegalStateException("Incomplete relay credential")
             }
             credentials

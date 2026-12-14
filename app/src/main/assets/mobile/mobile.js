@@ -1455,7 +1455,20 @@ async function loadLocal(){
 
 async function enqueue(entityType,payload){
   if(DEMO_MODE)throw new Error('هذه معاينة ببيانات وهمية؛ الحفظ والمزامنة معطّلان.');
-  const row={id:uid(),entityType,payload,createdAt:new Date().toISOString(),deviceId:deviceId()};
+  if(!token())throw new Error('سجّل الدخول بالحساب الأصلي قبل حفظ عملية غير متصلة.');
+  const cloudRoute=connectionMode()==='cloud'||
+    (activeApiBase&&normalizeApi(activeApiBase)===normalizeApi(configuredCloudApi()));
+  const relayAuth=cloudRoute?await getRelayToken().catch(()=>null):null;
+  const relayMeta=cloudRoute?(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID):null;
+  if(cloudRoute&&state.user?.id&&relayAuth?.userId&&String(state.user.id)!==String(relayAuth.userId))
+    throw new Error('حساب الجلسة لا يطابق حساب اعتماد المزامنة؛ حدّث الجلسة قبل حفظ العملية.');
+  const accountId=cloudRoute
+    ?String(relayAuth?.userId||state.user?.id||relayMeta?.userId||'')
+    :String(state.user?.id||'');
+  const storeId=cloudRoute?String(relayAuth?.storeId||relayMeta?.storeId||''):'';
+  if(!accountId)throw new Error('تعذر ربط العملية بالحساب الحالي؛ اتصل بالحساب نفسه ثم أعد المحاولة.');
+  if(cloudRoute&&!storeId)throw new Error('تعذر ربط العملية بالمتجر الحالي؛ حدّث اعتماد المزامنة.');
+  const row={id:uid(),entityType,payload,accountId,storeId,createdAt:new Date().toISOString(),deviceId:deviceId()};
   await put('queue',row);return row;
 }
 
@@ -1476,7 +1489,9 @@ async function refreshRelayCredentialOffline(source){
   const raw=window.AndroidAuth.refreshRelayCredentials();
   const issued=raw?JSON.parse(raw):null;
   if(!issued?.token||!issued?.relayUrl||!issued?.expiresAt)throw new Error('تعذر تجديد صلاحية المزامنة السحابية.');
-  return cacheRelayAccessCredential({id:RELAY_TOKEN_META_ID,...issued});
+  const userId=String(issued.userId||issued.user?.id||source?.userId||'');
+  if(!userId)throw new Error('تعذر التحقق من صاحب اعتماد المزامنة.');
+  return cacheRelayAccessCredential({id:RELAY_TOKEN_META_ID,...issued,userId});
 }
 async function getRelayToken(forceRefresh=false){
   let cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
@@ -2501,7 +2516,13 @@ function relayEventForQueueRow(row,auth){
   const invalid=reason=>{lastRelayQueueInvalidReason=reason;return null;};
   lastRelayQueueInvalidReason='';
   if(!userId)return invalid('missing_user');
+  const queuedAccountId=String(row?.accountId||'');
+  if(!queuedAccountId)return invalid('account_unbound');
+  if(queuedAccountId!==userId)return invalid('account_mismatch');
   if(!auth?.storeId)return invalid('missing_store');
+  const queuedStoreId=String(row?.storeId||'');
+  if(!queuedStoreId)return invalid('store_unbound');
+  if(queuedStoreId!==String(auth.storeId))return invalid('store_mismatch');
   if(!auth?.deviceId)return invalid('missing_device');
   const queuedDeviceId=String(row.deviceId||'');
   const authenticatedDeviceId=String(auth.deviceId);
@@ -2601,7 +2622,25 @@ async function syncQueue(silent=false){
   // 400s and can mask the durable native relay outbox.
   const cloudRoute=connectionMode()==='cloud' ||
     (activeApiBase && normalizeApi(activeApiBase)===normalizeApi(configuredCloudApi()));
+  const relayAuth=cloudRoute?await getRelayToken().catch(()=>null):null;
+  const relayMeta=cloudRoute?(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID):null;
+  const currentAccountId=cloudRoute
+    ?String(relayAuth?.userId||state.user?.id||relayMeta?.userId||'')
+    :String(state.user?.id||'');
+  const currentStoreId=cloudRoute?String(relayAuth?.storeId||relayMeta?.storeId||''):'';
   for(const row of rows){
+    if(!row.accountId){
+      lastRelayQueueDiagnostic='account_unbound';
+      break;
+    }
+    if(!currentAccountId||String(row.accountId)!==currentAccountId){
+      lastRelayQueueDiagnostic='account_mismatch';
+      break;
+    }
+    if(cloudRoute&&(!row.storeId||String(row.storeId)!==currentStoreId)){
+      lastRelayQueueDiagnostic='store_mismatch';
+      break;
+    }
     let applied=false;
     if(activeApiBase && !cloudRoute){
       try{const result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload}),preserveConnection:true});if(result?.applied||result?.duplicate)applied=true}catch{}
@@ -5317,6 +5356,9 @@ async function initMobile(){
           return;
         }
         localStorage.removeItem(TOKEN_KEY);
+        state.user=null;state.permissions=[];
+        for(const store of CACHE_DATA_STORES)if(Array.isArray(state[store]))state[store]=[];
+        state.cash=null;state.online=false;state.connection='غير متصل';
         return;
       }
       localStorage.removeItem(TOKEN_KEY);
