@@ -2651,6 +2651,8 @@ function renderOnline(){
     indicator.setAttribute('aria-label',label);
     indicator.setAttribute('title',label);
   }
+  const pill=$('onlinePill');
+  if(pill){pill.textContent=label;pill.dataset.state=demo?'demo':connected?'online':'offline';}
   if($('connectionModeLabel')) $('connectionModeLabel').textContent='الاتصال السحابي عبر Supabase فقط';
 }
 async function renderQueue(){const el=$('queueCount');if(el)el.textContent=String((await all('queue')).length)}

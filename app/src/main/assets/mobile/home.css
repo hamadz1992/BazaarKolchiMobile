@@ -1,0 +1,96 @@
+/* Home screen design. Loaded after mobile.css, so it wins where both use !important. */
+.hmIcon{width:1em;height:1em;display:block}
+[data-tab][hidden]{display:none!important}
+.tone-teal{color:#0f8f8c!important}.tone-gold{color:#d49a1f!important}.tone-blue{color:#1766b5!important}
+.tone-red{color:#d0453e!important}.tone-violet{color:#5a46a8!important}.tone-navy{color:#0b2a52!important}
+
+/* Header (home only) */
+body:not(.nonHomeView) .topbar{
+  display:grid!important;direction:ltr;grid-template-columns:48px minmax(0,1fr) auto!important;align-items:center!important;gap:6px!important;
+  height:auto!important;max-height:none!important;padding:calc(env(safe-area-inset-top) + 8px) 10px 10px!important;
+  background:linear-gradient(160deg,#04213f,#0a3358)!important;border-bottom:3px solid #e3b34a!important;border-radius:0 0 22px 22px!important;
+}
+body:not(.nonHomeView) .topbar>.notificationTop{grid-column:1!important;grid-row:1!important}
+body:not(.nonHomeView) .topbar>.topShop{grid-column:2!important;grid-row:1!important;display:grid!important;direction:rtl;grid-template-columns:auto auto!important;justify-content:center!important;justify-items:center;column-gap:8px}
+body:not(.nonHomeView) .topbar>.topRightActions{grid-column:3!important;grid-row:1!important;display:flex!important;gap:5px!important}
+body:not(.nonHomeView) .topbar .topIcon{width:42px!important;height:42px!important;min-width:42px!important;display:grid!important;place-items:center!important;font-size:22px!important;color:#fff!important;background:rgba(255,255,255,.07)!important;border:1px solid #2b8f9a!important;border-radius:13px!important;position:relative}
+.topbar .topIcon .hmIcon{margin:auto}
+.topbar .notificationTop[data-unread]:not([data-unread="0"])::after{content:attr(data-unread);position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 4px;border-radius:10px;background:#d92d2d;color:#fff;font:700 11px/19px sans-serif;text-align:center}
+body:not(.nonHomeView) .topbar .topBrandIcon{display:grid!important;place-items:center;width:44px!important;height:44px!important;border-radius:11px;background:#12a5a5!important;color:#ffd36b!important;font-size:34px!important}
+body:not(.nonHomeView) .topbar .topBrandText strong{direction:ltr;font-size:clamp(17px,5.2vw,26px)!important;color:#fff!important}
+body:not(.nonHomeView) .topbar .topBrandText b{color:#f0bf55!important}
+body:not(.nonHomeView) .topbar .topBrandText small{display:block!important;color:#fff!important;font-size:clamp(10px,3vw,13px)!important}
+body:not(.nonHomeView) .topbar .topUserLabel{display:none!important}
+/* Connection state as text under the name (home only). */
+.homePill{display:none}
+body:not(.nonHomeView) .topbar>.homePill{display:flex;grid-column:1/-1;grid-row:2;justify-self:center;direction:rtl;align-items:center;gap:7px;padding:4px 16px;border-radius:14px;border:1px solid #2b8f9a;background:rgba(255,255,255,.07);color:#fff;font:600 12px/1.4 sans-serif}
+.homePill::before{content:"";width:9px;height:9px;border-radius:50%;background:#e25b4b}
+.homePill[data-state="online"]::before{background:#7ed957}
+.homePill[data-state="demo"]::before{background:#d97706}
+html body:not(.nonHomeView) .topbar #online{display:none!important}
+
+/* Four counters */
+#homeScreen .statsGrid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px!important;margin:14px 0 8px!important}
+#homeScreen .statsGrid .statCard{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;gap:3px!important;min-height:0!important;height:auto!important;padding:8px 3px!important;background:#fff!important;border:0!important;border-radius:14px!important;box-shadow:0 2px 8px rgba(9,35,66,.09)!important;text-align:center!important}
+#homeScreen .statsGrid .statCard>span{position:static!important;display:grid!important;place-items:center!important;width:38px!important;height:38px!important;border-radius:10px!important;font-size:24px!important;color:#fff!important;background:#1766b5!important}
+#homeScreen .statsGrid .salesTodayCard>span,#homeScreen .statsGrid .lowStockCountCard>span{background:#f4bd45!important;color:#5a3b00!important}
+#homeScreen .statsGrid .customersCountCard>span{background:#0f8f8c!important}
+#homeScreen .statsGrid .statCard small{font-size:clamp(9px,2.7vw,12px)!important;color:#10223f!important;margin:0!important}
+#homeScreen .statsGrid .statCard strong{font-size:clamp(13px,4.2vw,20px)!important;color:#0b2142!important;line-height:1.1!important}
+#homeScreen .statsGrid .statCard em{display:none!important}
+#homeScreen .statsGrid .salesTodayCard em{display:block!important;font-style:normal;font-size:10px!important;color:#0b2142!important}
+
+/* Quick actions and banner */
+.homeQuick{background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 2px 8px rgba(9,35,66,.09);margin-bottom:8px}
+.homeQuick h3{margin:0!important;padding:7px 14px;background:#07294d;color:#fff!important;font-size:14px}
+.homeQuick>div{display:grid;grid-template-columns:repeat(4,1fr)}
+.homeQuick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px!important;background:none!important;border:0!important;box-shadow:none!important;min-height:0!important}
+.homeQuick button+button{border-inline-start:1px solid #eadfc4!important;border-radius:0!important}
+.homeQuick button span{display:grid;place-items:center;width:44px;height:40px;border-radius:50%;background:#eef4f7;font-size:25px}
+.homeQuick button b{font-size:12px;color:#10223f}
+.homeBanner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;margin-bottom:8px;border-radius:18px;background:linear-gradient(110deg,#0f6f7a,#08294c 30%,#08294c);color:#fff;border-bottom:3px solid #e3b34a}
+.homeBanner div{flex:1;text-align:center}
+.homeBanner strong{display:block;color:#f0bf55;font-size:clamp(14px,4.6vw,20px)}
+.homeBanner small{font-size:clamp(9px,2.8vw,12px)}
+.homeBanner .hmIcon{font-size:38px;color:#f0bf55;flex:0 0 auto}
+
+/* Module cards: home and "more" */
+#homeScreen .homeModules,#moreScreen .moreGrid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;margin-bottom:10px!important}
+.homeModules .homeModuleCard,#moreScreen .moreGrid .homeModuleCard{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;min-height:54px!important;height:auto!important;padding:6px!important;background:#fff!important;color:#10223f!important;border:0!important;border-radius:14px!important;box-shadow:0 2px 8px rgba(9,35,66,.09)!important}
+.homeModules .homeModuleCard .moduleIcon,#moreScreen .homeModuleCard .moduleIcon{display:grid!important;place-items:center!important;flex:0 0 32px!important;width:32px!important;height:34px!important;font-size:27px!important;background:none!important;border:0!important;box-shadow:none!important;border-radius:0!important}
+.homeModules .homeModuleCard .moduleCopy,#moreScreen .homeModuleCard .moduleCopy{flex:1;min-width:0;border-inline-start:1px solid #eadfc4;padding-inline-start:5px;text-align:center}
+.homeModules .homeModuleCard .moduleCopy b,#moreScreen .homeModuleCard .moduleCopy b{font-size:clamp(10px,3vw,13px)!important;color:#10223f!important;white-space:normal!important}
+.homeModules .homeModuleCard .moduleCopy small,#moreScreen .homeModuleCard .moduleCopy small{display:none!important}
+.homeModules .backupWide,#moreScreen .moreGrid .backupWide{grid-column:1/-1!important}
+
+/* Bottom bar */
+nav.bottomNav{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;background:#07294d!important;border-top:2px solid #e3b34a!important;border-radius:20px 20px 0 0!important;overflow:visible!important}
+nav.bottomNav .tab{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:2px!important;background:none!important;border:0!important;box-shadow:none!important;color:#fff!important}
+nav.bottomNav .tab span{font-size:23px!important;color:inherit!important;background:none!important}
+nav.bottomNav .tab small{font-size:11px!important;color:inherit!important}
+nav.bottomNav .tab.active{color:#f0bf55!important}
+nav.bottomNav .homeTab span{display:grid;place-items:center;width:46px;height:46px;margin-top:-22px;border-radius:50%;background:#0f7f80!important;border:2px solid #e3b34a}
+
+/* Older home rules use #homeScreen selectors, so match their weight. */
+#homeScreen .homeModules .homeModuleCard{min-height:54px!important;height:auto!important;padding:6px!important;gap:6px!important;border-radius:14px!important;background:#fff!important;color:#10223f!important}
+#homeScreen .homeModules .homeModuleCard .moduleIcon{width:32px!important;height:34px!important;font-size:27px!important;background:none!important;border-radius:0!important}
+#homeScreen .homeModules .homeModuleCard .moduleIcon svg.hmIcon{width:28px!important;height:28px!important}
+#homeScreen .homeModules .homeModuleCard b{font-size:clamp(10px,3vw,13px)!important}
+#homeScreen .homeModules .homeModuleCard small{display:none!important}
+html body nav.bottomNav button.tab.homeTab,html body nav.bottomNav button.tab.homeTab.active{background:none!important;border:0!important;box-shadow:none!important;overflow:visible!important}
+html body nav.bottomNav button.tab.homeTab::before,html body nav.bottomNav button.tab.homeTab::after{display:none!important}
+#homeScreen .homeModules .homeModuleCard .moduleIcon svg.hmIcon,#moreScreen .homeModuleCard .moduleIcon svg.hmIcon{display:block!important;width:28px!important;height:28px!important}
+#homeScreen .homeModules .homeModuleCard .moduleIcon,#moreScreen .homeModuleCard .moduleIcon{font-size:28px!important}
+#homeScreen .homeModules .homeModuleCard .moduleIcon::before,#homeScreen .homeModules .homeModuleCard .moduleIcon::after{display:none!important}
+#homeScreen .homeModules .homeModuleCard .moduleIcon.tone-teal,#moreScreen .homeModuleCard .moduleIcon.tone-teal{color:#0f8f8c!important}
+#homeScreen .homeModules .homeModuleCard .moduleIcon.tone-gold,#moreScreen .homeModuleCard .moduleIcon.tone-gold{color:#d49a1f!important}
+#homeScreen .homeModules .homeModuleCard .moduleIcon.tone-blue,#moreScreen .homeModuleCard .moduleIcon.tone-blue{color:#1766b5!important}
+#homeScreen .homeModules .homeModuleCard .moduleIcon.tone-red,#moreScreen .homeModuleCard .moduleIcon.tone-red{color:#d0453e!important}
+#homeScreen .homeModules .homeModuleCard .moduleIcon.tone-violet,#moreScreen .homeModuleCard .moduleIcon.tone-violet{color:#5a46a8!important}
+#homeScreen .homeModules .homeModuleCard .moduleIcon.tone-navy,#moreScreen .homeModuleCard .moduleIcon.tone-navy{color:#0b2a52!important}
+#homeScreen .statsGrid .statCard>span{flex:0 0 38px!important;margin:0!important}
+#homeScreen .statsGrid .lowStockCountCard,#homeScreen .statsGrid .lowStockCountCard.hasLowStock{background:#fff!important}
+#homeScreen .statsGrid .lowStockCountCard>span{background:#f4bd45!important;color:#5a3b00!important}
+#homeScreen .statsGrid .statCard::before,#homeScreen .statsGrid .statCard::after{display:none!important}
+/* Only the colour marks the open tab; the raised circle belongs to home. */
+html body nav.bottomNav button.tab:not(.homeTab),html body nav.bottomNav button.tab.active:not(.homeTab){background:none!important;border:0!important;box-shadow:none!important;border-radius:0!important}
