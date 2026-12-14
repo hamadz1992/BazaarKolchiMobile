@@ -135,6 +135,11 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     record("outbox_account_mismatch")
                     continue
                 }
+                if (event.optString("store_id") != storeId) {
+                    deferred++
+                    record("outbox_store_mismatch")
+                    continue
+                }
                 var connection: HttpURLConnection? = null
                 try {
                     connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
