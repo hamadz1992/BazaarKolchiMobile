@@ -3414,6 +3414,7 @@ function resetProductForm(){
   productEditId=null;
   $('productFormTitle').textContent='إضافة سلعة';
   $('productSaveBtn').textContent='حفظ السلعة';
+  $('productStock').readOnly=false;
   ['productName','productBarcode','productBarcodesExtra','productPurchase','productSale','productStock','productMinimum','productCategory','productUnit'].forEach(id=>{if($(id))$(id).value='';});
   $('productForm').hidden=true;
   document.body.style.overflow='';
@@ -3430,6 +3431,8 @@ async function openProductForm(id=null){
   $('productPurchase').value=p?.purchase_price??'';
   $('productSale').value=p?.sale_price??'';
   $('productStock').value=p?.current_stock??'';
+  // Existing product stock is read-only on the phone; Windows owns the balance.
+  $('productStock').readOnly=!!p;
   productStockAtOpen=$('productStock').value;
   $('productMinimum').value=p?.minimum_stock??'';
   $('productCategory').value=p?.category_id||'';
@@ -3454,9 +3457,9 @@ async function saveProduct(){
       const existing=state.products.find(x=>String(x.id)===String(productEditId));
       if(!existing)throw new Error('السلعة غير موجودة في النسخة المحلية. حدّث البيانات ثم أعد المحاولة.');
       // Untouched stock field: the PC keeps its own figure.
-      const keepStock=$('productStock').value===productStockAtOpen;
+      const keepStock=true;
       await enqueue('product_update',{...payload,keepStock});
-      const updated={...existing,...payload,current_stock:keepStock?existing.current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,updated_at:new Date().toISOString(),local_pending:true,relay_pending:true};
+      const updated={...existing,...payload,current_stock:existing.current_stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,updated_at:new Date().toISOString(),local_pending:true,relay_pending:true};
       state.products=state.products.map(x=>String(x.id)===String(productEditId)?updated:x);
       await put('products',updated);
       setStatus('تم حفظ التعديل محليًا وسيُرسل إلى السحابة تلقائيًا.','ok',{action:true});
