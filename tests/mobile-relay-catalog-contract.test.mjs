@@ -244,8 +244,8 @@ test('Android debug APK workflow invokes Gradle through Bash on Linux runners', 
 
 test('sync safety build increments the Android install version', async () => {
   const gradle = await readFile(new URL('../app/build.gradle.kts', import.meta.url), 'utf8');
-  assert.match(gradle, /versionCode = 14/);
-  assert.match(gradle, /versionName = "2\.1\.7-safe-sync"/);
+  assert.match(gradle, /versionCode = 15/);
+  assert.match(gradle, /versionName = "2\.1\.8-safe-sync"/);
 });
 
 test('bootstrap rejects incomplete or empty product snapshots before replacing the offline catalogue', () => {
@@ -282,7 +282,7 @@ test('bootstrap clears pending markers only when the Windows row is at least as 
 
 
 test('foreground Android relay sync polls every 5 seconds and refreshes full snapshots every 30 seconds', () => {
-  assert.match(source, /setInterval\(async\(\)=>\{[\s\S]*?lastFullSnapshotAt>=30000/);
+  assert.match(source, /setInterval\(async\(\)=>\{[\s\S]*?lastFullSnapshotAt>=5000/);
   assert.match(source, /lastRelayPullAt>=5000/);
   assert.match(source, /\},2000\)/);
 });
@@ -334,7 +334,7 @@ test('Android module visibility preferences are device-local and hide only selec
 });
 
 test('background refresh asks only for a newer snapshot', () => {
-  assert.match(source, /if\(data\?\.unchanged===true\)return;/);
+  assert.match(source, /if\(lastSnapshotKey\|\|!snapshotBase\)return false;/);
   assert.match(source, /silent&&lastSnapshotKey/);
   assert.match(source, /if\(applied>0\)lastSnapshotKey='';/);
 });
@@ -355,4 +355,18 @@ test('expenses and returns use the relay queue, and a refused event does not blo
   const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
   assert.match(worker, /while \(queue\.length\(\) > deferred\)/);
   assert.match(worker, /if \(!refused\) return@withContext Result\.retry\(\)/);
+});
+
+test('background refresh asks for changes only and rebuilds the server copy exactly', () => {
+  assert.match(source, /&delta=\$\{snapshotBase\.version\}/);
+  const code = source.slice(source.indexOf('function snapshotRowKey('), source.indexOf('async function bootstrap('));
+  const apply = new Function(code + 'return applySnapshotDelta;')();
+  const base = { version: 7, data: { products: [{ id: 'a', current_stock: 5 }, { id: 'b', current_stock: 1 }] } };
+  const delta = count => ({ snapshotVersion: 8, delta: { from: 7, collections: {
+    products: { upsert: [{ id: 'a', current_stock: 4 }], remove: ['b'], count } } } });
+  assert.deepEqual(apply(base, delta(1)), { snapshotVersion: 8, products: [{ id: 'a', current_stock: 4 }] });
+  // A count that does not fit, or another base, forces a complete download.
+  assert.equal(apply(base, delta(2)), null);
+  assert.equal(apply({ ...base, version: 6 }, delta(1)), null);
+  assert.equal(apply(null, delta(1)), null);
 });

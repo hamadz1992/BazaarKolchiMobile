@@ -148,6 +148,9 @@ const noteConnectionSuccess=()=>{
 let bootstrapBusy=false;
 // Identifies the cloud snapshot already applied by this page.
 let lastSnapshotKey='',lastFullDownloadAt=0;
+// The server copy this session holds, untouched by local edits. Later downloads
+// carry only the rows that changed since its version.
+let snapshotBase=null;
 let recoveryBusy=null;
 let statusTimer=null;
 let lastConnectionLabel='';
@@ -1151,6 +1154,31 @@ async function api(path,options={}){
 }
 
 
+// Must match rowKey() in the cloud function (snapshot-delta.js).
+function snapshotRowKey(name,row){
+  if(name==='productBarcodes')return row?.product_id+'|'+row?.barcode;
+  if(name==='favoriteProducts')return row?.user_id+'|'+row?.product?.id;
+  const id=row?.id??row?.customer_id;
+  return id==null?JSON.stringify(row):String(id);
+}
+// Rebuilds the full server copy from the base and the changes. Returns null when
+// they do not fit together, so the caller downloads everything again.
+function applySnapshotDelta(base,data){
+  if(!data?.delta)return data;
+  if(!base||base.version!==data.delta.from)return null;
+  const result={...data};
+  delete result.delta;
+  for(const [name,change] of Object.entries(data.delta.collections||{})){
+    if(!change||!Array.isArray(base.data[name]))return null;
+    const rows=new Map(base.data[name].map(row=>[snapshotRowKey(name,row),row]));
+    for(const key of change.remove||[])rows.delete(String(key));
+    for(const row of change.upsert||[])rows.set(snapshotRowKey(name,row),row);
+    if(rows.size!==change.count)return null;
+    result[name]=[...rows.values()];
+  }
+  return result;
+}
+
 async function bootstrap(force=false,silent=false){
   if(!token()||bootstrapBusy)return;
   requestFcmRegistration();
@@ -1159,18 +1187,30 @@ async function bootstrap(force=false,silent=false){
     // A full snapshot is also used as a recovery path. Compare it with the
     // previously cached snapshot before replacing it, otherwise sales created
     // during the 30-second snapshot window are silently swallowed.
-    const previousCursor=await getSyncCursor();
-    const cachedSales=await all('sales').catch(()=>[]);
-    const previousSaleIds=new Set([...(state.sales||[]),...(cachedSales||[])].map(x=>String(x?.id??'' )).filter(Boolean));
-    // Background refreshes ask for data only if it is newer. Anything pending
-    // locally, a manual sync, or ten minutes since the last download asks for all.
+    // Background refreshes ask only for what changed since the copy we hold.
+    // A manual sync, or an hour since the last complete copy, asks for all.
     let known='';
-    if(silent&&lastSnapshotKey&&Date.now()-lastFullDownloadAt<600000){
+    if(silent&&snapshotBase&&Date.now()-lastFullDownloadAt<3600000){
+      known=`&known=${encodeURIComponent(snapshotBase.key)}&delta=${snapshotBase.version}`;
+    }else if(silent&&lastSnapshotKey&&Date.now()-lastFullDownloadAt<600000){
       const dirty=CACHE_DATA_STORES.some(s=>(state[s]||[]).some(row=>row?.local_pending===true||row?.relay_pending===true));
       if(!dirty&&!(await all('queue')).length)known=`&known=${encodeURIComponent(lastSnapshotKey)}`;
     }
-    const data=await api(`/mobile/bootstrap?limit=500${known}`,{preserveConnection:true,timeoutMs:15000});
-    if(data?.unchanged===true)return;
+    let data=await api(`/mobile/bootstrap?limit=500${known}`,{preserveConnection:true,timeoutMs:15000});
+    let complete=!data?.delta;
+    if(data?.unchanged===true){
+      // lastSnapshotKey is cleared when local data must be rebuilt from the server copy.
+      if(lastSnapshotKey||!snapshotBase)return false;
+      data={...JSON.parse(JSON.stringify(snapshotBase.data))};
+      complete=false;
+    }else if(data?.delta){
+      data=applySnapshotDelta(snapshotBase,data);
+      if(!data){snapshotBase=null;lastSnapshotKey='';return false;}
+    }
+    const serverCopy=JSON.stringify(data);
+    const previousCursor=await getSyncCursor();
+    const cachedSales=await all('sales').catch(()=>[]);
+    const previousSaleIds=new Set([...(state.sales||[]),...(cachedSales||[])].map(x=>String(x?.id??'' )).filter(Boolean));
     const valid=CACHE_DATA_STORES.some(s=>Array.isArray(data?.[s]));
     if(!valid)throw new Error('استجابة البيانات من الخادم غير صالحة.');
     // A products array is an instruction to replace the local catalogue. Accept
@@ -1213,7 +1253,10 @@ async function bootstrap(force=false,silent=false){
     if(Array.isArray(mergedData.products))
       mergedData.products=subtractQueuedSales(mergedData.products,data.sales,await all('queue'));
     await cacheBootstrapData(mergedData);
-    lastSnapshotKey=String(data.snapshotKey||'');lastFullDownloadAt=Date.now();
+    lastSnapshotKey=String(data.snapshotKey||'');
+    if(complete)lastFullDownloadAt=Date.now();
+    snapshotBase=Number.isSafeInteger(data.snapshotVersion)&&lastSnapshotKey
+      ?{key:lastSnapshotKey,version:data.snapshotVersion,data:JSON.parse(serverCopy)}:null;
     // A first-time relay cursor is valid only when the server supplies a
     // coordinated, complete historical snapshot and its matching relay
     // high-water sequence. A timestamp-only bootstrap is not such a boundary.
@@ -1248,10 +1291,12 @@ async function bootstrap(force=false,silent=false){
     }
     await reconcileLocalReferences().catch(()=>{});
     if(!silent)setStatus('تم تحديث البيانات','ok',{action:true});
+    return true;
   }catch(e){
     await loadLocal().catch(()=>{});
     const reachable=await recoverConnection('bootstrap-failed');
     if(!silent)setStatus(reachable?'تم الحفاظ على الاتصال بالخادم.':'لا يمكن الوصول للخادم — تم تشغيل البيانات المحلية.','warn');
+    return null;
   }finally{bootstrapBusy=false}
 }
 
@@ -5232,12 +5277,13 @@ async function initMobile(){
             if(connectionMode()==='auto') await recoverConnection('periodic-route-check');
             const pending=(await all('queue')).length;
             if(pending>0)await syncQueue(true);
-            const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=30000;
+            const refreshDue=Date.now()-lastFullSnapshotAt>=5000;
             // Pending operations must not freeze the data: the merge keeps them.
-            if(fullSnapshotDue){
-              await bootstrap(true,true);
-              await refreshActiveScreenMobile();
-              lastFullSnapshotAt=Date.now();
+            if(refreshDue){
+              const refreshed=await bootstrap(true,true);
+              if(refreshed)await refreshActiveScreenMobile();
+              // After a failure wait longer before trying again.
+              lastFullSnapshotAt=Date.now()+(refreshed===null?25000:0);
             }
             // No incremental call here: the cloud answers it with a full snapshot,
             // so polling it every 2 seconds only re-downloaded the whole store.
