@@ -2827,6 +2827,42 @@ function exportProductsMobile(){
     }catch(error){setStatus(error?.message||'تعذر تصدير المنتجات.','error')}
   })();
 }
+function exportStockAlertsMobile(kind){
+  if(!['low','out'].includes(kind))return;
+  if(!can('products.view'))return setStatus('ليس لديك صلاحية تصدير المنتجات.','warn');
+  void (async()=>{
+    try{
+      let source='البيانات المحفوظة على الهاتف وقد لا تكون محدثة';
+      if(bazaarConnected()){
+        try{
+          const rows=await api('/products',{preserveConnection:true,timeoutMs:20000});
+          if(!Array.isArray(rows))throw new Error('استجابة قائمة المنتجات غير صالحة.');
+          const pending=(state.products||[]).filter(p=>String(p?.id||'').startsWith('local-'));
+          state.products=[...rows.filter(p=>p&&p.active!==false),...pending];
+          await replaceCacheRows('products',state.products);
+          inventoryLastRefreshAt=new Date().toISOString();
+          source='بيانات الخادم';
+          renderInventory();renderStats();renderHomeExtras();
+        }catch(error){console.warn('[BAZAAR-STOCK-EXPORT] Refresh failed; using cached products:',error?.message||error);}
+      }
+      const products=inventoryProductsSnapshot().filter(p=>p.__status===kind);
+      if(!products.length)return setStatus(kind==='low'?'لا توجد سلع منخفضة المخزون لتصديرها.':'لا توجد سلع نافدة لتصديرها.','warn');
+      const headers=['اسم السلعة','الباركود الرئيسي','الباركودات الإضافية','التصنيف','الوحدة','الكمية الحالية','الحد الأدنى','الحالة'];
+      const safeText=value=>{const text=String(value??'');return /^[\s]*[=+@\-]/.test(text)?"'"+text:text;};
+      const cell=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
+      const lines=[headers,...products.map(p=>[
+        safeText(p.name),safeText(p.barcode),
+        safeText((Array.isArray(p.barcodes)?p.barcodes:[]).filter(code=>String(code)!==String(p.barcode||'')).join(' ; ')),
+        safeText(p.category),safeText(p.unit),p.__stock,p.__minimum,kind==='out'?'نافد':'منخفض'
+      ])].map(row=>row.map(cell).join(';'));
+      const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+      const label=kind==='out'?'السلع-النافدة':'السلع-منخفضة-المخزون';
+      const fileName=label+'-'+new Date().toISOString().slice(0,10)+'.csv';
+      deliverFileMobile(blob,fileName);
+      setStatus('تم تجهيز '+products.length+' سلعة للتصدير إلى Excel. مصدر البيانات: '+source+'.','ok',{action:true});
+    }catch(error){setStatus(error?.message||'تعذر تصدير قائمة المخزون.','error');}
+  })();
+}
 function selectVisibleInventoryProductsMobile(){
   const q=($('inventorySearch')?.value||'').trim().toLocaleLowerCase('ar');
   const products=inventoryProductsSnapshot();
@@ -5085,6 +5121,8 @@ async function initMobile(){
     $('excelFile').onchange=()=>chooseExcel($('excelFile').files[0]);
     $('excelImportBtn').onclick=importExcel;
     if($('exportProductsBtn'))$('exportProductsBtn').onclick=exportProductsMobile;
+    if($('exportLowStockBtn'))$('exportLowStockBtn').onclick=()=>exportStockAlertsMobile('low');
+    if($('exportOutOfStockBtn'))$('exportOutOfStockBtn').onclick=()=>exportStockAlertsMobile('out');
     if($('refreshInventoryBtn'))$('refreshInventoryBtn').onclick=()=>void loadInventoryProductsMobile(false);
     $('customerSearch').oninput=renderCustomers;
     if($('refreshCustomersBtn'))$('refreshCustomersBtn').onclick=loadCustomerDirectoryMobile;
