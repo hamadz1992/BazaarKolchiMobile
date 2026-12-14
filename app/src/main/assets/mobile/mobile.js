@@ -889,6 +889,9 @@ async function cacheBootstrapData(data,{clearStores=[],clearSettings=false,relay
           version:Number.isSafeInteger(data.permissionsVersion)?data.permissionsVersion:null,
           updatedAt:data?.serverTime||new Date().toISOString()});
       }
+      if(data?.user&&typeof data.user==='object'&&data.user.id!=null){
+        meta.put({id:'account',value:data.user,updatedAt:data?.serverTime||new Date().toISOString()});
+      }
       if(relaySnapshot){
         const cursorRequest=meta.get(RELAY_CURSOR_META_ID);
         cursorRequest.onsuccess=()=>{
@@ -994,7 +997,10 @@ async function applyMobileChanges(data){
   }
   if(data.debtorsChanged && Array.isArray(data.debtors)){state.debtors=data.debtors;await replaceCacheRows('debtors',data.debtors);}
   if(Array.isArray(data.permissions))state.permissions=data.permissions;
-  if(data.user)state.user=data.user;
+  if(data.user){
+    state.user=data.user;
+    await put('meta',{id:'account',value:data.user,updatedAt:data.serverTime||new Date().toISOString()});
+  }
   await put('meta',{id:'bootstrap',at:data.serverTime||new Date().toISOString()});
   return true;
 }
@@ -1389,6 +1395,8 @@ async function applyNativeRelayAcknowledgements(){
 }
 async function loadLocal(){
   for(const s of CACHE_DATA_STORES)state[s]=await all(s);
+  const accountMeta=(await all('meta')).find(row=>row.id==='account');
+  if(!state.user&&accountMeta?.value&&typeof accountMeta.value==='object')state.user=accountMeta.value;
   await applyNativeRelayAcknowledgements();
   await importNativeRelayInbox();
 }
