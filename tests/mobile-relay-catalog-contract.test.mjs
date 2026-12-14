@@ -4,6 +4,7 @@ import { Script } from 'node:vm';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../app/src/main/assets/mobile/mobile.js', import.meta.url), 'utf8');
+const workerSource = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
 
 test('WebView uses the native Android login only and has no secondary login form', async () => {
   assert.match(source, /if\(!token\(\)\)[\s\S]*?window\.AndroidAuth\?\.showNativeLogin/);
@@ -355,4 +356,21 @@ test('expenses and returns use the relay queue, and a refused event does not blo
   const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
   assert.match(worker, /while \(queue\.length\(\) > deferred\)/);
   assert.match(worker, /if \(!refused\) return@withContext Result\.retry\(\)/);
+});
+
+
+test('phone product edits never send or locally change stock; Windows remains authoritative', () => {
+  assert.match(source, /if\(row\.entityType==='product_update'\)eventPayload=\{product,barcodes,keepStock:true\}/);
+  assert.doesNotMatch(source, /if\(row\.entityType==='product_update'\)eventPayload=\{product:\{[^}]*current_stock/);
+  assert.match(source, /\$\('productStock'\)\.readOnly=!!p/);
+  assert.match(source, /const keepStock=true;[\s\S]*?current_stock:existing\.current_stock/);
+});
+
+test('transient phone outbox append failure still reaches cloud pull before retry', () => {
+  const append = workerSource.indexOf('var appendNeedsRetry = false');
+  const pull = workerSource.indexOf('if (storeId.isNotBlank() && prefs.getBoolean(KEY_BOOTSTRAP_READY, false))');
+  const retry = workerSource.indexOf('if (appendNeedsRetry)', pull);
+  assert.ok(append >= 0 && pull > append && retry > pull);
+  assert.match(workerSource.slice(append, pull), /appendNeedsRetry = true[\s\S]*?break/);
+  assert.doesNotMatch(workerSource.slice(append, pull), /appendNeedsRetry = true[\s\S]*?return@withContext Result\.retry\(\)/);
 });
