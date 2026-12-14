@@ -1256,6 +1256,8 @@ async function bootstrap(force=false,silent=false){
     const incomingAccountId=String(data?.user?.id||'');
     const previousStoreId=String(previousAccountMeta?.storeId||savedRelayCursor?.storeId||'');
     const incomingStoreId=String(data?.relaySnapshot?.storeId||'');
+    // A changed account/store is a new cache scope: do not merge the previous
+    // account's pending local rows into this snapshot.
     const identityChanged=Boolean(
       (previousAccountId&&incomingAccountId&&previousAccountId!==incomingAccountId)||
       (previousStoreId&&incomingStoreId&&previousStoreId!==incomingStoreId)
