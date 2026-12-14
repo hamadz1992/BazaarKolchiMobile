@@ -261,9 +261,11 @@ test('bootstrap rejects incomplete or empty product snapshots before replacing t
 test('bootstrap snapshots preserve pending local product and customer edits until relay confirmation', () => {
   assert.ok(source.includes('async function mergeBootstrapWithPendingLocalRows(data)'));
   assert.ok(source.includes('row.local_pending===true||row.relay_pending===true'));
-  assert.ok(source.includes('const mergedData=await mergeBootstrapWithPendingLocalRows(data);'));
-  assert.ok(source.includes('state={...state,...mergedData};'));
-  assert.ok(source.includes('await cacheBootstrapData(mergedData)'));
+  assert.ok(source.includes('const mergedData=identityChanged?{...data}:await mergeBootstrapWithPendingLocalRows(data);'));
+  assert.ok(source.includes('const nextState={...state,...mergedData};'));
+  assert.ok(source.includes('const committedRelayCursor=await cacheBootstrapData(mergedData,{'));
+  assert.ok(source.includes('state=nextState;'));
+  assert.ok(source.includes("const tx=db.transaction(storeNames,'readwrite');"));
 });
 
 test('confirmed relay entity snapshots clear local pending markers', () => {
@@ -355,4 +357,15 @@ test('expenses and returns use the relay queue, and a refused event does not blo
   const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
   assert.match(worker, /while \(queue\.length\(\) > deferred\)/);
   assert.match(worker, /if \(!refused\) return@withContext Result\.retry\(\)/);
+});
+
+
+test('account and store switches isolate cached rows while preserving the outbound queue', () => {
+  assert.match(source, /const identityChanged=Boolean\(/);
+  assert.match(source, /identityChanged\?\{\.\.\.data\}:await mergeBootstrapWithPendingLocalRows\(data\)/);
+  assert.match(source, /resetScopedData:identityChanged/);
+  assert.match(source, /tx\.objectStore\('relayInbox'\)\.clear\(\)/);
+  assert.match(source, /const storeNames=\[\.\.\.new Set\(\[\.\.\.CACHE_DATA_STORES,'catalog','settings','meta','relayInbox'\]\)\]/);
+  assert.doesNotMatch(source, /storeNames=\[\.\.\.new Set\(\[\.\.\.CACHE_DATA_STORES,'queue'/);
+  assert.match(source, /meta\.put\(\{id:'account',value:data\.user,storeId:/);
 });

@@ -760,8 +760,7 @@ async function clearOfflineDatabaseForLogout(){
 }
 
 const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes'];
-// Replace a cached store in ONE transaction: if any write fails or the page is
-// closed midway, IndexedDB rolls back and the previous rows stay intact.
+// Replace one cache store in one transaction for incremental row updates.
 async function replaceCacheRows(store,rows){
   if(DEMO_MODE||!Array.isArray(rows))return;
   if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB replace.');
@@ -849,15 +848,89 @@ function subtractQueuedSales(products,snapshotSales,queueRows){
   return (products||[]).map(product=>sold.has(String(product.id))
     ?{...product,current_stock:Number(product.current_stock||0)-sold.get(String(product.id))}:product);
 }
-async function cacheBootstrapData(data){
-  for(const store of CACHE_DATA_STORES){
-    if(Array.isArray(data?.[store]))await replaceCacheRows(store,data[store]);
-  }
-  if(Array.isArray(data?.categories)||Array.isArray(data?.units)){
-    await put('catalog',{id:'catalog',categories:Array.isArray(data.categories)?data.categories:[],units:Array.isArray(data.units)?data.units:[]});
-  }
-  if(data?.settings&&typeof data.settings==='object')await put('settings',{id:'settings',value:data.settings});
-  await put('meta',{id:'bootstrap',at:data?.serverTime||new Date().toISOString()});
+// Replace the full snapshot, permission state and relay cursor atomically.
+async function cacheBootstrapData(data,{clearStores=[],clearSettings=false,relaySnapshot=null,resetScopedData=false}={}){
+  if(DEMO_MODE)return;
+  if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB snapshot replace.');
+  const db=await openDB();
+  const storeNames=[...new Set([...CACHE_DATA_STORES,'catalog','settings','meta','relayInbox'])];
+  const clearSet=new Set(clearStores);
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(storeNames,'readwrite');
+    const fail=error=>reject(error||tx.error||new Error('IndexedDB snapshot transaction failed.'));
+    let committedRelayCursor=null;
+    tx.oncomplete=()=>resolve(committedRelayCursor);
+    tx.onerror=()=>fail();
+    tx.onabort=()=>fail();
+    try{
+      const meta=tx.objectStore('meta');
+      if(resetScopedData){
+        for(const name of CACHE_DATA_STORES)tx.objectStore(name).clear();
+        tx.objectStore('relayInbox').clear();
+        tx.objectStore('catalog').delete('catalog');
+        tx.objectStore('settings').delete('settings');
+        meta.delete(RELAY_CURSOR_META_ID);
+        meta.delete('mobile-relay-bootstrap');
+        meta.delete(RELAY_TOKEN_META_ID);
+        meta.delete('permissions');
+      }
+      for(const name of CACHE_DATA_STORES){
+        const target=tx.objectStore(name);
+        if(Array.isArray(data?.[name])){
+          target.clear();
+          for(const row of data[name])if(row&&row.id!=null)target.put(recordWithKey({...row,id:row.id}));
+        }else if(clearSet.has(name)){
+          target.clear();
+        }
+      }
+      const catalog=tx.objectStore('catalog');
+      if(Array.isArray(data?.categories)||Array.isArray(data?.units)){
+        catalog.put({id:'catalog',categories:Array.isArray(data.categories)?data.categories:[],units:Array.isArray(data.units)?data.units:[]});
+      }
+      const settings=tx.objectStore('settings');
+      if(clearSettings){
+        settings.delete('settings');
+      }else if(data?.settings&&typeof data.settings==='object'){
+        settings.put({id:'settings',value:data.settings});
+      }
+      meta.put({id:'bootstrap',at:data?.serverTime||new Date().toISOString()});
+      if(Array.isArray(data?.permissions)){
+        meta.put({id:'permissions',permissions:data.permissions,
+          version:Number.isSafeInteger(data.permissionsVersion)?data.permissionsVersion:null,
+          updatedAt:data?.serverTime||new Date().toISOString()});
+      }
+      if(data?.user&&typeof data.user==='object'&&data.user.id!=null){
+        meta.put({id:'account',value:data.user,storeId:String(data?.relaySnapshot?.storeId||''),
+          updatedAt:data?.serverTime||new Date().toISOString()});
+      }
+      if(relaySnapshot){
+        const cursorRequest=meta.get(RELAY_CURSOR_META_ID);
+        cursorRequest.onsuccess=()=>{
+          const existing=cursorRequest.result;
+          if(existing?.storeId&&String(existing.storeId)!==String(relaySnapshot.storeId)){
+            try{tx.abort()}catch{}
+            fail(new Error('هوية المتجر في النسخة السحابية لا تطابق مؤشر المزامنة المحلي.'));
+            return;
+          }
+          const sequence=Math.max(Number(existing?.sequence)||0,Number(relaySnapshot.sequence));
+          committedRelayCursor={
+            id:RELAY_CURSOR_META_ID,sequence,storeId:relaySnapshot.storeId,
+            source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()
+          };
+          meta.put(committedRelayCursor);
+          meta.put({id:'mobile-relay-bootstrap',version:1,storeId:relaySnapshot.storeId,
+            sequence,completedAt:new Date().toISOString()});
+        };
+        cursorRequest.onerror=()=>{
+          try{tx.abort()}catch{}
+          fail(cursorRequest.error||new Error('تعذر قراءة مؤشر المزامنة المحلي.'));
+        };
+      }
+    }catch(error){
+      try{tx.abort()}catch{}
+      fail(error);
+    }
+  });
 }
 async function getSyncCursor(){
   try{
@@ -935,7 +1008,10 @@ async function applyMobileChanges(data){
   }
   if(data.debtorsChanged && Array.isArray(data.debtors)){state.debtors=data.debtors;await replaceCacheRows('debtors',data.debtors);}
   if(Array.isArray(data.permissions))state.permissions=data.permissions;
-  if(data.user)state.user=data.user;
+  if(data.user){
+    state.user=data.user;
+    await put('meta',{id:'account',value:data.user,updatedAt:data.serverTime||new Date().toISOString()});
+  }
   await put('meta',{id:'bootstrap',at:data.serverTime||new Date().toISOString()});
   return true;
 }
@@ -1173,6 +1249,19 @@ async function bootstrap(force=false,silent=false){
     if(data?.unchanged===true)return;
     const valid=CACHE_DATA_STORES.some(s=>Array.isArray(data?.[s]));
     if(!valid)throw new Error('استجابة البيانات من الخادم غير صالحة.');
+    const metaRows=await all('meta');
+    const previousAccountMeta=metaRows.find(row=>row.id==='account');
+    const savedRelayCursor=metaRows.find(row=>row.id===RELAY_CURSOR_META_ID);
+    const previousAccountId=String(previousAccountMeta?.value?.id||'');
+    const incomingAccountId=String(data?.user?.id||'');
+    const previousStoreId=String(previousAccountMeta?.storeId||savedRelayCursor?.storeId||'');
+    const incomingStoreId=String(data?.relaySnapshot?.storeId||'');
+    // A changed account/store is a new cache scope: do not merge the previous
+    // account's pending local rows into this snapshot.
+    const identityChanged=Boolean(
+      (previousAccountId&&incomingAccountId&&previousAccountId!==incomingAccountId)||
+      (previousStoreId&&incomingStoreId&&previousStoreId!==incomingStoreId)
+    );
     // A products array is an instruction to replace the local catalogue. Accept
     // it only from a complete, store-scoped snapshot with a matching independent
     // Windows row count. A missing array means the account lacks permission and
@@ -1188,13 +1277,83 @@ async function bootstrap(force=false,silent=false){
         throw new Error('لقطة المنتجات غير مكتملة أو عدد سجلاتها غير مطابق؛ تم الاحتفاظ بالنسخة المحلية.');
       }
       const cachedProducts=await all('products');
-      if(cachedProducts.length>0&&data.products.length===0){
+      if(!identityChanged&&cachedProducts.length>0&&data.products.length===0){
         throw new Error('رفض استبدال قائمة المنتجات المحلية بقائمة سحابية فارغة.');
       }
-      const savedRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
-      if(savedRelayCursor?.storeId&&String(savedRelayCursor.storeId)!==String(relaySnapshot.storeId)){
+      if(!identityChanged&&savedRelayCursor?.storeId&&String(savedRelayCursor.storeId)!==String(relaySnapshot.storeId)){
         throw new Error('هوية المتجر في النسخة السحابية لا تطابق هوية البيانات المحلية.');
       }
+    }
+    // Keep local edits that have not yet been confirmed by the relay. A fresh
+    // Windows snapshot must not erase an offline product/customer change.
+    const mergedData=identityChanged?{...data}:await mergeBootstrapWithPendingLocalRows(data);
+    if(Array.isArray(mergedData.products))
+      mergedData.products=subtractQueuedSales(mergedData.products,data.sales,await all('queue'));
+
+    const permissions=Array.isArray(data.permissions)?data.permissions:[];
+    const permissionStores={
+      'products.view':['products','favorites','inventoryMovements','productBarcodes'],
+      'customers.view':['customers','customerPayments'],
+      'sales.view':['sales','returns','payments'],
+      'reports.view':['debtors'],
+      'expenses.view':['expenses','suppliers','supplierDebts','supplierPayments']
+    };
+    const clearStores=identityChanged?[]:Object.entries(permissionStores)
+      .filter(([permission])=>Array.isArray(data.permissions)&&!permissions.includes(permission))
+      .flatMap(([,stores])=>stores);
+    for(const store of clearStores)if(Array.isArray(mergedData[store]))mergedData[store]=[];
+    const canViewSettings=permissions.includes('settings.view')||permissions.includes('settings.manage');
+    const relaySnapshot=data?.relaySnapshot;
+    const scopedSnapshotArrays=[
+      ['products',()=>permissions.includes('products.view')],
+      ['customers',()=>permissions.includes('customers.view')],
+      ['sales',()=>permissions.includes('sales.view')],
+      ['debtors',()=>permissions.includes('reports.view')],
+      ['expenses',()=>permissions.includes('expenses.view')],
+      ['returns',()=>permissions.includes('sales.view')],
+      ['customerPayments',()=>permissions.includes('customers.view')],
+      ['inventoryMovements',()=>permissions.includes('products.view')],
+      ['favorites',()=>permissions.includes('products.view')],
+      ['categories',()=>permissions.includes('products.view')],
+      ['units',()=>permissions.includes('products.view')],
+      ['payments',()=>permissions.includes('sales.view')],
+      ['cashSessions',()=>permissions.includes('reports.view')||permissions.includes('expenses.view')],
+      ['cashMovements',()=>permissions.includes('reports.view')||permissions.includes('expenses.view')],
+      ['suppliers',()=>permissions.includes('expenses.view')],
+      ['supplierDebts',()=>permissions.includes('expenses.view')],
+      ['supplierPayments',()=>permissions.includes('expenses.view')],
+      ['saleRevisions',()=>permissions.includes('sales.view')],
+      ['productBarcodes',()=>permissions.includes('products.view')]
+    ];
+    const completeRelaySnapshot=Array.isArray(data.permissions)&&relaySnapshot?.version===1 &&
+      relaySnapshot?.complete===true &&
+      typeof relaySnapshot?.storeId==='string' && relaySnapshot.storeId.trim()!=='' &&
+      Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
+      scopedSnapshotArrays.every(([key,allowed])=>allowed()
+        ?Array.isArray(data?.[key])
+        :(!Array.isArray(data?.[key])||data[key].length===0));
+    const nextState={...state,...mergedData};
+    if(identityChanged){
+      for(const store of CACHE_DATA_STORES)if(!Array.isArray(mergedData[store]))nextState[store]=[];
+      nextState.cash=null;
+    }
+    for(const store of clearStores)if(Array.isArray(nextState[store]))nextState[store]=[];
+    if(Array.isArray(data.permissions)){
+      if(!permissions.includes('products.view')){nextState.products=[];nextState.favorites=[];}
+      if(!permissions.includes('customers.view'))nextState.customers=[];
+      if(!permissions.includes('sales.view'))nextState.sales=[];
+      if(!permissions.includes('reports.view'))nextState.debtors=[];
+      if(!permissions.includes('expenses.view'))nextState.expenses=[];
+    }
+    const committedRelayCursor=await cacheBootstrapData(mergedData,{
+      clearStores,clearSettings:!canViewSettings,
+      relaySnapshot:completeRelaySnapshot?relaySnapshot:null,
+      resetScopedData:identityChanged
+    });
+    state=nextState;
+    if(identityChanged)relayAccessCredentialMemory=null;
+    if(committedRelayCursor){
+      try{window.AndroidAuth?.saveRelayCursor?.(String(committedRelayCursor.storeId),Number(committedRelayCursor.sequence))}catch{}
     }
     if(previousCursor && Array.isArray(data.sales)){
       const cursorTime=Date.parse(previousCursor)||0;
@@ -1206,31 +1365,7 @@ async function bootstrap(force=false,silent=false){
         if(createdAt>cursorTime)notifyNewMobileSale(sale);
       }
     }
-    // Keep local edits that have not yet been confirmed by the relay. A fresh
-    // Windows snapshot must not erase an offline product/customer change.
-    const mergedData=await mergeBootstrapWithPendingLocalRows(data);
-    state={...state,...mergedData};
-    if(Array.isArray(mergedData.products))
-      mergedData.products=subtractQueuedSales(mergedData.products,data.sales,await all('queue'));
-    await cacheBootstrapData(mergedData);
     lastSnapshotKey=String(data.snapshotKey||'');lastFullDownloadAt=Date.now();
-    // A first-time relay cursor is valid only when the server supplies a
-    // coordinated, complete historical snapshot and its matching relay
-    // high-water sequence. A timestamp-only bootstrap is not such a boundary.
-    const existingRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
-    const relaySnapshot=data?.relaySnapshot;
-    const completeRelaySnapshot=relaySnapshot?.version===1 &&
-      relaySnapshot?.complete===true &&
-      typeof relaySnapshot?.storeId==='string' && relaySnapshot.storeId.trim()!=='' &&
-      Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
-      ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
-    if(!existingRelayCursor && completeRelaySnapshot){
-      await put('meta',{id:RELAY_CURSOR_META_ID,sequence:relaySnapshot.sequence,
-        storeId:relaySnapshot.storeId,source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()});
-      try{window.AndroidAuth?.saveRelayCursor?.(String(relaySnapshot.storeId),Number(relaySnapshot.sequence))}catch{}
-      await put('meta',{id:'mobile-relay-bootstrap',version:1,storeId:relaySnapshot.storeId,
-        sequence:relaySnapshot.sequence,completedAt:new Date().toISOString()});
-    }
     // Cache a device/store-scoped relay token while Windows is reachable.
     // Outbound offline creates can then be appended even if a complete inbound
     // bootstrap cursor is not yet available on this device.
@@ -1312,6 +1447,8 @@ async function applyNativeRelayAcknowledgements(){
 }
 async function loadLocal(){
   for(const s of CACHE_DATA_STORES)state[s]=await all(s);
+  const accountMeta=(await all('meta')).find(row=>row.id==='account');
+  if(!state.user&&accountMeta?.value&&typeof accountMeta.value==='object')state.user=accountMeta.value;
   await applyNativeRelayAcknowledgements();
   await importNativeRelayInbox();
 }
