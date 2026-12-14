@@ -1295,6 +1295,7 @@ async function bootstrap(force=false,silent=false){
       }
     }
     await reconcileLocalReferences().catch(()=>{});
+    console.info('[BAZAAR-SYNC-MONITOR]',JSON.stringify({device:'phone',stage:'bootstrap_applied',kind:complete?'full':'delta_or_cached',version:Number(data?.snapshotVersion||0),elapsedMs:Date.now()-monitorStartedAt,at:new Date().toISOString()}));
     if(!silent)setStatus('تم تحديث البيانات','ok',{action:true});
     return true;
   }catch(e){
