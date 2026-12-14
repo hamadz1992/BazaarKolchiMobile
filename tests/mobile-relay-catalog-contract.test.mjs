@@ -190,7 +190,8 @@ test('mobile sync CI does not assemble or upload an APK', async () => {
 });
 
 test('offline returns are queued only for cloud-confirmed sales and use the Windows return contract', () => {
-  assert.match(source, /if\(!sale\?\.cloud_relayed\|\|!ret\?\.id\|\|!saleId\|\|!items\.length\)return null/);
+  assert.match(source, /if\(!ret\?\.id\|\|!saleId\|\|!items\.length\)return null/);
+  assert.match(source, /if\(!direct&&unsent\)return setStatus/);
   assert.match(source, /eventType='return\.created';entityType='return'/);
   assert.match(source, /discountFactor=subtotal>0\?Math\.max\(0,Math\.min\(1,saleTotal\/subtotal\)\):0/);
   assert.match(source, /enqueue\('return',\{saleId:String\(full\.id\),return:ret,items:returnItems\}\)/);
@@ -221,7 +222,7 @@ test('background worker removes acknowledged events one at a time without restor
   const { readFile } = await import('node:fs/promises');
   const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
   assert.match(worker, /var queue = try \{ JSONArray\(prefs\.getString\(KEY_QUEUE, "\[\]"\)\)/);
-  assert.match(worker, /while \(queue\.length\(\) > 0\)/);
+  assert.match(worker, /while \(queue\.length\(\) > deferred\)/);
   assert.match(worker, /queue = remaining[\s\S]*?putString\(KEY_QUEUE, queue\.toString\(\)\)/);
   assert.match(worker, /Result\.retry\(\)/);
 });
@@ -243,8 +244,8 @@ test('Android debug APK workflow invokes Gradle through Bash on Linux runners', 
 
 test('sync safety build increments the Android install version', async () => {
   const gradle = await readFile(new URL('../app/build.gradle.kts', import.meta.url), 'utf8');
-  assert.match(gradle, /versionCode = 13/);
-  assert.match(gradle, /versionName = "2\.1\.6-safe-sync"/);
+  assert.match(gradle, /versionCode = 14/);
+  assert.match(gradle, /versionName = "2\.1\.7-safe-sync"/);
 });
 
 test('bootstrap rejects incomplete or empty product snapshots before replacing the offline catalogue', () => {
@@ -346,4 +347,12 @@ test('queued sales stay deducted from a fresh snapshot, once', () => {
   assert.equal(subtract(products, [], queue)[0].current_stock, 7);
   assert.equal(subtract(products, [{ id: 's1' }], queue)[0].current_stock, 10);
   assert.doesNotMatch(source, /fullSnapshotDue && pending===0/);
+});
+
+test('expenses and returns use the relay queue, and a refused event does not block it', async () => {
+  assert.match(source, /eventType='expense\.created'/);
+  assert.match(source, /if\(!direct\)\{/);
+  const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
+  assert.match(worker, /while \(queue\.length\(\) > deferred\)/);
+  assert.match(worker, /if \(!refused\) return@withContext Result\.retry\(\)/);
 });

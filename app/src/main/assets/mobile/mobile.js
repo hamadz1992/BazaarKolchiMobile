@@ -2390,11 +2390,15 @@ function relayEventForQueueRow(row,auth){
     if(paymentRows.some(payment=>!payment.id||!Number.isFinite(payment.amount)||payment.amount<0)||Math.round(paymentRows.reduce((sum,payment)=>sum+payment.amount,0)*100)!==Math.round(paid*100))return null;
     eventType='sale.created';entityType='sale';entityId=saleId;
     eventPayload={sale:{id:saleId,invoice_number:String(payload.invoiceNumber),customer_id:payload.customerId||null,created_at:row.createdAt,payment_method:String(payload.paymentMethod||'cash'),subtotal,discount,total,paid,change_amount:Math.max(0,paid-total),status:'completed'},items:normalizedItems,payments:paymentRows,generatedCustomerPayments:[],paymentAllocations:[]};
+  }else if(row.entityType==='expense'){
+    const amount=Number(payload.amount);
+    if(!Number.isFinite(amount)||amount<=0)return invalid('expense_fields');
+    eventType='expense.created';entityType='expense';entityId=String(row.id);
+    eventPayload={expense:{id:entityId,amount,category:payload.category||'عام',note:payload.note||payload.description||null,status:'active',created_at:row.createdAt}};
   }else if(row.entityType==='return'){
     const ret=payload.return,saleId=String(payload.saleId||ret?.sale_id||'');
-    const sale=(state.sales||[]).find(item=>String(item.id)===saleId);
     const items=Array.isArray(payload.items)?payload.items:[];
-    if(!sale?.cloud_relayed||!ret?.id||!saleId||!items.length)return null;
+    if(!ret?.id||!saleId||!items.length)return null;
     if(!Number.isFinite(Number(ret.total))||Number(ret.total)<0||items.some(item=>!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||!Number.isFinite(Number(item.unitPrice))||Number(item.unitPrice)<0||!Number.isFinite(Number(item.lineTotal))||Number(item.lineTotal)<0||!Number.isFinite(Number(item.refundTotal))||Number(item.refundTotal)<0)||Math.round(items.reduce((sum,item)=>sum+Number(item.refundTotal),0)*100)!==Math.round(Number(ret.total)*100))return null;
     eventType='return.created';entityType='return';entityId=String(ret.id);
     eventPayload={saleId,return:{...ret,sale_id:saleId},items};
@@ -2424,7 +2428,7 @@ let lastRelayQueueDiagnostic='not_checked';
 let lastRelayQueueRows=0;
 let lastRelayQueueInvalidReason='';
 async function appendRelayQueueRow(row){
-  if(!['product','product_update','customer','customer_update','sale','customer_payment','return'].includes(row?.entityType)){lastRelayQueueDiagnostic='unsupported_type';return false;}
+  if(!['product','product_update','customer','customer_update','sale','customer_payment','return','expense'].includes(row?.entityType)){lastRelayQueueDiagnostic='unsupported_type';return false;}
   const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl){lastRelayQueueDiagnostic='auth_missing';return false;}
   const event=relayEventForQueueRow(row,auth);if(!event){lastRelayQueueDiagnostic='event_invalid:'+lastRelayQueueInvalidReason;return false;}
   // On Android, the native WorkManager outbox is the sole network sender.
@@ -3887,7 +3891,9 @@ async function returnSaleMobile(id){
   const sale=(state.sales||[]).find(x=>String(x.id)===String(id));if(!sale)return;
   if(!saleStatusMetaMobile(sale).canReturn)return setStatus('لا يمكن إرجاع فاتورة ملغاة أو مرتجعة بالكامل.','warn');
   const connected=bazaarConnected();
-  if(!connected&&!sale.cloud_relayed)return setStatus('لا يمكن تسجيل مرتجع دون اتصال إلا بعد تأكيد وصول الفاتورة إلى السحابة.','warn');
+  const direct=connected&&connectionMode()!=='cloud'&&normalizeApi(activeApiBase)!==normalizeApi(configuredCloudApi());
+  const unsent=!sale.cloud_relayed&&(await all('queue')).some(row=>row.entityType==='sale'&&String(row.id)===String(sale.id));
+  if(!direct&&unsent)return setStatus('انتظر إرسال هذه الفاتورة قبل تسجيل مرتجعها.','warn');
   let full=sale;
   if(connected){
     try{
@@ -3907,7 +3913,7 @@ async function returnSaleMobile(id){
   for(const prior of state.returns||[])if(String(prior.sale_id||prior.saleId)===String(full.id))for(const row of prior.items||[]){const key=String(row.saleItemId||row.sale_item_id);alreadyReturned.set(key,(alreadyReturned.get(key)||0)+Number(row.quantity||0));}
   const selected=items.map((item,index)=>{const key=String(item.saleItemId||item.sale_item_id||item.id);const remaining=Math.max(0,Number(item.quantity||0)-(alreadyReturned.get(key)||0));return {item,quantity:Math.min(quantities[index]||0,remaining)}}).filter(row=>row.quantity>0);
   if(!selected.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
-  if(!connected){
+  if(!direct){
     const subtotal=Number(full.subtotal||0),saleTotal=Number(full.total||0);
     const discountFactor=subtotal>0?Math.max(0,Math.min(1,saleTotal/subtotal)):0;
     const returnItems=selected.map(({item,quantity})=>{

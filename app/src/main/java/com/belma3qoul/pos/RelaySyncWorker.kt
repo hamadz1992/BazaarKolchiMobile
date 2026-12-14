@@ -119,8 +119,11 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         synchronized(QUEUE_LOCK) {
             var queue = try { JSONArray(prefs.getString(KEY_QUEUE, "[]")) } catch (_: Exception) { JSONArray() }
             record("queue_loaded", 0, "count=" + queue.length())
-            while (queue.length() > 0) {
-                val event = queue.optJSONObject(0) ?: return@withContext Result.retry()
+            // Events the relay refuses stay queued (nothing is dropped) and are
+            // skipped for this run, so later sales are still delivered.
+            var deferred = 0
+            while (queue.length() > deferred) {
+                val event = queue.optJSONObject(deferred) ?: return@withContext Result.retry()
                 val operationId = event.optString("operation_id")
                 if (operationId.isBlank()) return@withContext Result.retry()
                 var connection: HttpURLConnection? = null
@@ -144,7 +147,11 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     }
                     if (status !in 200..299) {
                         record("append_http_error", status)
-                        return@withContext Result.retry()
+                        val refused = status == 400 || status == 403 ||
+                            (status == 409 && !responseText.contains("BOOTSTRAP_BARRIER_ACTIVE"))
+                        if (!refused) return@withContext Result.retry()
+                        deferred++
+                        continue
                     }
                     val confirmed = JSONObject(responseText).optJSONObject("event")
                     if (confirmed == null || confirmed.optString("operation_id") != operationId ||
