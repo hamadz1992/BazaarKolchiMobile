@@ -768,8 +768,7 @@ async function replaceCacheRows(store,rows){
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(store,'readwrite');
     const fail=error=>reject(error||tx.error||new Error(`IndexedDB replace failed: ${store}`));
-    let committedRelayCursor=null;
-    tx.oncomplete=()=>resolve(committedRelayCursor);
+    tx.oncomplete=resolve;
     tx.onerror=()=>fail();
     tx.onabort=()=>fail();
     try{
@@ -858,7 +857,8 @@ async function cacheBootstrapData(data,{clearStores=[],clearSettings=false,relay
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(storeNames,'readwrite');
     const fail=error=>reject(error||tx.error||new Error('IndexedDB snapshot transaction failed.'));
-    tx.oncomplete=resolve;
+    let committedRelayCursor=null;
+    tx.oncomplete=()=>resolve(committedRelayCursor);
     tx.onerror=()=>fail();
     tx.onabort=()=>fail();
     try{
@@ -1271,6 +1271,7 @@ async function bootstrap(force=false,silent=false){
     const clearStores=Object.entries(permissionStores)
       .filter(([permission])=>Array.isArray(data.permissions)&&!permissions.includes(permission))
       .flatMap(([,stores])=>stores);
+    for(const store of clearStores)if(Array.isArray(mergedData[store]))mergedData[store]=[];
     const canViewSettings=permissions.includes('settings.view')||permissions.includes('settings.manage');
     const relaySnapshot=data?.relaySnapshot;
     const completeRelaySnapshot=relaySnapshot?.version===1 &&
