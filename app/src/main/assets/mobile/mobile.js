@@ -1201,7 +1201,7 @@ async function bootstrap(force=false,silent=false){
     monitorRequestType=known.includes('&delta=')?'delta':known.includes('&known=')?'known':'full';
     let data=await api(`/mobile/bootstrap?limit=500${known}`,{preserveConnection:true,timeoutMs:15000});
     const monitorDeltaCounts=Object.fromEntries(Object.entries(data?.delta?.collections||{}).map(([name,change])=>[name,{upsert:Array.isArray(change?.upsert)?change.upsert.length:0,remove:Array.isArray(change?.remove)?change.remove.length:0}]));
-    console.info('[BAZAAR-SYNC-MONITOR]',JSON.stringify({device:'phone',stage:'bootstrap_received',request:monitorRequestType,kind:data?.delta?'delta':data?.unchanged?'unchanged':'full',version:Number(data?.snapshotVersion||0),from:Number(data?.delta?.from||0),changed:monitorDeltaCounts,elapsedMs:Date.now()-monitorStartedAt,at:new Date().toISOString()}));
+    console.info('[BAZAAR-SYNC-MONITOR]',JSON.stringify({device:'phone',stage:'bootstrap_received',request:monitorRequestType,kind:data?.delta?'delta':data?.unchanged?'unchanged':'full',version:Number(data?.snapshotVersion||0),snapshotVersionRaw:data?.snapshotVersion??null,hasSnapshotKey:typeof data?.snapshotKey==='string'&&data.snapshotKey.length>0,snapshotKeyLength:String(data?.snapshotKey||'').length,responseKeys:Object.keys(data||{}).sort(),from:Number(data?.delta?.from||0),changed:monitorDeltaCounts,elapsedMs:Date.now()-monitorStartedAt,at:new Date().toISOString()}));
     let complete=!data?.delta;
     if(data?.unchanged===true){
       // lastSnapshotKey is cleared when local data must be rebuilt from the server copy.
