@@ -40,11 +40,12 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         var expiresAt = credentials.optString("expiresAt")
         val storeId = prefs.getString(KEY_STORE_ID, "").orEmpty()
         val deviceId = prefs.getString(KEY_DEVICE_ID, "").orEmpty()
+        val authenticatedUserId = credentials.optString("userId")
         if (token.isBlank() || relayUrl.isBlank()) {
             record("credentials_incomplete")
             return@withContext Result.success()
         }
-        if (storeId.isBlank() || deviceId.isBlank() ||
+        if (storeId.isBlank() || deviceId.isBlank() || authenticatedUserId.isBlank() ||
             credentials.optString("storeId") != storeId || credentials.optString("deviceId") != deviceId) {
             record("credential_identity_mismatch")
             return@withContext Result.retry()
@@ -126,6 +127,13 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 val event = queue.optJSONObject(deferred) ?: return@withContext Result.retry()
                 val operationId = event.optString("operation_id")
                 if (operationId.isBlank()) return@withContext Result.retry()
+                if (event.optString("actor_user_id") != authenticatedUserId) {
+                    // Keep this operation in the durable outbox, but never send
+                    // it using another account's refreshed bearer credential.
+                    deferred++
+                    record("outbox_account_mismatch")
+                    continue
+                }
                 var connection: HttpURLConnection? = null
                 try {
                     connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
