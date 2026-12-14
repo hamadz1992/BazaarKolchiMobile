@@ -40,7 +40,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         var expiresAt = credentials.optString("expiresAt")
         val storeId = prefs.getString(KEY_STORE_ID, "").orEmpty()
         val deviceId = prefs.getString(KEY_DEVICE_ID, "").orEmpty()
-        val authenticatedUserId = credentials.optString("userId")
+        var authenticatedUserId = credentials.optString("userId")
         if (token.isBlank() || relayUrl.isBlank()) {
             record("credentials_incomplete")
             return@withContext Result.success()
@@ -107,6 +107,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     return@withContext Result.retry()
                 }
                 credentials = refreshed
+                authenticatedUserId = credentials.optString("userId")
                 token = credentials.optString("token")
                 expiresAt = credentials.optString("expiresAt")
             } catch (_: Exception) {
