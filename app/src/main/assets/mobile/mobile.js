@@ -5288,7 +5288,10 @@ async function initMobile(){
             // Pending operations must not freeze the data: the merge keeps them.
             if(refreshDue){
               const refreshed=await bootstrap(true,true);
-              if(refreshed)await refreshActiveScreenMobile();
+              if(refreshed){
+                await refreshActiveScreenMobile();
+                console.info('[BAZAAR-SYNC-MONITOR]',JSON.stringify({device:'phone',stage:'screen_refreshed',at:new Date().toISOString()}));
+              }
               // After a failure wait longer before trying again.
               lastCloudDeltaCheckAt=Date.now()+(refreshed===null?5000:0);
             }
