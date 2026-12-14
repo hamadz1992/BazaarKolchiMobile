@@ -358,3 +358,14 @@ test('expenses and returns use the relay queue, and a refused event does not blo
   assert.match(worker, /while \(queue\.length\(\) > deferred\)/);
   assert.match(worker, /if \(!refused\) return@withContext Result\.retry\(\)/);
 });
+
+
+test('account and store switches isolate cached rows while preserving the outbound queue', () => {
+  assert.match(source, /const identityChanged=Boolean\(/);
+  assert.match(source, /identityChanged\?\{\.\.\.data\}:await mergeBootstrapWithPendingLocalRows\(data\)/);
+  assert.match(source, /resetScopedData:identityChanged/);
+  assert.match(source, /tx\.objectStore\('relayInbox'\)\.clear\(\)/);
+  assert.match(source, /const storeNames=\[\.\.\.new Set\(\[\.\.\.CACHE_DATA_STORES,'catalog','settings','meta','relayInbox'\]\)\]/);
+  assert.doesNotMatch(source, /storeNames=\[\.\.\.new Set\(\[\.\.\.CACHE_DATA_STORES,'queue'/);
+  assert.match(source, /meta\.put\(\{id:'account',value:data\.user,storeId:/);
+});
