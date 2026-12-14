@@ -3397,7 +3397,6 @@ async function addExpense(){
   renderAll();
 }
 let productEditId=null;
-let productStockAtOpen='';
 async function loadCatalogs(){
   try{
     const [categories,units]=await Promise.all([api('/catalog/categories',{preserveConnection:true}),api('/catalog/units',{preserveConnection:true})]);
@@ -3433,7 +3432,6 @@ async function openProductForm(id=null){
   $('productStock').value=p?.current_stock??'';
   // Existing product stock is read-only on the phone; Windows owns the balance.
   $('productStock').readOnly=!!p;
-  productStockAtOpen=$('productStock').value;
   $('productMinimum').value=p?.minimum_stock??'';
   $('productCategory').value=p?.category_id||'';
   $('productUnit').value=p?.unit_id||'';
