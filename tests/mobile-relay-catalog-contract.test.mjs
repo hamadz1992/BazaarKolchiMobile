@@ -262,8 +262,10 @@ test('bootstrap snapshots preserve pending local product and customer edits unti
   assert.ok(source.includes('async function mergeBootstrapWithPendingLocalRows(data)'));
   assert.ok(source.includes('row.local_pending===true||row.relay_pending===true'));
   assert.ok(source.includes('const mergedData=await mergeBootstrapWithPendingLocalRows(data);'));
-  assert.ok(source.includes('state={...state,...mergedData};'));
-  assert.ok(source.includes('await cacheBootstrapData(mergedData)'));
+  assert.ok(source.includes('const nextState={...state,...mergedData};'));
+  assert.ok(source.includes('const committedRelayCursor=await cacheBootstrapData(mergedData,{'));
+  assert.ok(source.includes('state=nextState;'));
+  assert.ok(source.includes("const tx=db.transaction(storeNames,'readwrite');"));
 });
 
 test('confirmed relay entity snapshots clear local pending markers', () => {
