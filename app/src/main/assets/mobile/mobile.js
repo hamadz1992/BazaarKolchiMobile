@@ -1434,7 +1434,9 @@ async function refreshRelayCredentialOffline(source){
   const raw=window.AndroidAuth.refreshRelayCredentials();
   const issued=raw?JSON.parse(raw):null;
   if(!issued?.token||!issued?.relayUrl||!issued?.expiresAt)throw new Error('تعذر تجديد صلاحية المزامنة السحابية.');
-  return cacheRelayAccessCredential({id:RELAY_TOKEN_META_ID,...issued});
+  const userId=String(issued.userId||issued.user?.id||source?.userId||'');
+  if(!userId)throw new Error('تعذر التحقق من صاحب اعتماد المزامنة.');
+  return cacheRelayAccessCredential({id:RELAY_TOKEN_META_ID,...issued,userId});
 }
 async function getRelayToken(forceRefresh=false){
   let cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
