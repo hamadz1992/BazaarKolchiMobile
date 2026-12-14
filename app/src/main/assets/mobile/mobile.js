@@ -878,10 +878,10 @@ async function cacheBootstrapData(data,{clearStores=[],clearCatalog=false,clearS
         catalog.delete('catalog');
       }
       const settings=tx.objectStore('settings');
-      if(data?.settings&&typeof data.settings==='object'){
-        settings.put({id:'settings',value:data.settings});
-      }else if(clearSettings){
+      if(clearSettings){
         settings.delete('settings');
+      }else if(data?.settings&&typeof data.settings==='object'){
+        settings.put({id:'settings',value:data.settings});
       }
       const meta=tx.objectStore('meta');
       meta.put({id:'bootstrap',at:data?.serverTime||new Date().toISOString()});
@@ -1284,7 +1284,7 @@ async function bootstrap(force=false,silent=false){
       if(!permissions.includes('expenses.view'))nextState.expenses=[];
     }
     await cacheBootstrapData(mergedData,{
-      clearStores,clearCatalog:!canViewSettings,clearSettings:!canViewSettings,
+      clearStores,clearSettings:!canViewSettings,
       relayCursor,relayBootstrap
     });
     state=nextState;
