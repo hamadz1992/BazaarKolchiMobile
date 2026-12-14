@@ -5267,9 +5267,9 @@ async function initMobile(){
       renderAll();
       if(!(state.products||[]).length)setStatus('جارٍ تحميل البيانات…','ok');
       await bootstrap(); renderAll(); await applyPendingRelayInbox(200); await loadShopHeader();
-      // تحديث تدريجي سريع، مع جلب لقطة كاملة دوريًا كشبكة أمان:
-      // بعض تعديلات سطح المكتب قد لا تظهر في سجل /mobile/changes.
-      let lastFullSnapshotAt=Date.now();
+      // Background refreshes use the cloud snapshot delta (changed rows only).
+      // A complete snapshot is requested by bootstrap only for initial/recovery sync.
+      let lastCloudDeltaCheckAt=Date.now();
       let lastRelayPullAt=0;
       setInterval(async()=>{
         if(!document.hidden && token()){
@@ -5277,16 +5277,16 @@ async function initMobile(){
             if(connectionMode()==='auto') await recoverConnection('periodic-route-check');
             const pending=(await all('queue')).length;
             if(pending>0)await syncQueue(true);
-            const refreshDue=Date.now()-lastFullSnapshotAt>=5000;
+            const refreshDue=Date.now()-lastCloudDeltaCheckAt>=1000;
             // Pending operations must not freeze the data: the merge keeps them.
             if(refreshDue){
               const refreshed=await bootstrap(true,true);
               if(refreshed)await refreshActiveScreenMobile();
               // After a failure wait longer before trying again.
-              lastFullSnapshotAt=Date.now()+(refreshed===null?25000:0);
+              lastCloudDeltaCheckAt=Date.now()+(refreshed===null?5000:0);
             }
-            // No incremental call here: the cloud answers it with a full snapshot,
-            // so polling it every 2 seconds only re-downloaded the whole store.
+            // Customer/product changes arrive through the snapshot delta above;
+            // keep relay inbox polling separate for queued device events.
             if(Date.now()-lastRelayPullAt>=5000){
               await pullRelayInbox();
               lastRelayPullAt=Date.now();
@@ -5295,7 +5295,7 @@ async function initMobile(){
             else populateSelectors();
           }catch{}
         }
-      },2000);
+      },1000);
       document.addEventListener('visibilitychange',async()=>{
         if(!document.hidden && token()){
           try{
