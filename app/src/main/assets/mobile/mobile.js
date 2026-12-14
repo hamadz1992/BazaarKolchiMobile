@@ -1465,8 +1465,10 @@ async function enqueue(entityType,payload){
   const accountId=cloudRoute
     ?String(relayAuth?.userId||state.user?.id||relayMeta?.userId||'')
     :String(state.user?.id||'');
+  const storeId=cloudRoute?String(relayAuth?.storeId||relayMeta?.storeId||''):'';
   if(!accountId)throw new Error('تعذر ربط العملية بالحساب الحالي؛ اتصل بالحساب نفسه ثم أعد المحاولة.');
-  const row={id:uid(),entityType,payload,accountId,createdAt:new Date().toISOString(),deviceId:deviceId()};
+  if(cloudRoute&&!storeId)throw new Error('تعذر ربط العملية بالمتجر الحالي؛ حدّث اعتماد المزامنة.');
+  const row={id:uid(),entityType,payload,accountId,storeId,createdAt:new Date().toISOString(),deviceId:deviceId()};
   await put('queue',row);return row;
 }
 
@@ -2518,6 +2520,9 @@ function relayEventForQueueRow(row,auth){
   if(!queuedAccountId)return invalid('account_unbound');
   if(queuedAccountId!==userId)return invalid('account_mismatch');
   if(!auth?.storeId)return invalid('missing_store');
+  const queuedStoreId=String(row?.storeId||'');
+  if(!queuedStoreId)return invalid('store_unbound');
+  if(queuedStoreId!==String(auth.storeId))return invalid('store_mismatch');
   if(!auth?.deviceId)return invalid('missing_device');
   const queuedDeviceId=String(row.deviceId||'');
   const authenticatedDeviceId=String(auth.deviceId);
@@ -2622,6 +2627,7 @@ async function syncQueue(silent=false){
   const currentAccountId=cloudRoute
     ?String(relayAuth?.userId||state.user?.id||relayMeta?.userId||'')
     :String(state.user?.id||'');
+  const currentStoreId=cloudRoute?String(relayAuth?.storeId||relayMeta?.storeId||''):'';
   for(const row of rows){
     if(!row.accountId){
       lastRelayQueueDiagnostic='account_unbound';
@@ -2629,6 +2635,10 @@ async function syncQueue(silent=false){
     }
     if(!currentAccountId||String(row.accountId)!==currentAccountId){
       lastRelayQueueDiagnostic='account_mismatch';
+      continue;
+    }
+    if(cloudRoute&&(!row.storeId||String(row.storeId)!==currentStoreId)){
+      lastRelayQueueDiagnostic='store_mismatch';
       continue;
     }
     let applied=false;
