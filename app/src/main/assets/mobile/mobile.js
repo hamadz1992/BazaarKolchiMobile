@@ -760,7 +760,7 @@ async function clearOfflineDatabaseForLogout(){
 }
 
 const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes'];
-// Replace a full snapshot and its cursors in ONE IndexedDB transaction.
+// Replace one cache store in one transaction for incremental row updates.
 async function replaceCacheRows(store,rows){
   if(DEMO_MODE||!Array.isArray(rows))return;
   if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB replace.');
@@ -848,6 +848,7 @@ function subtractQueuedSales(products,snapshotSales,queueRows){
   return (products||[]).map(product=>sold.has(String(product.id))
     ?{...product,current_stock:Number(product.current_stock||0)-sold.get(String(product.id))}:product);
 }
+// Replace the full snapshot, permission state and relay cursor atomically.
 async function cacheBootstrapData(data,{clearStores=[],clearSettings=false,relaySnapshot=null}={}){
   if(DEMO_MODE)return;
   if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB snapshot replace.');
