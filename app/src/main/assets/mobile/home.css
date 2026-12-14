@@ -94,3 +94,19 @@ html body nav.bottomNav button.tab.homeTab::before,html body nav.bottomNav butto
 #homeScreen .statsGrid .statCard::before,#homeScreen .statsGrid .statCard::after{display:none!important}
 /* Only the colour marks the open tab; the raised circle belongs to home. */
 html body nav.bottomNav button.tab:not(.homeTab),html body nav.bottomNav button.tab.active:not(.homeTab){background:none!important;border:0!important;box-shadow:none!important;border-radius:0!important}
+
+/* Cream palette from the design. */
+html body:not(.nonHomeView),html body:not(.nonHomeView) .appShell,html body:not(.nonHomeView) .content{background:#f6f1e6!important}
+#homeScreen .statsGrid .statCard,#homeScreen .statsGrid .lowStockCountCard,#homeScreen .statsGrid .lowStockCountCard.is-danger,.homeQuick,#homeScreen .homeModules .homeModuleCard{background:#fffcf5!important}
+#homeScreen .statsGrid .statCard,.homeQuick,#homeScreen .homeModules .homeModuleCard{border:1px solid #ece2cc!important}
+#homeScreen .statsGrid .statCard.lowStockCountCard>span{background:#f4bd45!important;border:0!important;color:#5a3b00!important}
+#homeScreen .statsGrid .statCard.lowStockCountCard small,#homeScreen .statsGrid .statCard.lowStockCountCard strong{color:#0b2142!important}
+.homeQuick button span{background:#f1ece0}
+.homeQuick button:nth-child(1) span{background:#dff1ee}.homeQuick button:nth-child(2) span{background:#fbefd6}
+.homeQuick button:nth-child(3) span{background:#dff1ee}.homeQuick button:nth-child(4) span{background:#e0ecf8}
+/* Number and currency on one line, as in "24,680 دج". */
+#homeScreen .statsGrid button.statCard.salesTodayCard{display:flex!important;flex-flow:row wrap!important;justify-content:center!important;align-content:flex-start!important;align-items:baseline!important;column-gap:3px!important;row-gap:3px!important}
+#homeScreen .statsGrid button.salesTodayCard>span{flex:0 0 38px!important;margin-inline:calc(50% - 19px)!important}
+#homeScreen .statsGrid button.salesTodayCard>small{flex:0 0 100%!important;width:100%!important}
+#homeScreen .statsGrid button.salesTodayCard>strong,#homeScreen .statsGrid button.salesTodayCard>em{flex:0 0 auto!important;width:auto!important;white-space:nowrap!important;margin:0!important}
+#homeScreen .statsGrid .statCard strong{font-size:clamp(14px,4.6vw,21px)!important}

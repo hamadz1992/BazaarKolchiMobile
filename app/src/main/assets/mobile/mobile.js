@@ -2617,9 +2617,11 @@ function renderWeeklySalesPerformance(){
 function renderStats(){
   const set=(id,v)=>{const el=$(id);if(el)el.textContent=String(v)};
   const todayTotal=todaySales().reduce((sum,s)=>sum+Number(s.total||0),0);
-  set('statSales',money(todayTotal));
-  set('statProducts',inventoryProductsSnapshot().length);
-  set('statCustomers',state.customers.length);
+  // Home counters read like the design: 24,680 and 1,560.
+  const grouped=v=>Number(v||0).toLocaleString('en-US',{maximumFractionDigits:2});
+  set('statSales',grouped(todayTotal));
+  set('statProducts',grouped(inventoryProductsSnapshot().length));
+  set('statCustomers',grouped(state.customers.length));
   const low=inventoryProductsSnapshot().filter(p=>p.__status==='low').length;
   set('statLowStock',low);
   const lowStockCard=$('statLowStock')?.closest('.statCard');
