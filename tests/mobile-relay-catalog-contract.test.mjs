@@ -261,7 +261,7 @@ test('bootstrap rejects incomplete or empty product snapshots before replacing t
 test('bootstrap snapshots preserve pending local product and customer edits until relay confirmation', () => {
   assert.ok(source.includes('async function mergeBootstrapWithPendingLocalRows(data)'));
   assert.ok(source.includes('row.local_pending===true||row.relay_pending===true'));
-  assert.ok(source.includes('const mergedData=await mergeBootstrapWithPendingLocalRows(data);'));
+  assert.ok(source.includes('const mergedData=identityChanged?{...data}:await mergeBootstrapWithPendingLocalRows(data);'));
   assert.ok(source.includes('const nextState={...state,...mergedData};'));
   assert.ok(source.includes('const committedRelayCursor=await cacheBootstrapData(mergedData,{'));
   assert.ok(source.includes('state=nextState;'));
