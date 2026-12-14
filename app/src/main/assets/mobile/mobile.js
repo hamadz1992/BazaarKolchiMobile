@@ -1396,13 +1396,14 @@ async function applyNativeRelayAcknowledgements(){
 async function loadLocal(){
   for(const s of CACHE_DATA_STORES)state[s]=await all(s);
   const accountMeta=(await all('meta')).find(row=>row.id==='account');
-  if(!state.user&&accountMeta?.value&&typeof accountMeta.value==='object')state.user=accountMeta.value;
+  if(token()&&!state.user&&accountMeta?.value&&typeof accountMeta.value==='object')state.user=accountMeta.value;
   await applyNativeRelayAcknowledgements();
   await importNativeRelayInbox();
 }
 
 async function enqueue(entityType,payload){
   if(DEMO_MODE)throw new Error('هذه معاينة ببيانات وهمية؛ الحفظ والمزامنة معطّلان.');
+  if(!token())throw new Error('سجّل الدخول بالحساب الأصلي قبل حفظ عملية غير متصلة.');
   const cloudRoute=connectionMode()==='cloud'||
     (activeApiBase&&normalizeApi(activeApiBase)===normalizeApi(configuredCloudApi()));
   const relayAuth=cloudRoute?await getRelayToken().catch(()=>null):null;
@@ -5293,6 +5294,9 @@ async function initMobile(){
           return;
         }
         localStorage.removeItem(TOKEN_KEY);
+        state.user=null;state.permissions=[];
+        for(const store of CACHE_DATA_STORES)if(Array.isArray(state[store]))state[store]=[];
+        state.cash=null;state.online=false;state.connection='غير متصل';
         return;
       }
       localStorage.removeItem(TOKEN_KEY);
