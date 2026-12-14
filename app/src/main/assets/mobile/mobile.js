@@ -1158,6 +1158,7 @@ async function api(path,options={}){
 function snapshotRowKey(name,row){
   if(name==='productBarcodes')return row?.product_id+'|'+row?.barcode;
   if(name==='favoriteProducts')return row?.user_id+'|'+row?.product?.id;
+  if(name==='favorites')return String(row?.id??row?.product?.id??JSON.stringify(row));
   const id=row?.id??row?.customer_id;
   return id==null?JSON.stringify(row):String(id);
 }
@@ -1165,14 +1166,20 @@ function snapshotRowKey(name,row){
 // they do not fit together, so the caller downloads everything again.
 function applySnapshotDelta(base,data){
   if(!data?.delta)return data;
-  if(!base||base.version!==data.delta.from)return null;
-  const result={...data};
+  if(!base||base.version!==data.delta.from||!base.data||typeof base.data!=='object')return null;
+  // A delta response contains metadata plus changed collections only. Start from
+  // the immutable server base, then replace only the collections named by delta.
+  const result={...base.data,...data};
   delete result.delta;
   for(const [name,change] of Object.entries(data.delta.collections||{})){
-    if(!change||!Array.isArray(base.data[name]))return null;
+    if(!change||!Array.isArray(base.data[name])||!Array.isArray(change.upsert)||!Array.isArray(change.remove)||
+      !Number.isSafeInteger(change.count)||change.count<0)return null;
     const rows=new Map(base.data[name].map(row=>[snapshotRowKey(name,row),row]));
-    for(const key of change.remove||[])rows.delete(String(key));
-    for(const row of change.upsert||[])rows.set(snapshotRowKey(name,row),row);
+    for(const key of change.remove)rows.delete(String(key));
+    for(const row of change.upsert){
+      if(!row||typeof row!=='object')return null;
+      rows.set(snapshotRowKey(name,row),row);
+    }
     if(rows.size!==change.count)return null;
     result[name]=[...rows.values()];
   }
