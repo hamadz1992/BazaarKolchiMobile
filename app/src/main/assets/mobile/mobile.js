@@ -834,6 +834,21 @@ async function mergeBootstrapWithPendingLocalRows(data){
   }
   return merged;
 }
+// A snapshot does not know about sales still waiting in the queue, so take their
+// quantities off again. A sale the snapshot already lists is not counted twice.
+function subtractQueuedSales(products,snapshotSales,queueRows){
+  const known=new Set((snapshotSales||[]).map(sale=>String(sale?.id))),sold=new Map();
+  for(const row of queueRows||[]){
+    if(row?.entityType!=='sale'||known.has(String(row.id)))continue;
+    for(const item of row.payload?.items||[]){
+      const id=String(item?.productId||''),quantity=Number(item?.quantity||0);
+      if(id&&quantity>0)sold.set(id,(sold.get(id)||0)+quantity);
+    }
+  }
+  if(!sold.size)return products;
+  return (products||[]).map(product=>sold.has(String(product.id))
+    ?{...product,current_stock:Number(product.current_stock||0)-sold.get(String(product.id))}:product);
+}
 async function cacheBootstrapData(data){
   for(const store of CACHE_DATA_STORES){
     if(Array.isArray(data?.[store]))await replaceCacheRows(store,data[store]);
@@ -1195,6 +1210,8 @@ async function bootstrap(force=false,silent=false){
     // Windows snapshot must not erase an offline product/customer change.
     const mergedData=await mergeBootstrapWithPendingLocalRows(data);
     state={...state,...mergedData};
+    if(Array.isArray(mergedData.products))
+      mergedData.products=subtractQueuedSales(mergedData.products,data.sales,await all('queue'));
     await cacheBootstrapData(mergedData);
     lastSnapshotKey=String(data.snapshotKey||'');lastFullDownloadAt=Date.now();
     // A first-time relay cursor is valid only when the server supplies a
@@ -1448,6 +1465,7 @@ function relayEventPatch(event){
         return {error:'Product opening stock movement is incomplete or inconsistent.'};
       openingStockMovement={...movement,id:String(movement.id),product_id:String(row.id),type:'OPENING',quantity};
     }
+    if(type==='product.updated'&&payload.keepStock===true)delete productRow.current_stock;
     return {store:'products',row:productRow,openingStockMovement};
   }
   if(type.startsWith('customer.')){
@@ -2394,6 +2412,7 @@ function relayEventForQueueRow(row,auth){
     const barcode=payload.barcode||null;
     const barcodes=[...new Set([barcode,...(Array.isArray(payload.barcodes)?payload.barcodes:[])].map(x=>String(x||'').trim()).filter(Boolean))];
     eventPayload={product:{id:String(payload.id),barcode,name:String(payload.name).trim(),category_id:payload.categoryId||null,unit_id:payload.unitId||null,purchase_price:Number(payload.purchasePrice||0),sale_price:Number(payload.salePrice||0),current_stock:stock,minimum_stock:Number(payload.minimumStock||0),active:payload.active!==false,created_at:row.createdAt,updated_at:row.createdAt},barcodes};
+    if(row.entityType==='product_update'&&payload.keepStock===true)eventPayload.keepStock=true;
     if(row.entityType==='product'&&stock>0){
       const movementId=String(payload.openingStockMovementId||'');if(!movementId)return invalid('opening_stock_id_missing');
       eventPayload.openingStockMovement={id:movementId,quantity:stock,type:'OPENING',note:'رصيد افتتاحي',created_at:row.createdAt};
@@ -3372,6 +3391,7 @@ async function addExpense(){
   renderAll();
 }
 let productEditId=null;
+let productStockAtOpen='';
 async function loadCatalogs(){
   try{
     const [categories,units]=await Promise.all([api('/catalog/categories',{preserveConnection:true}),api('/catalog/units',{preserveConnection:true})]);
@@ -3404,6 +3424,7 @@ async function openProductForm(id=null){
   $('productPurchase').value=p?.purchase_price??'';
   $('productSale').value=p?.sale_price??'';
   $('productStock').value=p?.current_stock??'';
+  productStockAtOpen=$('productStock').value;
   $('productMinimum').value=p?.minimum_stock??'';
   $('productCategory').value=p?.category_id||'';
   $('productUnit').value=p?.unit_id||'';
@@ -3426,8 +3447,10 @@ async function saveProduct(){
     if(productEditId){
       const existing=state.products.find(x=>String(x.id)===String(productEditId));
       if(!existing)throw new Error('السلعة غير موجودة في النسخة المحلية. حدّث البيانات ثم أعد المحاولة.');
-      await enqueue('product_update',payload);
-      const updated={...existing,...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,updated_at:new Date().toISOString(),local_pending:true,relay_pending:true};
+      // Untouched stock field: the PC keeps its own figure.
+      const keepStock=$('productStock').value===productStockAtOpen;
+      await enqueue('product_update',{...payload,keepStock});
+      const updated={...existing,...payload,current_stock:keepStock?existing.current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,updated_at:new Date().toISOString(),local_pending:true,relay_pending:true};
       state.products=state.products.map(x=>String(x.id)===String(productEditId)?updated:x);
       await put('products',updated);
       setStatus('تم حفظ التعديل محليًا وسيُرسل إلى السحابة تلقائيًا.','ok',{action:true});
@@ -5204,7 +5227,8 @@ async function initMobile(){
             const pending=(await all('queue')).length;
             if(pending>0)await syncQueue(true);
             const fullSnapshotDue=Date.now()-lastFullSnapshotAt>=30000;
-            if(fullSnapshotDue && pending===0){
+            // Pending operations must not freeze the data: the merge keeps them.
+            if(fullSnapshotDue){
               await bootstrap(true,true);
               await refreshActiveScreenMobile();
               lastFullSnapshotAt=Date.now();

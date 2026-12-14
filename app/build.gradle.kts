@@ -17,8 +17,8 @@ android {
         applicationId = "com.belma3qoul.pos"
         minSdk = 24
         targetSdk = 36
-        versionCode = 12
-        versionName = "2.1.5-fast-cache"
+        versionCode = 13
+        versionName = "2.1.6-safe-sync"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

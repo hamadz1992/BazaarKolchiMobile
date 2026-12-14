@@ -231,7 +231,7 @@ test('offline relay refuses customer overpayments and guest debt without a custo
 });
 
 test('product and customer edits are queued locally for Supabase relay instead of requiring Windows', () => {
-  assert.match(source, /enqueue\('product_update',payload\)/);
+  assert.match(source, /enqueue\('product_update',\{\.\.\.payload,keepStock\}\)/);
   assert.match(source, /enqueue\('customer_update',\{id:String\(id\),\.\.\.payload\}\)/);
   assert.match(source, /if\(route==='\/customers\/debts'\)return Array\.isArray\(state\.debtors\)/);
 });
@@ -243,8 +243,8 @@ test('Android debug APK workflow invokes Gradle through Bash on Linux runners', 
 
 test('sync safety build increments the Android install version', async () => {
   const gradle = await readFile(new URL('../app/build.gradle.kts', import.meta.url), 'utf8');
-  assert.match(gradle, /versionCode = 12/);
-  assert.match(gradle, /versionName = "2\.1\.5-fast-cache"/);
+  assert.match(gradle, /versionCode = 13/);
+  assert.match(gradle, /versionName = "2\.1\.6-safe-sync"/);
 });
 
 test('bootstrap rejects incomplete or empty product snapshots before replacing the offline catalogue', () => {
@@ -336,4 +336,14 @@ test('background refresh asks only for a newer snapshot', () => {
   assert.match(source, /if\(data\?\.unchanged===true\)return;/);
   assert.match(source, /silent&&lastSnapshotKey/);
   assert.match(source, /if\(applied>0\)lastSnapshotKey='';/);
+});
+
+test('queued sales stay deducted from a fresh snapshot, once', () => {
+  const start = source.indexOf('function subtractQueuedSales(');
+  const subtract = new Function(source.slice(start, source.indexOf('async function cacheBootstrapData(', start)) + 'return subtractQueuedSales;')();
+  const products = [{ id: 'p', current_stock: 10 }];
+  const queue = [{ id: 's1', entityType: 'sale', payload: { items: [{ productId: 'p', quantity: 3 }] } }, { id: 'e', entityType: 'expense', payload: {} }];
+  assert.equal(subtract(products, [], queue)[0].current_stock, 7);
+  assert.equal(subtract(products, [{ id: 's1' }], queue)[0].current_stock, 10);
+  assert.doesNotMatch(source, /fullSnapshotDue && pending===0/);
 });
