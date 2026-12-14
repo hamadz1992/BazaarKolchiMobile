@@ -136,6 +136,7 @@ object RelayCredentialStore {
                 .put("expiresAt", refreshed.optString("expiresAt"))
                 .put("storeId", credentials.optString("storeId"))
                 .put("deviceId", credentials.optString("deviceId"))
+                .put("userId", credentials.optString("userId"))
         } catch (_: Exception) {
             null
         } finally {
