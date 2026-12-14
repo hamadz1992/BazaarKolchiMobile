@@ -2411,12 +2411,14 @@ function relayEventForQueueRow(row,auth){
     const stock=Number(payload.stock??payload.current_stock??0);
     if(!payload.id)return invalid('product_id_missing');
      if(!String(payload.name||'').trim())return invalid('product_name_missing');
-     if(!Number.isFinite(stock)||stock<0)return invalid('product_stock_invalid');
+     if(row.entityType==='product'&&(!Number.isFinite(stock)||stock<0))return invalid('product_stock_invalid');
     eventType=row.entityType==='product_update'?'product.updated':'product.created';entityType='product';entityId=String(payload.id);
     const barcode=payload.barcode||null;
     const barcodes=[...new Set([barcode,...(Array.isArray(payload.barcodes)?payload.barcodes:[])].map(x=>String(x||'').trim()).filter(Boolean))];
-    eventPayload={product:{id:String(payload.id),barcode,name:String(payload.name).trim(),category_id:payload.categoryId||null,unit_id:payload.unitId||null,purchase_price:Number(payload.purchasePrice||0),sale_price:Number(payload.salePrice||0),current_stock:stock,minimum_stock:Number(payload.minimumStock||0),active:payload.active!==false,created_at:row.createdAt,updated_at:row.createdAt},barcodes};
-    if(row.entityType==='product_update'&&payload.keepStock===true)eventPayload.keepStock=true;
+    const product={id:String(payload.id),barcode,name:String(payload.name).trim(),category_id:payload.categoryId||null,unit_id:payload.unitId||null,purchase_price:Number(payload.purchasePrice||0),sale_price:Number(payload.salePrice||0),minimum_stock:Number(payload.minimumStock||0),active:payload.active!==false,created_at:row.createdAt,updated_at:row.createdAt};
+    // Phone product edits are metadata-only. Stock is authoritative on Windows.
+    if(row.entityType==='product_update')eventPayload={product,barcodes,keepStock:true};
+    else eventPayload={product:{...product,current_stock:stock},barcodes};
     if(row.entityType==='product'&&stock>0){
       const movementId=String(payload.openingStockMovementId||'');if(!movementId)return invalid('opening_stock_id_missing');
       eventPayload.openingStockMovement={id:movementId,quantity:stock,type:'OPENING',note:'رصيد افتتاحي',created_at:row.createdAt};
