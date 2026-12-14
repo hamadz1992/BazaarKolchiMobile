@@ -116,6 +116,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             }
         }
 
+        var appendNeedsRetry = false
         synchronized(QUEUE_LOCK) {
             var queue = try { JSONArray(prefs.getString(KEY_QUEUE, "[]")) } catch (_: Exception) { JSONArray() }
             record("queue_loaded", 0, "count=" + queue.length())
@@ -123,9 +124,18 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             // skipped for this run, so later sales are still delivered.
             var deferred = 0
             while (queue.length() > deferred) {
-                val event = queue.optJSONObject(deferred) ?: return@withContext Result.retry()
+                val event = queue.optJSONObject(deferred)
+                if (event == null) {
+                    appendNeedsRetry = true
+                    record("append_queue_item_invalid")
+                    break
+                }
                 val operationId = event.optString("operation_id")
-                if (operationId.isBlank()) return@withContext Result.retry()
+                if (operationId.isBlank()) {
+                    appendNeedsRetry = true
+                    record("append_operation_id_missing")
+                    break
+                }
                 var connection: HttpURLConnection? = null
                 try {
                     connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
@@ -149,7 +159,12 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         record("append_http_error", status)
                         val refused = status == 400 || status == 403 ||
                             (status == 409 && !responseText.contains("BOOTSTRAP_BARRIER_ACTIVE"))
-                        if (!refused) return@withContext Result.retry()
+                        if (!refused) {
+                            // Keep this event and preserve queue order, but still pull
+                            // remote changes before asking WorkManager to retry it.
+                            appendNeedsRetry = true
+                            break
+                        }
                         deferred++
                         continue
                     }
@@ -158,7 +173,8 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         confirmed.optString("store_id") != event.optString("store_id") ||
                         confirmed.optString("event_type") != event.optString("event_type")) {
                         record("append_ack_mismatch", status)
-                        return@withContext Result.retry()
+                        appendNeedsRetry = true
+                        break
                     }
                     val remaining = JSONArray()
                     for (queueIndex in 0 until queue.length()) {
@@ -175,7 +191,8 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     record("append_acknowledged", status, "event=" + event.optString("event_type"))
                 } catch (_: Exception) {
                     record("append_exception")
-                    return@withContext Result.retry()
+                    appendNeedsRetry = true
+                    break
                 } finally {
                     connection?.disconnect()
                 }
@@ -229,7 +246,12 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 pullConnection?.disconnect()
             }
         }
-        Result.success()
+        if (appendNeedsRetry) {
+            record("pull_completed_append_retry")
+            Result.retry()
+        } else {
+            Result.success()
+        }
     }
 
     companion object {
