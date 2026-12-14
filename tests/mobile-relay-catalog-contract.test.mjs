@@ -377,10 +377,12 @@ test('mobile outbox operations remain bound to the account that created them', a
   assert.match(source, /queuedStoreId!==String\(auth\.storeId\)/);
   assert.match(source, /lastRelayQueueDiagnostic='account_mismatch'/);
   assert.match(source, /lastRelayQueueDiagnostic='store_mismatch'/);
+  assert.match(source, /lastRelayQueueDiagnostic='account_mismatch';\s*break/);
   assert.match(source, /if\(!token\(\)\)throw new Error/);
   const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
   assert.match(worker, /event\.optString\("actor_user_id"\) != authenticatedUserId/);
   assert.match(worker, /event\.optString\("store_id"\) != storeId/);
+  assert.match(worker, /record\("outbox_account_mismatch"\)\s*break/);
   const credentials = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt', import.meta.url), 'utf8');
   assert.match(credentials, /credentials\.optString\("userId"\)\.isBlank\(\)/);
 });
