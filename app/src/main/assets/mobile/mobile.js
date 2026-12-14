@@ -1403,7 +1403,17 @@ async function loadLocal(){
 
 async function enqueue(entityType,payload){
   if(DEMO_MODE)throw new Error('هذه معاينة ببيانات وهمية؛ الحفظ والمزامنة معطّلان.');
-  const row={id:uid(),entityType,payload,createdAt:new Date().toISOString(),deviceId:deviceId()};
+  const cloudRoute=connectionMode()==='cloud'||
+    (activeApiBase&&normalizeApi(activeApiBase)===normalizeApi(configuredCloudApi()));
+  const relayAuth=cloudRoute?await getRelayToken().catch(()=>null):null;
+  const relayMeta=cloudRoute?(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID):null;
+  if(cloudRoute&&state.user?.id&&relayAuth?.userId&&String(state.user.id)!==String(relayAuth.userId))
+    throw new Error('حساب الجلسة لا يطابق حساب اعتماد المزامنة؛ حدّث الجلسة قبل حفظ العملية.');
+  const accountId=cloudRoute
+    ?String(relayAuth?.userId||state.user?.id||relayMeta?.userId||'')
+    :String(state.user?.id||'');
+  if(!accountId)throw new Error('تعذر ربط العملية بالحساب الحالي؛ اتصل بالحساب نفسه ثم أعد المحاولة.');
+  const row={id:uid(),entityType,payload,accountId,createdAt:new Date().toISOString(),deviceId:deviceId()};
   await put('queue',row);return row;
 }
 
@@ -2449,6 +2459,9 @@ function relayEventForQueueRow(row,auth){
   const invalid=reason=>{lastRelayQueueInvalidReason=reason;return null;};
   lastRelayQueueInvalidReason='';
   if(!userId)return invalid('missing_user');
+  const queuedAccountId=String(row?.accountId||'');
+  if(!queuedAccountId)return invalid('account_unbound');
+  if(queuedAccountId!==userId)return invalid('account_mismatch');
   if(!auth?.storeId)return invalid('missing_store');
   if(!auth?.deviceId)return invalid('missing_device');
   const queuedDeviceId=String(row.deviceId||'');
@@ -2549,7 +2562,20 @@ async function syncQueue(silent=false){
   // 400s and can mask the durable native relay outbox.
   const cloudRoute=connectionMode()==='cloud' ||
     (activeApiBase && normalizeApi(activeApiBase)===normalizeApi(configuredCloudApi()));
+  const relayAuth=cloudRoute?await getRelayToken().catch(()=>null):null;
+  const relayMeta=cloudRoute?(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID):null;
+  const currentAccountId=cloudRoute
+    ?String(relayAuth?.userId||state.user?.id||relayMeta?.userId||'')
+    :String(state.user?.id||'');
   for(const row of rows){
+    if(!row.accountId){
+      lastRelayQueueDiagnostic='account_unbound';
+      continue;
+    }
+    if(!currentAccountId||String(row.accountId)!==currentAccountId){
+      lastRelayQueueDiagnostic='account_mismatch';
+      continue;
+    }
     let applied=false;
     if(activeApiBase && !cloudRoute){
       try{const result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload}),preserveConnection:true});if(result?.applied||result?.duplicate)applied=true}catch{}
