@@ -849,15 +849,54 @@ function subtractQueuedSales(products,snapshotSales,queueRows){
   return (products||[]).map(product=>sold.has(String(product.id))
     ?{...product,current_stock:Number(product.current_stock||0)-sold.get(String(product.id))}:product);
 }
-async function cacheBootstrapData(data){
-  for(const store of CACHE_DATA_STORES){
-    if(Array.isArray(data?.[store]))await replaceCacheRows(store,data[store]);
-  }
-  if(Array.isArray(data?.categories)||Array.isArray(data?.units)){
-    await put('catalog',{id:'catalog',categories:Array.isArray(data.categories)?data.categories:[],units:Array.isArray(data.units)?data.units:[]});
-  }
-  if(data?.settings&&typeof data.settings==='object')await put('settings',{id:'settings',value:data.settings});
-  await put('meta',{id:'bootstrap',at:data?.serverTime||new Date().toISOString()});
+async function cacheBootstrapData(data,{clearStores=[],clearCatalog=false,clearSettings=false,relayCursor=null,relayBootstrap=null}={}){
+  if(DEMO_MODE)return;
+  if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB snapshot replace.');
+  const db=await openDB();
+  const storeNames=[...new Set([...CACHE_DATA_STORES,'catalog','settings','meta'])];
+  const clearSet=new Set(clearStores);
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(storeNames,'readwrite');
+    const fail=error=>reject(error||tx.error||new Error('IndexedDB snapshot transaction failed.'));
+    tx.oncomplete=resolve;
+    tx.onerror=()=>fail();
+    tx.onabort=()=>fail();
+    try{
+      for(const name of CACHE_DATA_STORES){
+        const target=tx.objectStore(name);
+        if(Array.isArray(data?.[name])){
+          target.clear();
+          for(const row of data[name])if(row&&row.id!=null)target.put(recordWithKey({...row,id:row.id}));
+        }else if(clearSet.has(name)){
+          target.clear();
+        }
+      }
+      const catalog=tx.objectStore('catalog');
+      if(Array.isArray(data?.categories)||Array.isArray(data?.units)){
+        catalog.put({id:'catalog',categories:Array.isArray(data.categories)?data.categories:[],units:Array.isArray(data.units)?data.units:[]});
+      }else if(clearCatalog){
+        catalog.delete('catalog');
+      }
+      const settings=tx.objectStore('settings');
+      if(data?.settings&&typeof data.settings==='object'){
+        settings.put({id:'settings',value:data.settings});
+      }else if(clearSettings){
+        settings.delete('settings');
+      }
+      const meta=tx.objectStore('meta');
+      meta.put({id:'bootstrap',at:data?.serverTime||new Date().toISOString()});
+      if(Array.isArray(data?.permissions)){
+        meta.put({id:'permissions',permissions:data.permissions,
+          version:Number.isSafeInteger(data.permissionsVersion)?data.permissionsVersion:null,
+          updatedAt:data?.serverTime||new Date().toISOString()});
+      }
+      if(relayCursor)meta.put(relayCursor);
+      if(relayBootstrap)meta.put(relayBootstrap);
+    }catch(error){
+      try{tx.abort()}catch{}
+      fail(error);
+    }
+  });
 }
 async function getSyncCursor(){
   try{
@@ -1196,6 +1235,62 @@ async function bootstrap(force=false,silent=false){
         throw new Error('هوية المتجر في النسخة السحابية لا تطابق هوية البيانات المحلية.');
       }
     }
+    // Keep local edits that have not yet been confirmed by the relay. A fresh
+    // Windows snapshot must not erase an offline product/customer change.
+    const mergedData=await mergeBootstrapWithPendingLocalRows(data);
+    if(Array.isArray(mergedData.products))
+      mergedData.products=subtractQueuedSales(mergedData.products,data.sales,await all('queue'));
+
+    const permissions=Array.isArray(data.permissions)?data.permissions:[];
+    const permissionStores={
+      'products.view':['products','favorites','inventoryMovements','productBarcodes'],
+      'customers.view':['customers','customerPayments'],
+      'sales.view':['sales','returns','payments'],
+      'reports.view':['debtors'],
+      'expenses.view':['expenses']
+    };
+    const clearStores=Object.entries(permissionStores)
+      .filter(([permission])=>Array.isArray(data.permissions)&&!permissions.includes(permission))
+      .flatMap(([,stores])=>stores);
+    const canViewSettings=permissions.includes('settings.view')||permissions.includes('settings.manage');
+    const existingRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
+    const relaySnapshot=data?.relaySnapshot;
+    const completeRelaySnapshot=relaySnapshot?.version===1 &&
+      relaySnapshot?.complete===true &&
+      typeof relaySnapshot?.storeId==='string' && relaySnapshot.storeId.trim()!=='' &&
+      Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
+      ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
+    if(existingRelayCursor?.storeId&&relaySnapshot?.storeId&&
+      String(existingRelayCursor.storeId)!==String(relaySnapshot.storeId)){
+      throw new Error('هوية المتجر في النسخة السحابية لا تطابق مؤشر المزامنة المحلي.');
+    }
+    const nextRelaySequence=completeRelaySnapshot
+      ?Math.max(Number(existingRelayCursor?.sequence)||0,Number(relaySnapshot.sequence))
+      :null;
+    const relayCursor=nextRelaySequence===null?null:{
+      id:RELAY_CURSOR_META_ID,sequence:nextRelaySequence,storeId:relaySnapshot.storeId,
+      source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()
+    };
+    const relayBootstrap=relayCursor?{
+      id:'mobile-relay-bootstrap',version:1,storeId:relaySnapshot.storeId,
+      sequence:nextRelaySequence,completedAt:new Date().toISOString()
+    }:null;
+    const nextState={...state,...mergedData};
+    if(Array.isArray(data.permissions)){
+      if(!permissions.includes('products.view')){nextState.products=[];nextState.favorites=[];}
+      if(!permissions.includes('customers.view'))nextState.customers=[];
+      if(!permissions.includes('sales.view'))nextState.sales=[];
+      if(!permissions.includes('reports.view'))nextState.debtors=[];
+      if(!permissions.includes('expenses.view'))nextState.expenses=[];
+    }
+    await cacheBootstrapData(mergedData,{
+      clearStores,clearCatalog:!canViewSettings,clearSettings:!canViewSettings,
+      relayCursor,relayBootstrap
+    });
+    state=nextState;
+    if(relayCursor){
+      try{window.AndroidAuth?.saveRelayCursor?.(String(relayCursor.storeId),Number(relayCursor.sequence))}catch{}
+    }
     if(previousCursor && Array.isArray(data.sales)){
       const cursorTime=Date.parse(previousCursor)||0;
       for(const sale of data.sales){
@@ -1206,31 +1301,7 @@ async function bootstrap(force=false,silent=false){
         if(createdAt>cursorTime)notifyNewMobileSale(sale);
       }
     }
-    // Keep local edits that have not yet been confirmed by the relay. A fresh
-    // Windows snapshot must not erase an offline product/customer change.
-    const mergedData=await mergeBootstrapWithPendingLocalRows(data);
-    state={...state,...mergedData};
-    if(Array.isArray(mergedData.products))
-      mergedData.products=subtractQueuedSales(mergedData.products,data.sales,await all('queue'));
-    await cacheBootstrapData(mergedData);
     lastSnapshotKey=String(data.snapshotKey||'');lastFullDownloadAt=Date.now();
-    // A first-time relay cursor is valid only when the server supplies a
-    // coordinated, complete historical snapshot and its matching relay
-    // high-water sequence. A timestamp-only bootstrap is not such a boundary.
-    const existingRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
-    const relaySnapshot=data?.relaySnapshot;
-    const completeRelaySnapshot=relaySnapshot?.version===1 &&
-      relaySnapshot?.complete===true &&
-      typeof relaySnapshot?.storeId==='string' && relaySnapshot.storeId.trim()!=='' &&
-      Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
-      ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
-    if(!existingRelayCursor && completeRelaySnapshot){
-      await put('meta',{id:RELAY_CURSOR_META_ID,sequence:relaySnapshot.sequence,
-        storeId:relaySnapshot.storeId,source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()});
-      try{window.AndroidAuth?.saveRelayCursor?.(String(relaySnapshot.storeId),Number(relaySnapshot.sequence))}catch{}
-      await put('meta',{id:'mobile-relay-bootstrap',version:1,storeId:relaySnapshot.storeId,
-        sequence:relaySnapshot.sequence,completedAt:new Date().toISOString()});
-    }
     // Cache a device/store-scoped relay token while Windows is reachable.
     // Outbound offline creates can then be appended even if a complete inbound
     // bootstrap cursor is not yet available on this device.
