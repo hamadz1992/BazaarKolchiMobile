@@ -4149,6 +4149,29 @@ function handlePrintLogoMobile(file){
  const reader=new FileReader();reader.onload=()=>{const value=String(reader.result||'');if(!/^data:image\/(png|jpeg|webp);base64,/i.test(value))return setStatus('تعذر قراءة صورة الشعار.','error');mobilePrintLogo=value;renderPrintLogoPreviewMobile();setStatus('تم تحميل الشعار. اضغط حفظ لتثبيته.','ok')};reader.onerror=()=>setStatus('تعذرت قراءة صورة الشعار.','error');reader.readAsDataURL(file);
 }
 async function loadSettingsMobile(){try{let x=null;if(bazaarConnected()){x=await api('/settings',{preserveConnection:true});await put('settings',{id:'settings',value:x});}else{x=(await loadCachedAuxiliary()).settings;}const s=x?.store||{};const st=x?.stagnant||{};$('settingsShopName').value=s.store_name||'';$('settingsPhone').value=s.phone||'';$('settingsAddress').value=s.address||'';$('settingsCurrency').value=s.currency==='DZD'?'دج':(s.currency||'دج');$('settingsInvoiceFooter').value=s.invoice_footer||'';$('stagnantDays').value=st.days??30;$('stagnantProfit').value=st.minProfitPercent??5;$('stagnantDiscount1').value=st.discountFirst??10;$('stagnantDiscount2').value=st.discountSecond??15;$('stagnantDiscount3').value=st.discountThird??20;}catch(e){$('settingsStatus').textContent='لا توجد إعدادات محلية محفوظة.'}}
+async function saveMobileDevicePassword(){
+ const input=$('mobileDevicePassword'),status=$('mobileDevicePasswordStatus'),button=$('saveMobileDevicePasswordBtn');
+ const password=String(input?.value||'').trim();
+ if(!/^\d{4,15}$/.test(password)){if(status)status.textContent='كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً.';return;}
+ if(DEMO_MODE){if(status)status.textContent='هذه الخاصية غير متاحة في وضع المعاينة.';return;}
+ if(button)button.disabled=true;
+ if(status)status.textContent='جارٍ تحديث كلمة مرور هذا الهاتف...';
+ try{
+  const auth=await getRelayToken();
+  if(!auth?.token||!auth?.relayUrl)throw new Error('تعذر الحصول على جلسة الهاتف السحابية.');
+  const response=await fetch(auth.relayUrl,{
+   method:'POST',cache:'no-store',
+   headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},
+   body:JSON.stringify({action:'change_device_password',newPassword:password})
+  });
+  const result=await response.json().catch(()=>null);
+  if(!response.ok||result?.ok!==true)throw new Error(result?.error||'تعذر تحديث كلمة المرور.');
+  input.value='';
+  if(status)status.textContent='تم تغيير كلمة مرور هذا الهاتف فقط. ستستخدمها عند تسجيل الدخول القادم.';
+  setStatus('تم تحديث كلمة مرور هذا الهاتف.','ok',{action:true});
+ }catch(error){if(status)status.textContent=error?.message||'تعذر تحديث كلمة المرور.';}
+ finally{if(button)button.disabled=false;}
+}
 async function saveSettingsMobile(){try{await api('/settings',{method:'PUT',body:JSON.stringify({shopName:$('settingsShopName').value.trim(),phone:$('settingsPhone').value.trim(),address:$('settingsAddress').value.trim(),currency:$('settingsCurrency').value.trim()||'دج',invoiceFooter:$('settingsInvoiceFooter').value.trim()})});$('settingsStatus').textContent='تم حفظ إعدادات المحل والفواتير.';await loadShopHeader();setStatus('تم الحفظ','ok',{action:true})}catch(e){$('settingsStatus').textContent=e.message}}
 async function saveStagnantMobile(){try{await api('/settings/stagnant',{method:'PUT',body:JSON.stringify({stagnant:{days:Number($('stagnantDays').value||30),minProfitPercent:Number($('stagnantProfit').value||5),discountFirst:Number($('stagnantDiscount1').value||10),discountSecond:Number($('stagnantDiscount2').value||15),discountThird:Number($('stagnantDiscount3').value||20)}})});$('settingsStatus').textContent='تم حفظ إعدادات المخزون الراكد.';setStatus('تم الحفظ','ok',{action:true})}catch(e){$('settingsStatus').textContent=e.message}}
 let mobileUsersRows=[];
@@ -5110,6 +5133,8 @@ async function initMobile(){
     };
     if($('syncBtn'))$('syncBtn').onclick=async()=>{const b=$('syncBtn');b.classList.add('syncing');try{await syncNow()}finally{b.classList.remove('syncing')}};
     if($('saveSettingsBtn'))$('saveSettingsBtn').onclick=saveSettingsMobile;
+    if($('saveMobileDevicePasswordBtn'))$('saveMobileDevicePasswordBtn').onclick=saveMobileDevicePassword;
+    if($('mobileDevicePassword'))$('mobileDevicePassword').oninput=e=>{e.target.value=String(e.target.value||'').replace(/[^0-9]/g,'').slice(0,15)};
     if($('saveStagnantBtn'))$('saveStagnantBtn').onclick=saveStagnantMobile;
     if($('refreshUsersBtn'))$('refreshUsersBtn').onclick=loadUsersMobile;
     if($('refreshPermissionsBtn'))$('refreshPermissionsBtn').onclick=loadPermissionsMobile;
