@@ -849,11 +849,11 @@ function subtractQueuedSales(products,snapshotSales,queueRows){
     ?{...product,current_stock:Number(product.current_stock||0)-sold.get(String(product.id))}:product);
 }
 // Replace the full snapshot, permission state and relay cursor atomically.
-async function cacheBootstrapData(data,{clearStores=[],clearSettings=false,relaySnapshot=null}={}){
+async function cacheBootstrapData(data,{clearStores=[],clearSettings=false,relaySnapshot=null,resetScopedData=false}={}){
   if(DEMO_MODE)return;
   if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB snapshot replace.');
   const db=await openDB();
-  const storeNames=[...new Set([...CACHE_DATA_STORES,'catalog','settings','meta'])];
+  const storeNames=[...new Set([...CACHE_DATA_STORES,'catalog','settings','meta','relayInbox'])];
   const clearSet=new Set(clearStores);
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(storeNames,'readwrite');
@@ -863,6 +863,17 @@ async function cacheBootstrapData(data,{clearStores=[],clearSettings=false,relay
     tx.onerror=()=>fail();
     tx.onabort=()=>fail();
     try{
+      const meta=tx.objectStore('meta');
+      if(resetScopedData){
+        for(const name of CACHE_DATA_STORES)tx.objectStore(name).clear();
+        tx.objectStore('relayInbox').clear();
+        tx.objectStore('catalog').delete('catalog');
+        tx.objectStore('settings').delete('settings');
+        meta.delete(RELAY_CURSOR_META_ID);
+        meta.delete('mobile-relay-bootstrap');
+        meta.delete(RELAY_TOKEN_META_ID);
+        meta.delete('permissions');
+      }
       for(const name of CACHE_DATA_STORES){
         const target=tx.objectStore(name);
         if(Array.isArray(data?.[name])){
@@ -882,7 +893,6 @@ async function cacheBootstrapData(data,{clearStores=[],clearSettings=false,relay
       }else if(data?.settings&&typeof data.settings==='object'){
         settings.put({id:'settings',value:data.settings});
       }
-      const meta=tx.objectStore('meta');
       meta.put({id:'bootstrap',at:data?.serverTime||new Date().toISOString()});
       if(Array.isArray(data?.permissions)){
         meta.put({id:'permissions',permissions:data.permissions,
@@ -890,7 +900,8 @@ async function cacheBootstrapData(data,{clearStores=[],clearSettings=false,relay
           updatedAt:data?.serverTime||new Date().toISOString()});
       }
       if(data?.user&&typeof data.user==='object'&&data.user.id!=null){
-        meta.put({id:'account',value:data.user,updatedAt:data?.serverTime||new Date().toISOString()});
+        meta.put({id:'account',value:data.user,storeId:String(data?.relaySnapshot?.storeId||''),
+          updatedAt:data?.serverTime||new Date().toISOString()});
       }
       if(relaySnapshot){
         const cursorRequest=meta.get(RELAY_CURSOR_META_ID);
@@ -1238,6 +1249,17 @@ async function bootstrap(force=false,silent=false){
     if(data?.unchanged===true)return;
     const valid=CACHE_DATA_STORES.some(s=>Array.isArray(data?.[s]));
     if(!valid)throw new Error('استجابة البيانات من الخادم غير صالحة.');
+    const metaRows=await all('meta');
+    const previousAccountMeta=metaRows.find(row=>row.id==='account');
+    const savedRelayCursor=metaRows.find(row=>row.id===RELAY_CURSOR_META_ID);
+    const previousAccountId=String(previousAccountMeta?.value?.id||'');
+    const incomingAccountId=String(data?.user?.id||'');
+    const previousStoreId=String(previousAccountMeta?.storeId||savedRelayCursor?.storeId||'');
+    const incomingStoreId=String(data?.relaySnapshot?.storeId||'');
+    const identityChanged=Boolean(
+      (previousAccountId&&incomingAccountId&&previousAccountId!==incomingAccountId)||
+      (previousStoreId&&incomingStoreId&&previousStoreId!==incomingStoreId)
+    );
     // A products array is an instruction to replace the local catalogue. Accept
     // it only from a complete, store-scoped snapshot with a matching independent
     // Windows row count. A missing array means the account lacks permission and
@@ -1253,17 +1275,16 @@ async function bootstrap(force=false,silent=false){
         throw new Error('لقطة المنتجات غير مكتملة أو عدد سجلاتها غير مطابق؛ تم الاحتفاظ بالنسخة المحلية.');
       }
       const cachedProducts=await all('products');
-      if(cachedProducts.length>0&&data.products.length===0){
+      if(!identityChanged&&cachedProducts.length>0&&data.products.length===0){
         throw new Error('رفض استبدال قائمة المنتجات المحلية بقائمة سحابية فارغة.');
       }
-      const savedRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
-      if(savedRelayCursor?.storeId&&String(savedRelayCursor.storeId)!==String(relaySnapshot.storeId)){
+      if(!identityChanged&&savedRelayCursor?.storeId&&String(savedRelayCursor.storeId)!==String(relaySnapshot.storeId)){
         throw new Error('هوية المتجر في النسخة السحابية لا تطابق هوية البيانات المحلية.');
       }
     }
     // Keep local edits that have not yet been confirmed by the relay. A fresh
     // Windows snapshot must not erase an offline product/customer change.
-    const mergedData=await mergeBootstrapWithPendingLocalRows(data);
+    const mergedData=identityChanged?{...data}:await mergeBootstrapWithPendingLocalRows(data);
     if(Array.isArray(mergedData.products))
       mergedData.products=subtractQueuedSales(mergedData.products,data.sales,await all('queue'));
 
@@ -1275,18 +1296,29 @@ async function bootstrap(force=false,silent=false){
       'reports.view':['debtors'],
       'expenses.view':['expenses','suppliers','supplierDebts','supplierPayments']
     };
-    const clearStores=Object.entries(permissionStores)
+    const clearStores=identityChanged?[...CACHE_DATA_STORES]:Object.entries(permissionStores)
       .filter(([permission])=>Array.isArray(data.permissions)&&!permissions.includes(permission))
       .flatMap(([,stores])=>stores);
     for(const store of clearStores)if(Array.isArray(mergedData[store]))mergedData[store]=[];
     const canViewSettings=permissions.includes('settings.view')||permissions.includes('settings.manage');
     const relaySnapshot=data?.relaySnapshot;
-    const completeRelaySnapshot=relaySnapshot?.version===1 &&
+    const scopedSnapshotArrays=[
+      ['products','products.view'],['customers','customers.view'],['sales','sales.view'],
+      ['expenses','expenses.view'],['returns','sales.view'],
+      ['customerPayments','customers.view'],['inventoryMovements','products.view']
+    ];
+    const completeRelaySnapshot=Array.isArray(data.permissions)&&relaySnapshot?.version===1 &&
       relaySnapshot?.complete===true &&
       typeof relaySnapshot?.storeId==='string' && relaySnapshot.storeId.trim()!=='' &&
       Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
-      ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
+      scopedSnapshotArrays.every(([key,permission])=>permissions.includes(permission)
+        ?Array.isArray(data?.[key])
+        :(!Array.isArray(data?.[key])||data[key].length===0));
     const nextState={...state,...mergedData};
+    if(identityChanged){
+      for(const store of CACHE_DATA_STORES)if(!Array.isArray(mergedData[store]))nextState[store]=[];
+      nextState.cash=null;
+    }
     for(const store of clearStores)if(Array.isArray(nextState[store]))nextState[store]=[];
     if(Array.isArray(data.permissions)){
       if(!permissions.includes('products.view')){nextState.products=[];nextState.favorites=[];}
@@ -1297,9 +1329,11 @@ async function bootstrap(force=false,silent=false){
     }
     const committedRelayCursor=await cacheBootstrapData(mergedData,{
       clearStores,clearSettings:!canViewSettings,
-      relaySnapshot:completeRelaySnapshot?relaySnapshot:null
+      relaySnapshot:completeRelaySnapshot?relaySnapshot:null,
+      resetScopedData:identityChanged
     });
     state=nextState;
+    if(identityChanged)relayAccessCredentialMemory=null;
     if(committedRelayCursor){
       try{window.AndroidAuth?.saveRelayCursor?.(String(committedRelayCursor.storeId),Number(committedRelayCursor.sequence))}catch{}
     }
