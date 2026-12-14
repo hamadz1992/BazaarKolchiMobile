@@ -2411,12 +2411,14 @@ function relayEventForQueueRow(row,auth){
     const stock=Number(payload.stock??payload.current_stock??0);
     if(!payload.id)return invalid('product_id_missing');
      if(!String(payload.name||'').trim())return invalid('product_name_missing');
-     if(!Number.isFinite(stock)||stock<0)return invalid('product_stock_invalid');
+     if(row.entityType==='product'&&(!Number.isFinite(stock)||stock<0))return invalid('product_stock_invalid');
     eventType=row.entityType==='product_update'?'product.updated':'product.created';entityType='product';entityId=String(payload.id);
     const barcode=payload.barcode||null;
     const barcodes=[...new Set([barcode,...(Array.isArray(payload.barcodes)?payload.barcodes:[])].map(x=>String(x||'').trim()).filter(Boolean))];
-    eventPayload={product:{id:String(payload.id),barcode,name:String(payload.name).trim(),category_id:payload.categoryId||null,unit_id:payload.unitId||null,purchase_price:Number(payload.purchasePrice||0),sale_price:Number(payload.salePrice||0),current_stock:stock,minimum_stock:Number(payload.minimumStock||0),active:payload.active!==false,created_at:row.createdAt,updated_at:row.createdAt},barcodes};
-    if(row.entityType==='product_update'&&payload.keepStock===true)eventPayload.keepStock=true;
+    const product={id:String(payload.id),barcode,name:String(payload.name).trim(),category_id:payload.categoryId||null,unit_id:payload.unitId||null,purchase_price:Number(payload.purchasePrice||0),sale_price:Number(payload.salePrice||0),minimum_stock:Number(payload.minimumStock||0),active:payload.active!==false,created_at:row.createdAt,updated_at:row.createdAt};
+    // Phone product edits are metadata-only. Stock is authoritative on Windows.
+    if(row.entityType==='product_update')eventPayload={product,barcodes,keepStock:true};
+    else eventPayload={product:{...product,current_stock:stock},barcodes};
     if(row.entityType==='product'&&stock>0){
       const movementId=String(payload.openingStockMovementId||'');if(!movementId)return invalid('opening_stock_id_missing');
       eventPayload.openingStockMovement={id:movementId,quantity:stock,type:'OPENING',note:'رصيد افتتاحي',created_at:row.createdAt};
@@ -3395,7 +3397,6 @@ async function addExpense(){
   renderAll();
 }
 let productEditId=null;
-let productStockAtOpen='';
 async function loadCatalogs(){
   try{
     const [categories,units]=await Promise.all([api('/catalog/categories',{preserveConnection:true}),api('/catalog/units',{preserveConnection:true})]);
@@ -3412,6 +3413,7 @@ function resetProductForm(){
   productEditId=null;
   $('productFormTitle').textContent='إضافة سلعة';
   $('productSaveBtn').textContent='حفظ السلعة';
+  $('productStock').readOnly=false;
   ['productName','productBarcode','productBarcodesExtra','productPurchase','productSale','productStock','productMinimum','productCategory','productUnit'].forEach(id=>{if($(id))$(id).value='';});
   $('productForm').hidden=true;
   document.body.style.overflow='';
@@ -3428,7 +3430,8 @@ async function openProductForm(id=null){
   $('productPurchase').value=p?.purchase_price??'';
   $('productSale').value=p?.sale_price??'';
   $('productStock').value=p?.current_stock??'';
-  productStockAtOpen=$('productStock').value;
+  // Existing product stock is read-only on the phone; Windows owns the balance.
+  $('productStock').readOnly=!!p;
   $('productMinimum').value=p?.minimum_stock??'';
   $('productCategory').value=p?.category_id||'';
   $('productUnit').value=p?.unit_id||'';
@@ -3452,9 +3455,9 @@ async function saveProduct(){
       const existing=state.products.find(x=>String(x.id)===String(productEditId));
       if(!existing)throw new Error('السلعة غير موجودة في النسخة المحلية. حدّث البيانات ثم أعد المحاولة.');
       // Untouched stock field: the PC keeps its own figure.
-      const keepStock=$('productStock').value===productStockAtOpen;
+      const keepStock=true;
       await enqueue('product_update',{...payload,keepStock});
-      const updated={...existing,...payload,current_stock:keepStock?existing.current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,updated_at:new Date().toISOString(),local_pending:true,relay_pending:true};
+      const updated={...existing,...payload,current_stock:existing.current_stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,updated_at:new Date().toISOString(),local_pending:true,relay_pending:true};
       state.products=state.products.map(x=>String(x.id)===String(productEditId)?updated:x);
       await put('products',updated);
       setStatus('تم حفظ التعديل محليًا وسيُرسل إلى السحابة تلقائيًا.','ok',{action:true});
