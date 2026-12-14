@@ -760,8 +760,7 @@ async function clearOfflineDatabaseForLogout(){
 }
 
 const CACHE_DATA_STORES=['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes'];
-// Replace a cached store in ONE transaction: if any write fails or the page is
-// closed midway, IndexedDB rolls back and the previous rows stay intact.
+// Replace a full snapshot and its cursors in ONE IndexedDB transaction.
 async function replaceCacheRows(store,rows){
   if(DEMO_MODE||!Array.isArray(rows))return;
   if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB replace.');
@@ -769,7 +768,8 @@ async function replaceCacheRows(store,rows){
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(store,'readwrite');
     const fail=error=>reject(error||tx.error||new Error(`IndexedDB replace failed: ${store}`));
-    tx.oncomplete=resolve;
+    let committedRelayCursor=null;
+    tx.oncomplete=()=>resolve(committedRelayCursor);
     tx.onerror=()=>fail();
     tx.onabort=()=>fail();
     try{
@@ -849,7 +849,7 @@ function subtractQueuedSales(products,snapshotSales,queueRows){
   return (products||[]).map(product=>sold.has(String(product.id))
     ?{...product,current_stock:Number(product.current_stock||0)-sold.get(String(product.id))}:product);
 }
-async function cacheBootstrapData(data,{clearStores=[],clearCatalog=false,clearSettings=false,relayCursor=null,relayBootstrap=null}={}){
+async function cacheBootstrapData(data,{clearStores=[],clearSettings=false,relaySnapshot=null}={}){
   if(DEMO_MODE)return;
   if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB snapshot replace.');
   const db=await openDB();
@@ -874,8 +874,6 @@ async function cacheBootstrapData(data,{clearStores=[],clearCatalog=false,clearS
       const catalog=tx.objectStore('catalog');
       if(Array.isArray(data?.categories)||Array.isArray(data?.units)){
         catalog.put({id:'catalog',categories:Array.isArray(data.categories)?data.categories:[],units:Array.isArray(data.units)?data.units:[]});
-      }else if(clearCatalog){
-        catalog.delete('catalog');
       }
       const settings=tx.objectStore('settings');
       if(clearSettings){
@@ -890,8 +888,29 @@ async function cacheBootstrapData(data,{clearStores=[],clearCatalog=false,clearS
           version:Number.isSafeInteger(data.permissionsVersion)?data.permissionsVersion:null,
           updatedAt:data?.serverTime||new Date().toISOString()});
       }
-      if(relayCursor)meta.put(relayCursor);
-      if(relayBootstrap)meta.put(relayBootstrap);
+      if(relaySnapshot){
+        const cursorRequest=meta.get(RELAY_CURSOR_META_ID);
+        cursorRequest.onsuccess=()=>{
+          const existing=cursorRequest.result;
+          if(existing?.storeId&&String(existing.storeId)!==String(relaySnapshot.storeId)){
+            try{tx.abort()}catch{}
+            fail(new Error('هوية المتجر في النسخة السحابية لا تطابق مؤشر المزامنة المحلي.'));
+            return;
+          }
+          const sequence=Math.max(Number(existing?.sequence)||0,Number(relaySnapshot.sequence));
+          committedRelayCursor={
+            id:RELAY_CURSOR_META_ID,sequence,storeId:relaySnapshot.storeId,
+            source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()
+          };
+          meta.put(committedRelayCursor);
+          meta.put({id:'mobile-relay-bootstrap',version:1,storeId:relaySnapshot.storeId,
+            sequence,completedAt:new Date().toISOString()});
+        };
+        cursorRequest.onerror=()=>{
+          try{tx.abort()}catch{}
+          fail(cursorRequest.error||new Error('تعذر قراءة مؤشر المزامنة المحلي.'));
+        };
+      }
     }catch(error){
       try{tx.abort()}catch{}
       fail(error);
@@ -1253,28 +1272,12 @@ async function bootstrap(force=false,silent=false){
       .filter(([permission])=>Array.isArray(data.permissions)&&!permissions.includes(permission))
       .flatMap(([,stores])=>stores);
     const canViewSettings=permissions.includes('settings.view')||permissions.includes('settings.manage');
-    const existingRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
     const relaySnapshot=data?.relaySnapshot;
     const completeRelaySnapshot=relaySnapshot?.version===1 &&
       relaySnapshot?.complete===true &&
       typeof relaySnapshot?.storeId==='string' && relaySnapshot.storeId.trim()!=='' &&
       Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
       ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
-    if(existingRelayCursor?.storeId&&relaySnapshot?.storeId&&
-      String(existingRelayCursor.storeId)!==String(relaySnapshot.storeId)){
-      throw new Error('هوية المتجر في النسخة السحابية لا تطابق مؤشر المزامنة المحلي.');
-    }
-    const nextRelaySequence=completeRelaySnapshot
-      ?Math.max(Number(existingRelayCursor?.sequence)||0,Number(relaySnapshot.sequence))
-      :null;
-    const relayCursor=nextRelaySequence===null?null:{
-      id:RELAY_CURSOR_META_ID,sequence:nextRelaySequence,storeId:relaySnapshot.storeId,
-      source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()
-    };
-    const relayBootstrap=relayCursor?{
-      id:'mobile-relay-bootstrap',version:1,storeId:relaySnapshot.storeId,
-      sequence:nextRelaySequence,completedAt:new Date().toISOString()
-    }:null;
     const nextState={...state,...mergedData};
     if(Array.isArray(data.permissions)){
       if(!permissions.includes('products.view')){nextState.products=[];nextState.favorites=[];}
@@ -1283,13 +1286,13 @@ async function bootstrap(force=false,silent=false){
       if(!permissions.includes('reports.view'))nextState.debtors=[];
       if(!permissions.includes('expenses.view'))nextState.expenses=[];
     }
-    await cacheBootstrapData(mergedData,{
+    const committedRelayCursor=await cacheBootstrapData(mergedData,{
       clearStores,clearSettings:!canViewSettings,
-      relayCursor,relayBootstrap
+      relaySnapshot:completeRelaySnapshot?relaySnapshot:null
     });
     state=nextState;
-    if(relayCursor){
-      try{window.AndroidAuth?.saveRelayCursor?.(String(relayCursor.storeId),Number(relayCursor.sequence))}catch{}
+    if(committedRelayCursor){
+      try{window.AndroidAuth?.saveRelayCursor?.(String(committedRelayCursor.storeId),Number(committedRelayCursor.sequence))}catch{}
     }
     if(previousCursor && Array.isArray(data.sales)){
       const cursorTime=Date.parse(previousCursor)||0;
