@@ -2631,15 +2631,15 @@ async function syncQueue(silent=false){
   for(const row of rows){
     if(!row.accountId){
       lastRelayQueueDiagnostic='account_unbound';
-      continue;
+      break;
     }
     if(!currentAccountId||String(row.accountId)!==currentAccountId){
       lastRelayQueueDiagnostic='account_mismatch';
-      continue;
+      break;
     }
     if(cloudRoute&&(!row.storeId||String(row.storeId)!==currentStoreId)){
       lastRelayQueueDiagnostic='store_mismatch';
-      continue;
+      break;
     }
     let applied=false;
     if(activeApiBase && !cloudRoute){
