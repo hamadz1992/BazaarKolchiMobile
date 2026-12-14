@@ -31,7 +31,9 @@ object OfflineDataCipher {
     private val allowedStores = setOf(
         "queue", "products", "customers", "sales", "debtors", "expenses",
         "favorites", "meta", "catalog", "settings", "inventoryMovements",
-        "inventoryHistory", "relayInbox", "customerPayments", "returns"
+        "inventoryHistory", "relayInbox", "customerPayments", "returns",
+        "payments", "cashSessions", "cashMovements", "suppliers", "supplierDebts",
+        "supplierPayments", "saleRevisions", "productBarcodes"
     )
 
     private fun validIdentity(storeName: String, recordId: String): Boolean =
