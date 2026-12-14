@@ -1303,15 +1303,31 @@ async function bootstrap(force=false,silent=false){
     const canViewSettings=permissions.includes('settings.view')||permissions.includes('settings.manage');
     const relaySnapshot=data?.relaySnapshot;
     const scopedSnapshotArrays=[
-      ['products','products.view'],['customers','customers.view'],['sales','sales.view'],
-      ['expenses','expenses.view'],['returns','sales.view'],
-      ['customerPayments','customers.view'],['inventoryMovements','products.view']
+      ['products',()=>permissions.includes('products.view')],
+      ['customers',()=>permissions.includes('customers.view')],
+      ['sales',()=>permissions.includes('sales.view')],
+      ['debtors',()=>permissions.includes('reports.view')],
+      ['expenses',()=>permissions.includes('expenses.view')],
+      ['returns',()=>permissions.includes('sales.view')],
+      ['customerPayments',()=>permissions.includes('customers.view')],
+      ['inventoryMovements',()=>permissions.includes('products.view')],
+      ['favorites',()=>permissions.includes('products.view')],
+      ['categories',()=>permissions.includes('products.view')],
+      ['units',()=>permissions.includes('products.view')],
+      ['payments',()=>permissions.includes('sales.view')],
+      ['cashSessions',()=>permissions.includes('reports.view')||permissions.includes('expenses.view')],
+      ['cashMovements',()=>permissions.includes('reports.view')||permissions.includes('expenses.view')],
+      ['suppliers',()=>permissions.includes('expenses.view')],
+      ['supplierDebts',()=>permissions.includes('expenses.view')],
+      ['supplierPayments',()=>permissions.includes('expenses.view')],
+      ['saleRevisions',()=>permissions.includes('sales.view')],
+      ['productBarcodes',()=>permissions.includes('products.view')]
     ];
     const completeRelaySnapshot=Array.isArray(data.permissions)&&relaySnapshot?.version===1 &&
       relaySnapshot?.complete===true &&
       typeof relaySnapshot?.storeId==='string' && relaySnapshot.storeId.trim()!=='' &&
       Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
-      scopedSnapshotArrays.every(([key,permission])=>permissions.includes(permission)
+      scopedSnapshotArrays.every(([key,allowed])=>allowed()
         ?Array.isArray(data?.[key])
         :(!Array.isArray(data?.[key])||data[key].length===0));
     const nextState={...state,...mergedData};
