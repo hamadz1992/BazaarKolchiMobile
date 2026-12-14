@@ -1183,6 +1183,8 @@ async function bootstrap(force=false,silent=false){
   if(!token()||bootstrapBusy)return;
   requestFcmRegistration();
   bootstrapBusy=true;
+  const monitorStartedAt=Date.now();
+  let monitorRequestType='full';
   try{
     // A full snapshot is also used as a recovery path. Compare it with the
     // previously cached snapshot before replacing it, otherwise sales created
@@ -1196,7 +1198,10 @@ async function bootstrap(force=false,silent=false){
       const dirty=CACHE_DATA_STORES.some(s=>(state[s]||[]).some(row=>row?.local_pending===true||row?.relay_pending===true));
       if(!dirty&&!(await all('queue')).length)known=`&known=${encodeURIComponent(lastSnapshotKey)}`;
     }
+    monitorRequestType=known.includes('&delta=')?'delta':known.includes('&known=')?'known':'full';
     let data=await api(`/mobile/bootstrap?limit=500${known}`,{preserveConnection:true,timeoutMs:15000});
+    const monitorDeltaCounts=Object.fromEntries(Object.entries(data?.delta?.collections||{}).map(([name,change])=>[name,{upsert:Array.isArray(change?.upsert)?change.upsert.length:0,remove:Array.isArray(change?.remove)?change.remove.length:0}]));
+    console.info('[BAZAAR-SYNC-MONITOR]',JSON.stringify({device:'phone',stage:'bootstrap_received',request:monitorRequestType,kind:data?.delta?'delta':data?.unchanged?'unchanged':'full',version:Number(data?.snapshotVersion||0),from:Number(data?.delta?.from||0),changed:monitorDeltaCounts,elapsedMs:Date.now()-monitorStartedAt,at:new Date().toISOString()}));
     let complete=!data?.delta;
     if(data?.unchanged===true){
       // lastSnapshotKey is cleared when local data must be rebuilt from the server copy.
@@ -1293,6 +1298,7 @@ async function bootstrap(force=false,silent=false){
     if(!silent)setStatus('تم تحديث البيانات','ok',{action:true});
     return true;
   }catch(e){
+    console.error('[BAZAAR-SYNC-MONITOR]',JSON.stringify({device:'phone',stage:'bootstrap_failed',request:monitorRequestType,elapsedMs:Date.now()-monitorStartedAt,error:String(e?.message||e).slice(0,180),at:new Date().toISOString()}));
     await loadLocal().catch(()=>{});
     const reachable=await recoverConnection('bootstrap-failed');
     if(!silent)setStatus(reachable?'تم الحفاظ على الاتصال بالخادم.':'لا يمكن الوصول للخادم — تم تشغيل البيانات المحلية.','warn');
