@@ -133,12 +133,12 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     // it using another account's refreshed bearer credential.
                     deferred++
                     record("outbox_account_mismatch")
-                    continue
+                    break
                 }
                 if (event.optString("store_id") != storeId) {
                     deferred++
                     record("outbox_store_mismatch")
-                    continue
+                    break
                 }
                 var connection: HttpURLConnection? = null
                 try {
