@@ -1,14 +1,7 @@
-// Reports screen: theme switch and the two counters the report request does not return.
+// Reports screen: counters the report request does not return.
 (function(){
   const screen=document.getElementById('reportsScreen');
-  const button=document.getElementById('reportThemeBtn');
-  if(!screen||!button)return;
-  const KEY='bazaar_reports_dark';
-  const apply=dark=>{document.body.classList.toggle('appDark',dark);button.setAttribute('aria-pressed',String(dark));try{document.querySelector('meta[name=theme-color]')?.setAttribute('content',dark?'#0e1626':'#082b52')}catch{}};
-  let dark=false;
-  try{dark=localStorage.getItem(KEY)==='1'}catch{}
-  apply(dark);
-  button.addEventListener('click',()=>{dark=!dark;apply(dark);try{localStorage.setItem(KEY,dark?'1':'0')}catch{}});
+  if(!screen)return;
 
   const put=(id,text)=>{const el=document.getElementById(id);if(el&&el.textContent!==text)el.textContent=text};
   const number=v=>Number(v||0).toLocaleString('en-US',{maximumFractionDigits:2});
