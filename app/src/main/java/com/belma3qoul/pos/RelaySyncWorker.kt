@@ -22,9 +22,16 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 .putString(KEY_LAST_DETAIL, detail.take(80))
                 .putLong(KEY_LAST_AT, System.currentTimeMillis()).commit()
         }
-        fun lockForDeviceReapproval(status: Int) {
+        fun lockForDeviceReapproval(status: Int, attemptedCredentials: JSONObject) {
+            // WorkManager jobs can overlap. A stale 401 from an old refresh
+            // token must not erase credentials saved by a concurrent refresh/login.
+            val revoked = RelayCredentialStore.invalidateIfMatches(applicationContext, attemptedCredentials)
+            if (revoked == null) {
+                record("stale_reauth_response_ignored", status)
+                return
+            }
             record("device_access_revoked", status)
-            RelayCredentialStore.logout(applicationContext)
+            RelayCredentialStore.revoke(revoked)
             prefs.edit().putBoolean(KEY_DEVICE_REAUTH_REQUIRED, true).commit()
             applicationContext.sendBroadcast(Intent(ACTION_DEVICE_REAUTH_REQUIRED).setPackage(applicationContext.packageName))
         }
@@ -82,7 +89,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 val stream = if (status in 200..299) refreshConnection.inputStream else refreshConnection.errorStream
                 val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (status == 401 || status == 403) {
-                    lockForDeviceReapproval(status)
+                    lockForDeviceReapproval(status, credentials)
                     return@withContext Result.success()
                 }
                 if (status !in 200..299) {
