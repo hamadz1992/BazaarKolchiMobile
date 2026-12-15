@@ -2846,7 +2846,7 @@ function exportStockAlertsMobile(kind){
         }catch(error){console.warn('[BAZAAR-STOCK-EXPORT] Refresh failed; using cached products:',error?.message||error);}
       }
       const products=inventoryProductsSnapshot().filter(p=>p.__status===kind);
-      if(!products.length)return setStatus(kind==='low'?'لا توجد سلع منخفضة المخزون لتصديرها.':'لا توجد سلع نافدة لتصديرها.','warn');
+      if(!products.length){const message=kind==='low'?'لا توجد سلع منخفضة المخزون لتصديرها.':'لا توجد سلع نافدة حسب بيانات المخزون الحالية.';setStatus(message,'warn',{autoHide:false});alert(message);return;}
       const headers=['اسم السلعة','الباركود الرئيسي','الباركودات الإضافية','التصنيف','الوحدة','الكمية الحالية','الحد الأدنى','الحالة'];
       const safeText=value=>{const text=String(value??'');return /^[\s]*[=+@\-]/.test(text)?"'"+text:text;};
       const cell=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
