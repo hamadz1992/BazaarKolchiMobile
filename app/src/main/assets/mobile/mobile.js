@@ -852,15 +852,42 @@ function subtractQueuedSales(products,snapshotSales,queueRows){
   return (products||[]).map(product=>sold.has(String(product.id))
     ?{...product,current_stock:Number(product.current_stock||0)-sold.get(String(product.id))}:product);
 }
-async function cacheBootstrapData(data){
-  for(const store of CACHE_DATA_STORES){
-    if(Array.isArray(data?.[store]))await replaceCacheRows(store,data[store]);
-  }
-  if(Array.isArray(data?.categories)||Array.isArray(data?.units)){
-    await put('catalog',{id:'catalog',categories:Array.isArray(data.categories)?data.categories:[],units:Array.isArray(data.units)?data.units:[]});
-  }
-  if(data?.settings&&typeof data.settings==='object')await put('settings',{id:'settings',value:data.settings});
-  await put('meta',{id:'bootstrap',at:data?.serverTime||new Date().toISOString()});
+async function cacheBootstrapData(data,{resetScopedData=false,identity=null,relaySnapshot=null,relayCredential=null}={}){
+  if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB snapshot replace.');
+  const db=await openDB();
+  const stores=[...CACHE_DATA_STORES,'catalog','settings','meta','relayInbox'];
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(stores,'readwrite');
+    const fail=error=>reject(error||tx.error||new Error('IndexedDB bootstrap transaction failed.'));
+    tx.oncomplete=resolve;tx.onerror=()=>fail();tx.onabort=()=>fail();
+    try{
+      for(const store of CACHE_DATA_STORES){
+        const target=tx.objectStore(store);
+        if(resetScopedData||Array.isArray(data?.[store]))target.clear();
+        if(Array.isArray(data?.[store]))for(const row of data[store])if(row&&row.id!=null)target.put(recordWithKey({...row,id:row.id}));
+      }
+      const catalog=tx.objectStore('catalog');
+      if(resetScopedData||Array.isArray(data?.categories)||Array.isArray(data?.units)){
+        catalog.clear();
+        catalog.put({id:'catalog',categories:Array.isArray(data?.categories)?data.categories:[],units:Array.isArray(data?.units)?data.units:[]});
+      }
+      const settings=tx.objectStore('settings');
+      if(resetScopedData||data?.settings&&typeof data.settings==='object'){
+        settings.clear();
+        if(data?.settings&&typeof data.settings==='object')settings.put({id:'settings',value:data.settings});
+      }
+      if(resetScopedData)tx.objectStore('relayInbox').clear();
+      const meta=tx.objectStore('meta');
+      if(resetScopedData)meta.clear();
+      if(identity?.accountId&&identity?.storeId)meta.put({id:'mobile-store-identity',accountId:String(identity.accountId),storeId:String(identity.storeId),updatedAt:new Date().toISOString()});
+      if(relayCredential?.relayUrl)meta.put({id:RELAY_TOKEN_META_ID,expiresAt:relayCredential.expiresAt,relayUrl:relayCredential.relayUrl,storeId:String(relayCredential.storeId||''),deviceId:String(relayCredential.deviceId||''),userId:String(relayCredential.userId||relayCredential.user?.id||'')});
+      meta.put({id:'bootstrap',at:data?.serverTime||new Date().toISOString()});
+      if(relaySnapshot){
+        meta.put({id:RELAY_CURSOR_META_ID,sequence:relaySnapshot.sequence,storeId:String(relaySnapshot.storeId),source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()});
+        meta.put({id:'mobile-relay-bootstrap',version:1,storeId:String(relaySnapshot.storeId),sequence:relaySnapshot.sequence,completedAt:new Date().toISOString()});
+      }
+    }catch(error){try{tx.abort()}catch{}fail(error);}
+  });
 }
 async function getSyncCursor(){
   try{
@@ -1225,6 +1252,23 @@ async function bootstrap(force=false,silent=false){
     const previousSaleIds=new Set([...(state.sales||[]),...(cachedSales||[])].map(x=>String(x?.id??'' )).filter(Boolean));
     const valid=CACHE_DATA_STORES.some(s=>Array.isArray(data?.[s]));
     if(!valid)throw new Error('استجابة البيانات من الخادم غير صالحة.');
+    const relayMeta=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID)||{};
+    const relayAuth=readNativeRelayCredentials()||relayAccessCredentialMemory||relayMeta;
+    const accountId=String(data?.user?.id||'');
+    const authAccountId=String(relayAuth?.userId||relayAuth?.user?.id||'');
+    const storeId=String(relayAuth?.storeId||data?.relaySnapshot?.storeId||data?.storeId||'');
+    if(!accountId||!storeId)throw new Error('رفض Bootstrap لأن هوية الحساب أو المحل غير مكتملة؛ لم يتم تغيير البيانات المحلية.');
+    if(!Array.isArray(data.permissions))throw new Error('رفض Bootstrap لأن قائمة صلاحيات الحساب غير مكتملة.');
+    if(authAccountId&&authAccountId!==accountId)throw new Error('رفض Bootstrap لأن حساب الاستجابة لا يطابق جلسة الهاتف الحالية.');
+    if(data?.relaySnapshot?.storeId&&String(data.relaySnapshot.storeId)!==storeId)throw new Error('رفض Bootstrap لأن لقطة المزامنة تخص محلاً مختلفاً عن جلسة الهاتف.');
+    const priorIdentity=(await all('meta')).find(row=>row.id==='mobile-store-identity');
+    const priorCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
+    const priorBootstrap=(await all('meta')).find(row=>row.id==='bootstrap');
+    const previousAccountId=String(priorIdentity?.accountId||relayMeta.userId||'');
+    const previousStoreId=String(priorIdentity?.storeId||priorCursor?.storeId||relayMeta.storeId||'');
+    const identityUnknown=Boolean(!priorIdentity&&!previousAccountId&&priorBootstrap);
+    const identityChanged=Boolean((previousAccountId&&previousAccountId!==accountId)||(previousStoreId&&previousStoreId!==storeId)||(priorCursor?.storeId&&String(priorCursor.storeId)!==storeId)||identityUnknown);
+    const identity={accountId,storeId};
     // A products array is an instruction to replace the local catalogue. Accept
     // it only from a complete, store-scoped snapshot with a matching independent
     // Windows row count. A missing array means the account lacks permission and
@@ -1243,12 +1287,11 @@ async function bootstrap(force=false,silent=false){
       if(cachedProducts.length>0&&data.products.length===0){
         throw new Error('رفض استبدال قائمة المنتجات المحلية بقائمة سحابية فارغة.');
       }
-      const savedRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
-      if(savedRelayCursor?.storeId&&String(savedRelayCursor.storeId)!==String(relaySnapshot.storeId)){
-        throw new Error('هوية المتجر في النسخة السحابية لا تطابق هوية البيانات المحلية.');
+      if(relaySnapshot?.storeId&&String(relaySnapshot.storeId)!==storeId){
+        throw new Error('هوية المتجر في النسخة السحابية لا تطابق هوية جلسة الهاتف.');
       }
     }
-    if(previousCursor && Array.isArray(data.sales)){
+    if(previousCursor && !identityChanged && Array.isArray(data.sales)){
       const cursorTime=Date.parse(previousCursor)||0;
       for(const sale of data.sales){
         if(!sale||sale.status==='cancelled'||previousSaleIds.has(String(sale.id)))continue;
@@ -1258,13 +1301,39 @@ async function bootstrap(force=false,silent=false){
         if(createdAt>cursorTime)notifyNewMobileSale(sale);
       }
     }
-    // Keep local edits that have not yet been confirmed by the relay. A fresh
-    // Windows snapshot must not erase an offline product/customer change.
-    const mergedData=await mergeBootstrapWithPendingLocalRows(data);
-    state={...state,...mergedData};
+    // Never merge pending rows across account/store boundaries. On an identity
+    // transition, replace every scoped cache in one IndexedDB transaction while
+    // preserving the separately scoped outbound queue for later matching login.
+    let mergedData;
+    if(identityChanged){
+      mergedData={...data};
+      for(const store of CACHE_DATA_STORES)if(!Array.isArray(mergedData[store]))mergedData[store]=[];
+      mergedData.permissions=Array.isArray(data.permissions)?data.permissions:[];
+      mergedData.cash=null;
+    }else mergedData=await mergeBootstrapWithPendingLocalRows(data);
+    const scopedQueueRows=(await all('queue')).filter(row=>String(row.accountId||'')===accountId&&String(row.storeId||'')===storeId);
     if(Array.isArray(mergedData.products))
-      mergedData.products=subtractQueuedSales(mergedData.products,data.sales,await all('queue'));
-    await cacheBootstrapData(mergedData);
+      mergedData.products=subtractQueuedSales(mergedData.products,data.sales,scopedQueueRows);
+    const relaySnapshot=data?.relaySnapshot;
+    const completeRelaySnapshot=relaySnapshot?.version===1 &&
+      relaySnapshot?.complete===true &&
+      String(relaySnapshot?.storeId||'')===storeId &&
+      Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
+      ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
+    const relaySnapshotToCommit=completeRelaySnapshot&&(identityChanged||!priorCursor)?relaySnapshot:null;
+    await cacheBootstrapData(mergedData,{resetScopedData:identityChanged,identity,relaySnapshot:relaySnapshotToCommit,relayCredential:relayAuth});
+    if(identityChanged){
+      for(const store of CACHE_DATA_STORES)state[store]=Array.isArray(mergedData[store])?mergedData[store]:[];
+      state.permissions=mergedData.permissions;
+      state.cash=null;
+      state.debtors=mergedData.debtors||[];
+      state.products=mergedData.products||[];
+      state.customers=mergedData.customers||[];
+      state.sales=mergedData.sales||[];
+      state.expenses=mergedData.expenses||[];
+      state.favorites=mergedData.favorites||[];
+    }
+    state={...state,...mergedData,user:data.user};
     lastSnapshotKey=String(data.snapshotKey||'');
     if(complete)lastFullDownloadAt=Date.now();
     snapshotBase=Number.isSafeInteger(data.snapshotVersion)&&lastSnapshotKey
@@ -1272,25 +1341,15 @@ async function bootstrap(force=false,silent=false){
     // A first-time relay cursor is valid only when the server supplies a
     // coordinated, complete historical snapshot and its matching relay
     // high-water sequence. A timestamp-only bootstrap is not such a boundary.
-    const existingRelayCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
-    const relaySnapshot=data?.relaySnapshot;
-    const completeRelaySnapshot=relaySnapshot?.version===1 &&
-      relaySnapshot?.complete===true &&
-      typeof relaySnapshot?.storeId==='string' && relaySnapshot.storeId.trim()!=='' &&
-      Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
-      ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
-    if(!existingRelayCursor && completeRelaySnapshot){
-      await put('meta',{id:RELAY_CURSOR_META_ID,sequence:relaySnapshot.sequence,
-        storeId:relaySnapshot.storeId,source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()});
+    if(completeRelaySnapshot){
       try{window.AndroidAuth?.saveRelayCursor?.(String(relaySnapshot.storeId),Number(relaySnapshot.sequence))}catch{}
-      await put('meta',{id:'mobile-relay-bootstrap',version:1,storeId:relaySnapshot.storeId,
-        sequence:relaySnapshot.sequence,completedAt:new Date().toISOString()});
     }
     // Cache a device/store-scoped relay token while Windows is reachable.
     // Outbound offline creates can then be appended even if a complete inbound
     // bootstrap cursor is not yet available on this device.
     if(activeApiBase)await getRelayToken().catch(error=>console.warn('[BAZAAR-RELAY] Token prefetch deferred:',error?.message||error));
     for(const row of await all('queue')){
+      if(String(row.accountId||'')!==accountId||String(row.storeId||'')!==storeId)continue;
       if(row.entityType==='sale'){
         const sale=localSaleFromPayload(row,row.payload||{});
         if(!(state.sales||[]).some(s=>String(s.id)===String(sale.id)))state.sales=[sale,...(state.sales||[])];
@@ -1370,14 +1429,37 @@ async function applyNativeRelayAcknowledgements(){
   }catch{return 0}
 }
 async function loadLocal(){
-  for(const s of CACHE_DATA_STORES)state[s]=await all(s);
+  const metaRows=await all('meta');
+  const storedIdentity=metaRows.find(row=>row.id==='mobile-store-identity');
+  const storedRelay=metaRows.find(row=>row.id===RELAY_TOKEN_META_ID)||{};
+  const auth=readNativeRelayCredentials()||relayAccessCredentialMemory||storedRelay;
+  const activeAccountId=String(auth?.userId||auth?.user?.id||'');
+  const activeStoreId=String(auth?.storeId||'');
+  const cachedAccountId=String(storedIdentity?.accountId||storedRelay.userId||'');
+  const cachedStoreId=String(storedIdentity?.storeId||storedRelay.storeId||metaRows.find(row=>row.id===RELAY_CURSOR_META_ID)?.storeId||'');
+  const hasPriorSnapshot=Boolean(metaRows.some(row=>row.id==='bootstrap')||storedIdentity||storedRelay.storeId);
+  const identityMismatch=Boolean(activeAccountId&&activeStoreId&&hasPriorSnapshot&&
+    (cachedAccountId!==activeAccountId||cachedStoreId!==activeStoreId));
+  if(identityMismatch){
+    for(const store of CACHE_DATA_STORES)state[store]=[];
+    state.permissions=[];state.cash=null;state.user=null;
+    console.warn('[BAZAAR-IDENTITY] Local cache hidden until the active account/store bootstrap is verified.');
+    return false;
+  }
+  for(const store of CACHE_DATA_STORES)state[store]=await all(store);
   await applyNativeRelayAcknowledgements();
   await importNativeRelayInbox();
+  return true;
 }
 
 async function enqueue(entityType,payload){
   if(DEMO_MODE)throw new Error('هذه معاينة ببيانات وهمية؛ الحفظ والمزامنة معطّلان.');
-  const row={id:uid(),entityType,payload,createdAt:new Date().toISOString(),deviceId:deviceId()};
+  const native=readNativeRelayCredentials();
+  const cached=(await all('meta')).find(item=>item.id===RELAY_TOKEN_META_ID)||{};
+  const accountId=String(native?.userId||native?.user?.id||relayAccessCredentialMemory?.userId||cached.userId||state.user?.id||'');
+  const storeId=String(native?.storeId||relayAccessCredentialMemory?.storeId||cached.storeId||'');
+  if(!accountId||!storeId)throw new Error('تعذر حفظ العملية دون التحقق من هوية الحساب والمحل. أعد الاتصال بالمحل أولاً.');
+  const row={id:uid(),entityType,payload,accountId,storeId,createdAt:new Date().toISOString(),deviceId:deviceId()};
   await put('queue',row);return row;
 }
 
@@ -2425,11 +2507,10 @@ function relayEventForQueueRow(row,auth){
   if(!userId)return invalid('missing_user');
   if(!auth?.storeId)return invalid('missing_store');
   if(!auth?.deviceId)return invalid('missing_device');
+  if(!row?.accountId||String(row.accountId)!==userId)return invalid('account_scope_mismatch');
+  if(!row?.storeId||String(row.storeId)!==String(auth.storeId))return invalid('store_scope_mismatch');
   const queuedDeviceId=String(row.deviceId||'');
-  const authenticatedDeviceId=String(auth.deviceId);
-  // IndexedDB rows are installation-local. If the persisted device identity rotated,
-  // bind the queued event to the currently authenticated device instead of dropping it.
-  if(queuedDeviceId&&queuedDeviceId!==authenticatedDeviceId)lastRelayQueueInvalidReason='device_id_rebound';
+  if(!queuedDeviceId)return invalid('missing_origin_device');
   let eventType='',entityType='',entityId='',eventPayload={};
   if(row.entityType==='customer' || row.entityType==='customer_update'){
     if(!payload.id||!String(payload.name||'').trim())return invalid('customer_fields');

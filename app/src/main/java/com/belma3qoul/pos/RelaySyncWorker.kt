@@ -47,6 +47,17 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         var expiresAt = credentials.optString("expiresAt")
         val storeId = prefs.getString(KEY_STORE_ID, "").orEmpty()
         val deviceId = prefs.getString(KEY_DEVICE_ID, "").orEmpty()
+        val credentialUserId = credentials.optString("userId")
+        val storedUserId = prefs.getString(KEY_USER_ID, "").orEmpty()
+        if (storedUserId.isBlank() && credentialUserId.isNotBlank()) {
+            if (!prefs.edit().putString(KEY_USER_ID, credentialUserId).commit()) {
+                record("credential_account_persist_failed")
+                return@withContext Result.retry()
+            }
+        } else if (storedUserId != credentialUserId) {
+            record("credential_account_mismatch")
+            return@withContext Result.retry()
+        }
         if (token.isBlank() || relayUrl.isBlank()) {
             record("credentials_incomplete")
             return@withContext Result.success()
@@ -133,6 +144,15 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 val event = queue.optJSONObject(deferred) ?: return@withContext Result.retry()
                 val operationId = event.optString("operation_id")
                 if (operationId.isBlank()) return@withContext Result.retry()
+                // Outbox entries survive account/store switches. Never submit an
+                // old operation with the newly authenticated store's credentials.
+                // Keep mismatched rows in place, but continue with later matching rows.
+                if (event.optString("store_id") != storeId ||
+                    event.optString("actor_user_id") != credentials.optString("userId")) {
+                    record("queue_scope_mismatch")
+                    deferred++
+                    continue
+                }
                 var connection: HttpURLConnection? = null
                 try {
                     connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
@@ -245,6 +265,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val KEY_ACKS = "relay_acks"
         const val KEY_STORE_ID = "relay_store_id"
         const val KEY_DEVICE_ID = "relay_device_id"
+        const val KEY_USER_ID = "relay_user_id"
         const val KEY_CURSOR = "relay_cursor"
         const val KEY_INBOX = "relay_inbox"
         const val KEY_BOOTSTRAP_READY = "relay_bootstrap_ready"
