@@ -434,8 +434,7 @@ class MainActivity : AppCompatActivity() {
         return null
     }
 
-    // Cloudflare/remote.json discovery is disabled. Remote access uses
-    // the user's explicitly configured Tailscale endpoint instead.
+    // Cloud discovery is handled by the JavaScript Supabase fallback.
     private fun discoverCloudApi(): String? = null
 
     private fun discoverComputer(): String? {
@@ -443,8 +442,7 @@ class MainActivity : AppCompatActivity() {
             // This function is LOCAL-ONLY. Cloud discovery is kept separate and is
             // handled by the JS AUTO fallback. A saved Cloud mode can never block LAN.
 
-            // Prefer the explicitly configured endpoint first. This supports
-            // Tailscale addresses (100.64.0.0/10) as well as a saved LAN address.
+            // Prefer a previously saved local endpoint when it is reachable.
             val savedLocal = getSharedPreferences(PREFS, MODE_PRIVATE)
                 .getString(API_URL_KEY, "")?.trimEnd('/') ?: ""
             if (savedLocal.isNotBlank() && isBazaarApiReachable(savedLocal, 1800)) {
@@ -487,7 +485,6 @@ class MainActivity : AppCompatActivity() {
         storeName.setText(getSharedPreferences("cloud_store_identity", MODE_PRIVATE).getString("store_name", ""))
         val user = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.username_input)
         val pass = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
-        findViewById<View>(R.id.tailscale_server_layout).visibility = View.GONE
         val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.login_button)
         val status = findViewById<TextView>(R.id.login_status)
 

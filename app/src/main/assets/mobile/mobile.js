@@ -5054,7 +5054,7 @@ async function autoDiscoverComputer(){
     }catch{}
   }
   if(status)status.textContent=connectionMode()==='cloud'
-    ? 'تعذر الاتصال بالخادم المحدد. تحقق من عنوان Tailscale وتشغيل الكمبيوتر.'
+    ? 'تعذر الاتصال بالخادم السحابي. تحقق من اتصال الإنترنت وحالة الخدمة.'
     : 'لم يتم العثور على الكمبيوتر. تأكد أن الهاتف والكمبيوتر على نفس الشبكة وأن API يعمل.';
   return false;
 }
