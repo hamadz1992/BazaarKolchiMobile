@@ -1436,9 +1436,9 @@ async function loadLocal(){
   const activeStoreId=String(auth?.storeId||'');
   const cachedAccountId=String(storedIdentity?.accountId||storedRelay.userId||'');
   const cachedStoreId=String(storedIdentity?.storeId||storedRelay.storeId||metaRows.find(row=>row.id===RELAY_CURSOR_META_ID)?.storeId||'');
-  const identityUnverified=Boolean(metaRows.some(row=>row.id==='bootstrap')&&!storedIdentity&&!storedRelay.userId);
-  const identityMismatch=Boolean(activeAccountId&&activeStoreId&&
-    ((cachedAccountId&&cachedAccountId!==activeAccountId)||(cachedStoreId&&cachedStoreId!==activeStoreId)||identityUnverified));
+  const hasPriorSnapshot=Boolean(metaRows.some(row=>row.id==='bootstrap')||storedIdentity||storedRelay.storeId);
+  const identityMismatch=Boolean(activeAccountId&&activeStoreId&&hasPriorSnapshot&&
+    (cachedAccountId!==activeAccountId||cachedStoreId!==activeStoreId));
   if(identityMismatch){
     for(const store of CACHE_DATA_STORES)state[store]=[];
     state.permissions=[];state.cash=null;state.user=null;
