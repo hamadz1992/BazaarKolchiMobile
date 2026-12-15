@@ -3391,3 +3391,25 @@ input:focus,select:focus,textarea:focus{
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 }
+
+
+/* Navigation refinement: four fixed destinations and stable touch targets. */
+.bottomNav{
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+}
+.bottomNav button,
+.bottomNav button:focus,
+.bottomNav button:focus-visible,
+.bottomNav button:active{
+  min-width:0!important;
+  width:100%!important;
+  min-height:58px!important;
+  height:58px!important;
+  margin:0!important;
+  outline:0!important;
+  box-shadow:none!important;
+  transform:none!important;
+  filter:none!important;
+  -webkit-tap-highlight-color:transparent!important;
+}
+.bottomNav button{transition:background-color .18s ease,color .18s ease!important}
