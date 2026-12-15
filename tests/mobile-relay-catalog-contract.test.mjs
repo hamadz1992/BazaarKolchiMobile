@@ -420,3 +420,11 @@ test('relay credential invalidation compares account identity as well as token, 
   assert.match(credentials, /current\.optString\("userId"\) == expected\.optString\("userId"\)/);
   assert.match(credentials, /\.put\("userId", credentials\.optString\("userId"\)\)/);
 });
+
+
+test('mobile never renders cached rows from a different or unverifiable account/store identity', () => {
+  assert.match(source, /const hasPriorSnapshot=Boolean\(metaRows\.some\(row=>row\.id==='bootstrap'\)\|\|storedIdentity\|\|storedRelay\.storeId\)/);
+  assert.match(source, /const identityMismatch=Boolean\(activeAccountId&&activeStoreId&&hasPriorSnapshot&&[\s\S]*?cachedAccountId!==activeAccountId\|\|cachedStoreId!==activeStoreId/);
+  assert.match(source, /if\(identityMismatch\)\{[\s\S]*?state\.permissions=\[\];state\.cash=null;state\.user=null[\s\S]*?return false/);
+  assert.match(source, /if\(!Array\.isArray\(data\.permissions\)\)throw new Error/);
+});
