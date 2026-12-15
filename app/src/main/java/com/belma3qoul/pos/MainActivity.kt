@@ -560,7 +560,8 @@ class MainActivity : AppCompatActivity() {
                         val userId = data.optJSONObject("user")?.optString("id").orEmpty()
                         val previousCredentials = RelayCredentialStore.read(this@MainActivity)
                         val previousStoreId = relayPrefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
-                        val previousUserId = previousCredentials?.optString("userId").orEmpty()
+                        val previousUserId = relayPrefs.getString(RelaySyncWorker.KEY_USER_ID, "").orEmpty()
+                            .ifBlank { previousCredentials?.optString("userId").orEmpty() }
                         val identityChanged = (previousStoreId.isNotBlank() && previousStoreId != storeId) ||
                             (previousUserId.isNotBlank() && previousUserId != userId)
                         if (successToken.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() || userId.isBlank() ||
@@ -571,6 +572,7 @@ class MainActivity : AppCompatActivity() {
                             val editor = relayPrefs.edit()
                                 .putString(RelaySyncWorker.KEY_STORE_ID, storeId)
                                 .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
+                                .putString(RelaySyncWorker.KEY_USER_ID, userId)
                                 .remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED)
                             if (identityChanged) {
                                 // Keep the durable outbox: each event retains its original store/user
