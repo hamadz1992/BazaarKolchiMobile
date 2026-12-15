@@ -1258,6 +1258,7 @@ async function bootstrap(force=false,silent=false){
     const authAccountId=String(relayAuth?.userId||relayAuth?.user?.id||'');
     const storeId=String(relayAuth?.storeId||data?.relaySnapshot?.storeId||data?.storeId||'');
     if(!accountId||!storeId)throw new Error('رفض Bootstrap لأن هوية الحساب أو المحل غير مكتملة؛ لم يتم تغيير البيانات المحلية.');
+    if(!Array.isArray(data.permissions))throw new Error('رفض Bootstrap لأن قائمة صلاحيات الحساب غير مكتملة.');
     if(authAccountId&&authAccountId!==accountId)throw new Error('رفض Bootstrap لأن حساب الاستجابة لا يطابق جلسة الهاتف الحالية.');
     if(data?.relaySnapshot?.storeId&&String(data.relaySnapshot.storeId)!==storeId)throw new Error('رفض Bootstrap لأن لقطة المزامنة تخص محلاً مختلفاً عن جلسة الهاتف.');
     const priorIdentity=(await all('meta')).find(row=>row.id==='mobile-store-identity');
