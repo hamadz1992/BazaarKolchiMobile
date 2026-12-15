@@ -7,6 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http: https:; media-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="mobile.css?v=20261212-responsive-fix2">
+  <link rel="stylesheet" href="reports.css">
   <title>بزار كل شيء بالمعقول</title>
 </head>
 <body>
@@ -20,6 +21,7 @@
     </div>
     <div class="topRightActions">
       <span id="online" class="topConnection connectionDot isOffline" role="img" aria-label="غير متصل" title="غير متصل"></span>
+      <button id="reportThemeBtn" class="topIcon" type="button" aria-pressed="false" title="نهاري / ليلي" aria-label="نهاري / ليلي"><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 15A8 8 0 0 1 9 4a8 8 0 1 0 11 11z"/></svg></button>
       <button id="syncBtn" class="topIcon" type="button" title="مزامنة" aria-label="مزامنة">↻</button>
       <button id="logoutBtn" class="topIcon logout" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج">⇥</button>
     </div>
@@ -189,19 +191,36 @@
     </section>
 
     <section id="reportsScreen" class="screen" hidden>
-      <div class="sectionBar"><div><span class="eyebrow">التحليل</span><h2>التقارير والتحليل</h2><p class="subtle">نفس بيانات التقارير في برنامج سطح المكتب</p></div><button id="refreshReportsBtn" class="iconBtn" type="button" title="تحديث">↻</button></div>
+      <div class="rpHead"><div><h2>التقارير والإحصائيات</h2><p>متابعة أداء المتجر والمبيعات</p></div></div>
       <div class="reportPeriods" id="reportPeriods">
         <button class="reportPeriod active" data-report-period="today" type="button">اليوم</button>
         <button class="reportPeriod" data-report-period="7" type="button">7 أيام</button>
         <button class="reportPeriod" data-report-period="30" type="button">30 يوم</button>
         <button class="reportPeriod" data-report-period="all" type="button">الكل</button>
       </div>
-      <div class="reportKpis">
-        <div class="reportKpi"><small>صافي المبيعات</small><strong id="reportNetSales">0.00</strong><span>دج</span></div>
-        <div class="reportKpi"><small>صافي الربح</small><strong id="reportNetProfit">0.00</strong><span>دج</span></div>
-        <div class="reportKpi"><small>المصاريف</small><strong id="reportExpenses">0.00</strong><span>دج</span></div>
-        <div class="reportKpi"><small>الديون</small><strong id="reportDebt">0.00</strong><span>دج</span></div><div class="reportKpi"><small>مجمل الربح</small><strong id="reportGrossProfit">0.00</strong><span>دج</span></div><div class="reportKpi"><small>المدفوع</small><strong id="reportPaid">0.00</strong><span>دج</span></div>
+      <div class="rpKpis">
+        <div class="rpKpi"><span class="rpBadge gold"><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg></span><small>المبيعات</small><p><strong id="reportNetSales">0.00</strong> دج</p></div>
+        <div class="rpKpi"><span class="rpBadge green"><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v11H3z"/><circle cx="12" cy="12.5" r="2.5"/></svg></span><small>صافي الربح</small><p><strong id="reportNetProfit">0.00</strong> دج</p><em id="reportMargin"></em></div>
+        <div class="rpKpi"><span class="rpBadge blue"><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg></span><small>عدد الفواتير</small><p><strong id="reportInvoices">0</strong> فاتورة</p><em id="reportBasket"></em></div>
+        <div class="rpKpi"><span class="rpBadge red"><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg></span><small>مخزون منخفض</small><p><strong id="reportLowStock">0</strong> منتجات</p><em>تنبيه لإعادة الطلب</em></div>
       </div>
+      <div id="rpCharts" class="rpCharts">
+        <section class="rpChart"><h3>منحنى المبيعات والأرباح</h3><div id="rpCurve"></div></section>
+        <section class="rpChart"><h3>الأكثر مبيعاً</h3><div id="rpBars"></div></section>
+        <section class="rpChart"><h3>توزيع المصاريف</h3><div id="rpDonut"></div></section>
+      </div>
+      <div class="rpMore">
+        <div><small>المصاريف</small><strong id="reportExpenses">0.00</strong></div><div><small>الديون</small><strong id="reportDebt">0.00</strong></div><div><small>مجمل الربح</small><strong id="reportGrossProfit">0.00</strong></div><div><small>المدفوع</small><strong id="reportPaid">0.00</strong></div>
+      </div>
+      <div class="rpTiles">
+        <button type="button" data-tab="expensesScreen"><span class="red"><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h13v4h3v11H5a2 2 0 0 1-2-2z"/><path d="M17 14h.01"/></svg></span><b>المصاريف</b></button>
+        <button type="button" data-tab="salesManagementScreen"><span class="violet"><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5h12v16H6zM9 3h6v4H9zM9 12h6M9 16h6"/></svg></span><b>سجل المبيعات</b></button>
+        <button type="button" data-tab="inventoryMovementsScreen"><span class="green"><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9a8 8 0 0 0-14-1M5 3v5h5M5 15a8 8 0 0 0 14 1M19 21v-5h-5"/></svg></span><b>حركات المخزون</b></button>
+        <button type="button" data-report-jump="reportTopProducts"><span class="gold"><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H3c0 4 2 5 4 5M17 6h4c0 4-2 5-4 5M12 14v4M8 21h8M10 18h4"/></svg></span><b>الأكثر مبيعاً</b></button>
+        <button type="button" data-tab="customersScreen"><span class="blue"><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14a5 5 0 0 1 5 5"/></svg></span><b>العملاء</b></button>
+        <button type="button" data-tab="zakatScreen"><span class="green"><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/></svg></span><b>الزكاة</b></button>
+      </div>
+      <button id="reportStockAlert" class="rpAlert" type="button" data-tab="inventoryScreen" hidden><span><svg class="rpIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg></span><div><b>تنبيهات المخزون الحرجة</b><small></small><em>عرض المنتجات ←</em></div></button>
       <div class="card reportPanelMobile"><div class="reportCustomRange"><label>من<input id="reportFrom" type="date"></label><label>إلى<input id="reportTo" type="date"></label></div><div class="grid2"><button id="applyReportRange" class="secondaryAction" type="button">تطبيق الفترة</button><button id="resetReportRange" class="secondaryAction" type="button">إعادة ضبط</button></div><div class="sectionTitle"><span class="sectionIcon">↗</span><h3>المبيعات خلال الفترة</h3></div><div id="reportDailySales" class="reportBars"></div></div><div class="card"><button id="exportReportsMobile" class="primary bigBtn" type="button">تصدير التقرير الكامل Excel</button></div>
       <div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">★</span><h3>الأكثر مبيعًا</h3></div><div id="reportTopProducts" class="reportListMobile"></div></div>
       <div class="card reportPanelMobile"><div class="sectionTitle"><span class="sectionIcon">!</span><h3>تنبيهات المخزون</h3></div><div id="reportInventoryAlerts" class="reportListMobile"></div></div>
@@ -451,6 +470,7 @@
 
 <script src="config.js"></script>
 <script src="mobile.js?v=20261211-home-dashboard-restore"></script>
+<script src="reports.js"></script>
 
 
 </body>
