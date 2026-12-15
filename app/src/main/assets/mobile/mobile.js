@@ -1265,7 +1265,7 @@ async function bootstrap(force=false,silent=false){
     const priorBootstrap=(await all('meta')).find(row=>row.id==='bootstrap');
     const previousAccountId=String(priorIdentity?.accountId||'');
     const previousStoreId=String(priorIdentity?.storeId||priorCursor?.storeId||'');
-    const identityChanged=Boolean((previousAccountId&&previousAccountId!==accountId)||(previousStoreId&&previousStoreId!==storeId)||(!priorIdentity&&priorBootstrap));
+    const identityChanged=Boolean((previousAccountId&&previousAccountId!==accountId)||(previousStoreId&&previousStoreId!==storeId)||(priorCursor?.storeId&&String(priorCursor.storeId)!==storeId)||(!priorIdentity&&priorBootstrap));
     const identity={accountId,storeId};
     // A products array is an instruction to replace the local catalogue. Accept
     // it only from a complete, store-scoped snapshot with a matching independent
@@ -1318,7 +1318,8 @@ async function bootstrap(force=false,silent=false){
       String(relaySnapshot?.storeId||'')===storeId &&
       Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
       ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
-    await cacheBootstrapData(mergedData,{resetScopedData:identityChanged,identity,relaySnapshot:completeRelaySnapshot?relaySnapshot:null,relayCredential:relayAuth});
+    const relaySnapshotToCommit=completeRelaySnapshot&&(identityChanged||!priorCursor)?relaySnapshot:null;
+    await cacheBootstrapData(mergedData,{resetScopedData:identityChanged,identity,relaySnapshot:relaySnapshotToCommit,relayCredential:relayAuth});
     if(identityChanged){
       for(const store of CACHE_DATA_STORES)state[store]=Array.isArray(mergedData[store])?mergedData[store]:[];
       state.permissions=mergedData.permissions;
