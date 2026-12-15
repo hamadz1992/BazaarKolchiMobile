@@ -499,17 +499,8 @@ class MainActivity : AppCompatActivity() {
 
         btn.setOnClickListener {
             val storeKey = storeName.text?.toString()?.trim() ?: ""
-            val previouslyBoundStoreName = getSharedPreferences("cloud_store_identity", MODE_PRIVATE)
-                .getString("store_name", "").orEmpty().trim()
-            val previouslyBoundStoreId = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
-                .getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
             val username = user.text?.toString()?.trim() ?: ""
             val password = pass.text?.toString() ?: ""
-            if (previouslyBoundStoreId.isNotBlank() && previouslyBoundStoreName.isNotBlank() &&
-                !previouslyBoundStoreName.equals(storeKey, ignoreCase = true)) {
-                showStatus("هذا الهاتف مرتبط مسبقاً بمحل آخر. لا يمكن تبديل المحل على نفس الهاتف حفاظاً على بيانات المزامنة المحلية.")
-                return@setOnClickListener
-            }
             if (storeKey.length !in 2..120 || username.isBlank() || !Regex("^\\d{4,15}$").matches(password)) {
                 showStatus("أدخل اسم المحل الثابت واسم المستخدم وكلمة المرور الرقمية")
                 return@setOnClickListener
@@ -567,28 +558,40 @@ class MainActivity : AppCompatActivity() {
                         val storeId = data.optString("storeId")
                         val relayUrl = data.optString("relayUrl", CLOUD_RELAY_URL)
                         val userId = data.optJSONObject("user")?.optString("id").orEmpty()
-                        val boundStoreId = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
-                            .getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
-                        if (boundStoreId.isNotBlank() && boundStoreId != storeId) {
-                            successToken = ""
-                            errorMessage = "هذا الهاتف مرتبط مسبقاً بمعرّف محل مختلف. أوقفنا الدخول لحماية بيانات المحل السابق."
-                        } else if (successToken.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() || userId.isBlank() ||
+                        val previousCredentials = RelayCredentialStore.read(this@MainActivity)
+                        val previousStoreId = relayPrefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
+                        val previousUserId = previousCredentials?.optString("userId").orEmpty()
+                        val identityChanged = (previousStoreId.isNotBlank() && previousStoreId != storeId) ||
+                            (previousUserId.isNotBlank() && previousUserId != userId)
+                        if (successToken.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() || userId.isBlank() ||
                             !RelayCredentialStore.save(this@MainActivity, successToken, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId)) {
                             successToken = ""
                             errorMessage = "تم التحقق من الحساب لكن تعذر حفظ جلسة الهاتف الآمنة."
                         } else {
-                            relayPrefs.edit()
+                            val editor = relayPrefs.edit()
                                 .putString(RelaySyncWorker.KEY_STORE_ID, storeId)
                                 .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
-                                .commit()
-                            getSharedPreferences("cloud_store_identity", MODE_PRIVATE).edit().putString("store_name", storeKey).apply()
-                            getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit().remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED).apply()
-                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                .putString(CONNECTION_MODE_KEY, "cloud")
-                                .remove(API_URL_KEY)
-                                .remove(CLOUD_API_URL_KEY)
-                                .commit()
-                            apiUrl = CLOUD_RELAY_URL
+                                .remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED)
+                            if (identityChanged) {
+                                // Keep the durable outbox: each event retains its original store/user
+                                // and the worker will quarantine mismatched events instead of sending them.
+                                editor.putLong(RelaySyncWorker.KEY_CURSOR, 0L)
+                                    .putString(RelaySyncWorker.KEY_INBOX, "[]")
+                                    .putBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, false)
+                            }
+                            if (!editor.commit()) {
+                                RelayCredentialStore.logoutLocally(this@MainActivity)
+                                successToken = ""
+                                errorMessage = "تعذر تثبيت هوية المحل الجديدة بأمان؛ لم يتم فتح التطبيق."
+                            } else {
+                                getSharedPreferences("cloud_store_identity", MODE_PRIVATE).edit().putString("store_name", storeKey).apply()
+                                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                    .putString(CONNECTION_MODE_KEY, "cloud")
+                                    .remove(API_URL_KEY)
+                                    .remove(CLOUD_API_URL_KEY)
+                                    .commit()
+                                apiUrl = CLOUD_RELAY_URL
+                            }
                         }
                     }
                 } catch (error: Exception) {
