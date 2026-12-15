@@ -47,6 +47,14 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         var expiresAt = credentials.optString("expiresAt")
         val storeId = prefs.getString(KEY_STORE_ID, "").orEmpty()
         val deviceId = prefs.getString(KEY_DEVICE_ID, "").orEmpty()
+        val credentialUserId = credentials.optString("userId")
+        val storedUserId = prefs.getString(KEY_USER_ID, "").orEmpty()
+        if (storedUserId.isBlank() && credentialUserId.isNotBlank()) {
+            prefs.edit().putString(KEY_USER_ID, credentialUserId).commit()
+        } else if (storedUserId != credentialUserId) {
+            record("credential_account_mismatch")
+            return@withContext Result.retry()
+        }
         if (token.isBlank() || relayUrl.isBlank()) {
             record("credentials_incomplete")
             return@withContext Result.success()
@@ -254,6 +262,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val KEY_ACKS = "relay_acks"
         const val KEY_STORE_ID = "relay_store_id"
         const val KEY_DEVICE_ID = "relay_device_id"
+        const val KEY_USER_ID = "relay_user_id"
         const val KEY_CURSOR = "relay_cursor"
         const val KEY_INBOX = "relay_inbox"
         const val KEY_BOOTSTRAP_READY = "relay_bootstrap_ready"
