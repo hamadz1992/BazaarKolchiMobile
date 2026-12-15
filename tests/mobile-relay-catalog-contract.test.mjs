@@ -255,15 +255,15 @@ test('bootstrap rejects incomplete or empty product snapshots before replacing t
   assert.match(source, /const cachedProducts=await all\('products'\);/);
   assert.doesNotMatch(source, /const cachedProducts=await all\('products'\)\.catch/);
   assert.match(source, /relaySnapshot\?\.complete!==true/);
-  assert.match(source, /savedRelayCursor\?\.storeId[\s\S]*?relaySnapshot\.storeId/);
+  assert.match(source, /String\(relaySnapshot\.storeId\)!==storeId/);
 });
 
 test('bootstrap snapshots preserve pending local product and customer edits until relay confirmation', () => {
   assert.ok(source.includes('async function mergeBootstrapWithPendingLocalRows(data)'));
   assert.ok(source.includes('row.local_pending===true||row.relay_pending===true'));
-  assert.ok(source.includes('const mergedData=await mergeBootstrapWithPendingLocalRows(data);'));
+  assert.ok(source.includes('}else mergedData=await mergeBootstrapWithPendingLocalRows(data);'));
   assert.ok(source.includes('state={...state,...mergedData};'));
-  assert.ok(source.includes('await cacheBootstrapData(mergedData)'));
+  assert.ok(source.includes('await cacheBootstrapData(mergedData,{resetScopedData:identityChanged,identity,relaySnapshot:relaySnapshotToCommit'));
 });
 
 test('confirmed relay entity snapshots clear local pending markers', () => {
@@ -387,7 +387,7 @@ test('switching account or store atomically replaces all scoped caches but prese
   assert.match(source, /meta\.put\(\{id:'mobile-store-identity',accountId:String\(identity\.accountId\),storeId:String\(identity\.storeId\)/);
   assert.match(source, /if\(identityChanged\)\{[\s\S]*?mergedData=\{\.\.\.data\}[\s\S]*?\}else mergedData=await mergeBootstrapWithPendingLocalRows\(data\)/);
   assert.match(source, /String\(row\.accountId\|\|''\)!==accountId/);
-  assert.match(source, /for\(const row of await all\('queue'\)\)\{[\s\S]*?String\(row\.storeId\|\|' '\)!==storeId\)continue/);
+  assert.match(source, /for\(const row of await all\('queue'\)\)\{[\s\S]*?String\(row\.storeId\|\|''\)!==storeId\)continue/);
 });
 
 test('Android permits a verified store switch while resetting only inbound cursor state', async () => {
