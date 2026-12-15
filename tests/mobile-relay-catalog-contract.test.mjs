@@ -67,7 +67,8 @@ test('mobile relay preserves sequence order by stopping at the first unresolved 
 });
 
 test('relay cursor persistence retains the store identity for subsequent pull validation', () => {
-  assert.match(source, /put\('meta',\{id:RELAY_CURSOR_META_ID,sequence:nextCursor,storeId:String\(auth\.storeId\),updatedAt:new Date\(\)\.toISOString\(\)\}\)/);
+  assert.match(source, /meta\.put\(\{id:RELAY_CURSOR_META_ID,sequence:relaySnapshot\.sequence,storeId:String\(relaySnapshot\.storeId\)/);
+  assert.match(source, /window\.AndroidAuth\?\.saveRelayCursor\?\.\(String\(relaySnapshot\.storeId\),Number\(relaySnapshot\.sequence\)\)/);
 });
 
 test('Android connection routing is Supabase Cloud only with no LAN discovery or manual endpoints', () => {
@@ -207,10 +208,9 @@ test('background relay inbox is not enabled until a coordinated snapshot cursor 
   assert.match(activity, /KEY_BOOTSTRAP_READY, true/);
 });
 
-test('local relay queue events are rebound to the authenticated device identity', () => {
-  assert.match(source, /const authenticatedDeviceId=String\(auth\.deviceId\)/);
-  assert.match(source, /lastRelayQueueInvalidReason='device_id_rebound'/);
-  assert.doesNotMatch(source, /if\(String\(row\.deviceId\)!==String\(auth\.deviceId\)\)return invalid\('device_mismatch'\)/);
+test('local relay queue events require the original account and store scope', () => {
+  assert.match(source, /String\(row\.accountId\)!==userId[\s\S]*?account_scope_mismatch/);
+  assert.match(source, /String\(row\.storeId\)!==String\(auth\.storeId\)[\s\S]*?store_scope_mismatch/);
   assert.match(source, /device_id:String\(auth\.deviceId\)/);
 });
 
@@ -385,8 +385,8 @@ test('switching account or store atomically replaces all scoped caches but prese
   assert.match(source, /db\.transaction\(stores,'readwrite'\)/);
   assert.match(source, /if\(resetScopedData\)tx\.objectStore\('relayInbox'\)\.clear\(\)/);
   assert.match(source, /meta\.put\(\{id:'mobile-store-identity',accountId:String\(identity\.accountId\),storeId:String\(identity\.storeId\)/);
-  assert.match(source, /identityChanged\?\(\{\.\.\.data\}\):await mergeBootstrapWithPendingLocalRows/);
-  assert.match(source, /String\(row\.accountId\|\|' '\)!==accountId/);
+  assert.match(source, /if\(identityChanged\)\{[\s\S]*?mergedData=\{\.\.\.data\}[\s\S]*?\}else mergedData=await mergeBootstrapWithPendingLocalRows\(data\)/);
+  assert.match(source, /String\(row\.accountId\|\|''\)!==accountId/);
   assert.match(source, /for\(const row of await all\('queue'\)\)\{[\s\S]*?String\(row\.storeId\|\|' '\)!==storeId\)continue/);
 });
 
