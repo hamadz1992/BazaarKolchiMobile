@@ -36,7 +36,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:text="كل شيء بالمعقول"
-            android:textColor="#142B3B"
+            android:textColor="@color/login_text_primary"
             android:textSize="25sp"
             android:fontFamily="sans"
             android:textStyle="bold" />
@@ -47,7 +47,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="7dp"
             android:text="مرحباً بعودتك، سجّل الدخول للمتابعة"
-            android:textColor="#71808D"
+            android:textColor="@color/login_text_secondary"
             android:textSize="14sp" />
 
         <TextView
@@ -56,7 +56,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="9dp"
             android:text="الإصدار —"
-            android:textColor="#527184"
+            android:textColor="@color/login_accent"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -64,11 +64,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="30dp"
-            app:cardBackgroundColor="#FFFFFFFF"
+            app:cardBackgroundColor="@color/login_surface"
             app:cardCornerRadius="26dp"
             app:cardElevation="8dp"
             app:cardUseCompatPadding="true"
-            app:strokeColor="#E8EEF3"
+            app:strokeColor="@color/login_outline"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -84,7 +84,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="تسجيل الدخول"
-                    android:textColor="#183447"
+                    android:textColor="@color/login_text_primary"
                     android:textSize="21sp"
                     android:textStyle="bold" />
 
@@ -93,7 +93,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="أدخل بيانات حسابك للوصول إلى التطبيق"
-                    android:textColor="#84919C"
+                    android:textColor="@color/login_text_secondary"
                     android:textSize="13sp" />
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -108,9 +108,9 @@
                     app:boxCornerRadiusTopEnd="15dp"
                     app:boxCornerRadiusTopStart="15dp"
                     app:boxStrokeColor="@color/login_input_stroke"
-                    app:hintTextColor="#718A9B"
+                    app:hintTextColor="@color/login_hint"
                     app:startIconDrawable="@android:drawable/ic_menu_manage"
-                    app:startIconTint="#78909F">
+                    app:startIconTint="@color/login_icon">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/store_name_input"
@@ -122,7 +122,7 @@
                         android:singleLine="true"
                         android:paddingTop="17dp"
                         android:paddingBottom="17dp"
-                        android:textColor="#203746"
+                        android:textColor="@color/login_input_text"
                         android:textSize="15sp" />
                 </com.google.android.material.textfield.TextInputLayout>
 
@@ -140,9 +140,9 @@
                     app:boxStrokeColor="@color/login_input_stroke"
                     app:boxStrokeWidth="1dp"
                     app:boxStrokeWidthFocused="2dp"
-                    app:hintTextColor="#718A9B"
+                    app:hintTextColor="@color/login_hint"
                     app:startIconDrawable="@android:drawable/ic_menu_myplaces"
-                    app:startIconTint="#78909F">
+                    app:startIconTint="@color/login_icon">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/username_input"
@@ -153,7 +153,7 @@
                         android:maxLines="1"
                         android:paddingTop="17dp"
                         android:paddingBottom="17dp"
-                        android:textColor="#203746"
+                        android:textColor="@color/login_input_text"
                         android:textSize="15sp" />
                 </com.google.android.material.textfield.TextInputLayout>
 
@@ -171,11 +171,11 @@
                     app:boxStrokeColor="@color/login_input_stroke"
                     app:boxStrokeWidth="1dp"
                     app:boxStrokeWidthFocused="2dp"
-                    app:hintTextColor="#718A9B"
+                    app:hintTextColor="@color/login_hint"
                     app:endIconMode="password_toggle"
-                    app:endIconTint="#78909F"
+                    app:endIconTint="@color/login_icon"
                     app:startIconDrawable="@android:drawable/ic_lock_lock"
-                    app:startIconTint="#78909F">
+                    app:startIconTint="@color/login_icon">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/password_input"
@@ -186,7 +186,7 @@
                         android:maxLines="1"
                         android:paddingTop="17dp"
                         android:paddingBottom="17dp"
-                        android:textColor="#203746"
+                        android:textColor="@color/login_input_text"
                         android:textSize="15sp" />
                 </com.google.android.material.textfield.TextInputLayout>
 
@@ -196,10 +196,10 @@
                     android:layout_height="54dp"
                     android:layout_marginTop="22dp"
                     android:text="دخول"
-                    android:textColor="#FFFFFFFF"
+                    android:textColor="@color/login_surface"
                     android:textSize="16sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#1D5874"
+                    app:backgroundTint="@color/login_button"
                     app:cornerRadius="15dp"
                     app:elevation="2dp" />
 
@@ -220,7 +220,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:text="آمن  •  سريع  •  بسيط"
-            android:textColor="#8A99A5"
+            android:textColor="@color/login_footer"
             android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>
