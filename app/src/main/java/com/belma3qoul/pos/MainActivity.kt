@@ -560,8 +560,9 @@ class MainActivity : AppCompatActivity() {
                         val userId = data.optJSONObject("user")?.optString("id").orEmpty()
                         val previousCredentials = RelayCredentialStore.read(this@MainActivity)
                         val previousStoreId = relayPrefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
-                        val previousUserId = relayPrefs.getString(RelaySyncWorker.KEY_USER_ID, "").orEmpty()
-                            .ifBlank { previousCredentials?.optString("userId").orEmpty() }
+                        val previousUserId = relayPrefs.getString(RelaySyncWorker.KEY_USER_ID, "").orEmpty().ifBlank {
+                            previousCredentials?.optString("userId").orEmpty()
+                        }
                         val identityChanged = (previousStoreId.isNotBlank() && previousStoreId != storeId) ||
                             (previousUserId.isNotBlank() && previousUserId != userId)
                         if (successToken.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() || userId.isBlank() ||
