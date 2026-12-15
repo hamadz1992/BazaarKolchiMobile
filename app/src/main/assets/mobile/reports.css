@@ -1,14 +1,12 @@
 /* Reports screen: light by default, dark on request. */
 #reportsScreen{--rp-bg:#f6f7f9;--rp-card:#fff;--rp-line:#e4e8ee;--rp-text:#10223f;--rp-muted:#6b7789;color:var(--rp-text)}
-#reportsScreen.dark{--rp-bg:#0e1626;--rp-card:#17223a;--rp-line:#2a3a59;--rp-text:#fff;--rp-muted:#a9b6cc}
-body:has(#reportsScreen.dark:not([hidden])),body:has(#reportsScreen.dark:not([hidden])) .appShell,body:has(#reportsScreen.dark:not([hidden])) .content{background:#0e1626!important}
-body:has(#reportsScreen.dark:not([hidden])) .tawakkaltFooter{color:#a9b6cc!important}
+body.appDark #reportsScreen{--rp-bg:#0e1626;--rp-card:#17223a;--rp-line:#2a3a59;--rp-text:#fff;--rp-muted:#a9b6cc}
 .rpIcon{width:1em;height:1em;display:block}
 .rpHead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .rpHead>div{flex:1}
 .rpHead h2{margin:0;font-size:19px;color:var(--rp-text)!important}
 .rpHead p{margin:2px 0 0;font-size:12px;color:var(--rp-muted)}
-body:has(#reportsScreen.dark) #reportThemeBtn{color:#f0bf55;border-color:#f0bf55}
+body.appDark #reportThemeBtn{color:#f0bf55;border-color:#f0bf55}
 .rpKpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 8px}
 .rpKpi{position:relative;background:var(--rp-card);border:1px solid var(--rp-line);border-radius:16px;padding:12px;min-width:0}
 .rpKpi small{display:block;color:var(--rp-muted);font-size:12px;font-weight:700;padding-inline-end:38px}
@@ -34,8 +32,8 @@ body:has(#reportsScreen.dark) #reportThemeBtn{color:#f0bf55;border-color:#f0bf55
 .rpAlert em{font-style:normal;color:#e05248;font-size:12px;font-weight:800;margin-top:4px}
 /* Existing panels below follow the theme. */
 #reportsScreen .card,#reportsScreen .reportPeriod:not(.active),#reportsScreen input,#reportsScreen .secondaryAction{background:var(--rp-card)!important;border-color:var(--rp-line)!important;color:var(--rp-text)!important}
-#reportsScreen.dark .card *:not(button):not(svg):not(path):not(circle):not(line):not(.reportRank){color:var(--rp-text);background-color:transparent}
-#reportsScreen.dark .card small,#reportsScreen.dark .card .empty,#reportsScreen.dark #reportsStatus{color:var(--rp-muted)!important}
+body.appDark #reportsScreen .card *:not(button):not(svg):not(path):not(circle):not(line):not(.reportRank){color:var(--rp-text);background-color:transparent}
+body.appDark #reportsScreen .card small,body.appDark #reportsScreen .card .empty,body.appDark #reportsScreen #reportsStatus{color:var(--rp-muted)!important}
 
 .rpCharts{display:grid;gap:8px;margin-bottom:8px}
 .rpChart{background:var(--rp-card);border:1px solid var(--rp-line);border-radius:16px;padding:12px}
@@ -58,3 +56,5 @@ body:has(#reportsScreen.dark) #reportThemeBtn{color:#f0bf55;border-color:#f0bf55
 .rpDonutBox ul{list-style:none;margin:0;padding:0;flex:1;font-size:12px}
 .rpDonutBox li{display:flex;align-items:center;margin:5px 0}
 .rpDonutBox li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#homeScreen .rpCharts{--rp-card:#fff;--rp-line:#e4e8ee;--rp-text:#10223f;--rp-muted:#6b7789;margin:12px 0}
+body.appDark #homeScreen .rpCharts{--rp-card:#17223a;--rp-line:#2a3a59;--rp-text:#fff;--rp-muted:#a9b6cc}

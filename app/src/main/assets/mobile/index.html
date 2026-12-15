@@ -8,6 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="mobile.css?v=20261212-responsive-fix2">
   <link rel="stylesheet" href="reports.css">
+  <link rel="stylesheet" href="app-dark.css">
   <title>بزار كل شيء بالمعقول</title>
 </head>
 <body>
@@ -43,6 +44,11 @@
         <div class="weeklyChartHeading"><strong>مخطط المبيعات الأسبوعي</strong><small>آخر 7 أيام</small></div>
         <div id="weeklySalesChart" class="weeklySalesChart" role="img" aria-label="مخطط خطي للمبيعات خلال آخر سبعة أيام"></div>
         
+      </section>
+      <section class="rpCharts homeStats" aria-label="إحصاءات آخر 7 أيام">
+        <section class="rpChart"><h3>منحنى المبيعات والأرباح · 7 أيام</h3><div id="hpCurve"></div></section>
+        <section class="rpChart"><h3>الأكثر مبيعاً</h3><div id="hpBars"></div></section>
+        <section class="rpChart"><h3>توزيع المصاريف</h3><div id="hpDonut"></div></section>
       </section>
       <section class="homeRecentInvoicesCard" aria-labelledby="homeRecentInvoicesTitle">
         <div class="homeRecentInvoicesHeader"><h3 id="homeRecentInvoicesTitle">آخر الفواتير</h3><small>أحدث عمليات البيع</small></div>

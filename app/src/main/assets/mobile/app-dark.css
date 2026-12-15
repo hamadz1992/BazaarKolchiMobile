@@ -1,0 +1,25 @@
+/* Night mode for the whole app (body.appDark). Loaded last. */
+body.appDark{--bg:#0e1626;--surface:#17223a;--surface-2:#1d2b47;--text:#f1f5fb;--muted:#a9b6cc;--line:#2a3a59;--primary-soft:#1d2b47;color-scheme:dark}
+body.appDark,body.appDark .appShell,body.appDark .content,body.appDark .screen{background:#0e1626!important;color:var(--text)}
+body.appDark :is(.card,.statCard,.homeModuleCard,.moduleCard,.netProfitSummaryCard,.weeklyPerformanceCard,.homeRecentInvoicesCard,.quantityPanel,.invoicePaper,.invoiceList>*,.simpleReportRow,.reportListRow,.posCart,.posCheckout,.posSearch,.loginCard,.modalPanel,.panel,.productRow,.customerRow,.listRow){background:var(--surface)!important;border-color:var(--line)!important;color:var(--text)!important}
+body.appDark :is(input,select,textarea){background:var(--surface-2)!important;color:var(--text)!important;border-color:var(--line)!important}
+body.appDark input::placeholder{color:#7f8ea8}
+body.appDark button:not(.primary):not(.topIcon):not(.completeSaleBtn):not(.dangerAction):not([class*="navItem"]):not(#reportsScreen *){background:var(--surface-2)!important;color:var(--text)!important;border-color:var(--line)!important}
+body.appDark :is(h1,h2,h3,h4,strong,b,label,p,span,small,em):not(.topbar *):not(.bottomNav *):not(button *):not(.rpBadge *):not(.rpAlert *){color:inherit}
+body.appDark small,body.appDark .muted,body.appDark .empty{color:var(--muted)!important}
+body.appDark :is(table,th,td){background:transparent!important;color:var(--text)!important;border-color:var(--line)!important}
+body.appDark .topIcon:not(.logout){background:#17223a!important;color:#fff!important;border-color:#2a3a59!important}
+body.appDark .pill,body.appDark .queueBadge,body.appDark .countBadge{background:var(--surface-2)!important;color:var(--muted)!important;border-color:var(--line)!important}
+body.appDark .tawakkaltFooter{color:#a9b6cc!important}
+body.appDark :is(.row,.inventoryProductRow,.expenseMobileRow,.customerDirectorySummary,.posTopActions,.netProfitSummaryCard,.statCard,.weeklyPerformanceCard,.homeRecentInvoicesCard){background:var(--surface)!important;background-image:none!important;border-color:var(--line)!important;color:var(--text)!important}
+body.appDark .posTopActions{background:transparent!important}
+body.appDark #clearCartBtn{background:#3a1d24!important;color:#ff8a8a!important;border-color:#6b2a35!important}
+body.appDark :is(.weeklyPerformanceCard,.homeRecentInvoicesCard,.statCard,.netProfitSummaryCard,.row,.customerDirectorySummary) :is(h3,strong,b,small,span,div):not(.weeklyGrowthBadge *):not(.netProfitSummaryIcon){color:var(--text)!important}
+body.appDark :is(.weeklyPerformanceCard,.homeRecentInvoicesCard,.statCard,.row) small{color:var(--muted)!important}
+body.appDark .netProfitSummaryCard strong,body.appDark .homeRecentInvoicesCard [class*="amount"],body.appDark .homeRecentInvoicesCard span:last-child{color:#34d399!important}
+body.appDark .weeklySalesChart text{fill:var(--muted)}
+body.appDark #homeScreen .statCard,body.appDark #homeScreen .netProfitSummaryCard{background:var(--surface)!important;background-image:none!important;border-color:var(--line)!important}
+body.appDark #homeScreen .statCard :is(small,strong,em,span:not(:first-child)){color:var(--text)!important;opacity:1!important}
+body.appDark #homeScreen .statCard small{color:var(--muted)!important}
+body.appDark #homeScreen .netProfitSummaryCard small{color:var(--muted)!important}
+body.appDark #homeScreen .netProfitSummaryCard :is(strong,em,div){color:#34d399!important}
