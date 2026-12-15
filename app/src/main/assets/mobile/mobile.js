@@ -1263,9 +1263,10 @@ async function bootstrap(force=false,silent=false){
     const priorIdentity=(await all('meta')).find(row=>row.id==='mobile-store-identity');
     const priorCursor=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
     const priorBootstrap=(await all('meta')).find(row=>row.id==='bootstrap');
-    const previousAccountId=String(priorIdentity?.accountId||'');
-    const previousStoreId=String(priorIdentity?.storeId||priorCursor?.storeId||'');
-    const identityChanged=Boolean((previousAccountId&&previousAccountId!==accountId)||(previousStoreId&&previousStoreId!==storeId)||(priorCursor?.storeId&&String(priorCursor.storeId)!==storeId)||(!priorIdentity&&priorBootstrap));
+    const previousAccountId=String(priorIdentity?.accountId||relayMeta.userId||'');
+    const previousStoreId=String(priorIdentity?.storeId||priorCursor?.storeId||relayMeta.storeId||'');
+    const identityUnknown=Boolean(!priorIdentity&&!previousAccountId&&priorBootstrap);
+    const identityChanged=Boolean((previousAccountId&&previousAccountId!==accountId)||(previousStoreId&&previousStoreId!==storeId)||(priorCursor?.storeId&&String(priorCursor.storeId)!==storeId)||identityUnknown);
     const identity={accountId,storeId};
     // A products array is an instruction to replace the local catalogue. Accept
     // it only from a complete, store-scoped snapshot with a matching independent
