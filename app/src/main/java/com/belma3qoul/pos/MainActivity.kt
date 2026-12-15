@@ -478,6 +478,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         setContentView(R.layout.login_screen)
+        findViewById<TextView>(R.id.login_version).text =
+            "الإصدار ${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE}"
 
         val storeName = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.store_name_input)
         storeName.setText(getSharedPreferences("cloud_store_identity", MODE_PRIVATE).getString("store_name", ""))
