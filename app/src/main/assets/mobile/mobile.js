@@ -1289,7 +1289,7 @@ async function bootstrap(force=false,silent=false){
         throw new Error('هوية المتجر في النسخة السحابية لا تطابق هوية جلسة الهاتف.');
       }
     }
-    if(previousCursor && Array.isArray(data.sales)){
+    if(previousCursor && !identityChanged && Array.isArray(data.sales)){
       const cursorTime=Date.parse(previousCursor)||0;
       for(const sale of data.sales){
         if(!sale||sale.status==='cancelled'||previousSaleIds.has(String(sale.id)))continue;
