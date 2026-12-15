@@ -407,7 +407,7 @@ test('native worker quarantines old-store and old-account events without blockin
   assert.match(worker, /event\.optString\("store_id"\) != storeId/);
   assert.match(worker, /event\.optString\("actor_user_id"\) != credentials\.optString\("userId"\)/);
   assert.match(worker, /record\("queue_scope_mismatch"\)/);
-  assert.match(worker, /const KEY_USER_ID = "relay_user_id"/);
+  assert.match(worker, /const val KEY_USER_ID = "relay_user_id"/);
   assert.match(worker, /record\("credential_account_mismatch"\)/);
   assert.match(worker, /deferred\+\+/);
   assert.match(worker, /continue/);
