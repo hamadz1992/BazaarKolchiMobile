@@ -177,7 +177,17 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().putString(CONNECTION_MODE_KEY, "cloud")
             .remove(API_URL_KEY).remove(CLOUD_API_URL_KEY).apply()
         apiUrl = CLOUD_RELAY_URL
-        showLogin()
+        // Reuse the device-bound encrypted session on app restart. This lets a
+        // previously authenticated user open the locally cached app while
+        // offline; cloud sync/credential refresh can resume when connectivity
+        // returns. Explicit logout and server-side device revocation still
+        // clear the credential and require the normal online login flow.
+        val requiresDeviceReauth = prefs.getBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, false)
+        if (!requiresDeviceReauth && RelayCredentialStore.read(this) != null) {
+            openWebView()
+        } else {
+            showLogin()
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (!::webView.isInitialized || webViewRetired) {
