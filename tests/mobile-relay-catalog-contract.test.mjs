@@ -409,6 +409,7 @@ test('native worker quarantines old-store and old-account events without blockin
   assert.match(worker, /record\("queue_scope_mismatch"\)/);
   assert.match(worker, /const val KEY_USER_ID = "relay_user_id"/);
   assert.match(worker, /record\("credential_account_mismatch"\)/);
+  assert.match(worker, /record\("credential_account_persist_failed"\)/);
   assert.match(worker, /deferred\+\+/);
   assert.match(worker, /continue/);
 });
