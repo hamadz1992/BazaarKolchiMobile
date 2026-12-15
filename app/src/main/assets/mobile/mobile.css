@@ -1,4 +1,4 @@
-﻿/* Professional mobile UI - keep all existing HTML/JS IDs unchanged */
+/* Professional mobile UI - keep all existing HTML/JS IDs unchanged */
 :root{--bg:#f3f6f9;--surface:#fff;--surface-2:#f8fafc;--text:#142235;--muted:#718096;--line:#e4e9ef;--primary:#17324d;--primary-2:#2d607f;--primary-soft:#eaf2f7;--success:#13764b;--danger:#b42318;--warning:#9a6b00;--shadow:0 8px 28px rgba(20,34,53,.07);--shadow-sm:0 3px 12px rgba(20,34,53,.06);--radius:18px;--safe:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:Tahoma,Arial,sans-serif;-webkit-font-smoothing:antialiased}
@@ -3306,4 +3306,88 @@ body{padding-bottom:var(--bk-nav-h)!important}
   .appShell{max-width:900px!important}
   .content{padding:clamp(16px,2.5vw,28px)!important}
   .saleScreen .posCart{min-height:240px!important}
+}
+
+
+/* Bazaar mobile visual refresh — shared design tokens and component polish.
+   Keep existing layout rules, DOM IDs, and business interactions unchanged. */
+:root{
+  --bg:#f3f7fa;
+  --surface:#ffffff;
+  --surface-2:#f7fafc;
+  --text:#152b3d;
+  --muted:#687d8d;
+  --line:#e1eaf0;
+  --primary:#12344d;
+  --primary-2:#176b82;
+  --primary-soft:#e8f3f6;
+  --success:#16845b;
+  --danger:#b42332;
+  --warning:#946300;
+  --shadow:0 8px 26px rgba(18,52,77,.065);
+  --shadow-sm:0 3px 12px rgba(18,52,77,.055);
+  --radius:18px;
+  color-scheme:light;
+}
+html,body{background:var(--bg);color:var(--text)}
+button,input,select,textarea{font-family:inherit}
+button{
+  border-color:var(--line);
+  border-radius:14px;
+  font-weight:700;
+  transition:background-color .18s ease,border-color .18s ease,box-shadow .18s ease,transform .16s ease,color .18s ease;
+}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:3px solid rgba(23,107,130,.22);
+  outline-offset:2px;
+}
+button:disabled{cursor:not-allowed;opacity:.56;transform:none}
+button.primary,.primary.bigBtn,.quickBtn.primary{
+  background:linear-gradient(135deg,#197b91,#123f5c);
+  border-color:#176b82;
+  color:#fff;
+  box-shadow:0 6px 15px rgba(18,63,92,.16);
+}
+button.primary:active,.primary.bigBtn:active{box-shadow:0 2px 7px rgba(18,63,92,.14)}
+input,select,textarea{
+  border-color:var(--line);
+  border-radius:13px;
+  background:var(--surface);
+  color:var(--text);
+}
+input:focus,select:focus,textarea:focus{
+  border-color:#4b9aaa;
+  box-shadow:0 0 0 3px rgba(23,107,130,.11);
+}
+.card,.statCard,.homeModuleCard,.moduleCard,.row,.quantityPanel,.paymentPanel,.scannerPanel{
+  border-color:var(--line);
+  box-shadow:var(--shadow-sm);
+}
+.card{border-radius:var(--radius)}
+.sectionBar h2,.invoiceHeader h2,.invoiceDetailTop h2{letter-spacing:-.35px}
+.eyebrow{color:var(--primary-2);letter-spacing:.15px}
+.sectionIcon,.statCard span,.homeBadge{background:var(--primary-soft);color:var(--primary-2)}
+.pill.ok{background:#e8f6ef;color:#14764f}
+.pill.warn{background:#fff5dc;color:#8b6100}
+.dangerAction{background:#fff5f5;color:#a52d3b;border-color:#f0d9dc}
+.bottomNav{
+  border-top-color:rgba(225,234,240,.95);
+  box-shadow:0 -7px 24px rgba(18,52,77,.07);
+}
+.bottomNav button{border-radius:13px;font-weight:800}
+.bottomNav .active{background:var(--primary-soft);color:var(--primary-2)}
+.topbar{border-bottom-color:var(--line)}
+.iconBtn,.topIcon{border-radius:13px}
+.posAction{border-color:var(--line);box-shadow:var(--shadow-sm)}
+.completeSaleBtn{
+  background:linear-gradient(135deg,#20a477,#147a5a);
+  box-shadow:0 7px 17px rgba(20,122,90,.2);
+}
+.posCheckout,.posCart{border-color:var(--line)}
+.posSummary>div:first-child strong{color:var(--success)}
+.quantityPanel,.paymentPanel,.scannerPanel{border-radius:22px}
+.loginCard{border-radius:22px}
+.status{box-shadow:0 7px 20px rgba(18,52,77,.18)}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 }
