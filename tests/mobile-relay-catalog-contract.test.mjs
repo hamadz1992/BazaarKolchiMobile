@@ -285,7 +285,7 @@ test('foreground Android relay sync polls the relay every 5 seconds and download
   assert.match(source, /setInterval\(async\(\)=>\{[\s\S]*?lastCloudDeltaCheckAt>=1000/);
   assert.match(source, /bootstrap\(true,true\)/);
   assert.match(source, /lastRelayPullAt>=5000/);
-  assert.match(source, /\},2000\)/);
+  assert.match(source, /\},1000\)/);
 });
 
 
