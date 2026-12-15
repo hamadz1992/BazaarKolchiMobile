@@ -70,3 +70,24 @@ body.appDark .posSearchResults,body.appDark .posSearchResults .productRow{
 }
 body.appDark .productRowName,body.appDark .productRowPrice{color:var(--text)!important}
 body.appDark .scannerPanel video{background:#05090d!important}
+
+
+/* Dark-mode navigation: no tap halo or shrinking animation. */
+body.appDark .bottomNav button,
+body.appDark .bottomNav button:focus,
+body.appDark .bottomNav button:focus-visible,
+body.appDark .bottomNav button:active{
+  outline:0!important;
+  box-shadow:none!important;
+  transform:none!important;
+  filter:none!important;
+  -webkit-tap-highlight-color:transparent!important;
+}
+body.appDark .bottomNav button:not(.active):focus,
+body.appDark .bottomNav button:not(.active):active{
+  background:transparent!important;
+}
+body.appDark .bottomNav button.active{
+  background:var(--primary-soft)!important;
+  color:#76c6d1!important;
+}
