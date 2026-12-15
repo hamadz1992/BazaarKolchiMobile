@@ -182,7 +182,9 @@ class MainActivity : AppCompatActivity() {
         // offline; cloud sync/credential refresh can resume when connectivity
         // returns. Explicit logout and server-side device revocation still
         // clear the credential and require the normal online login flow.
-        val requiresDeviceReauth = prefs.getBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, false)
+        // The re-approval flag is stored with relay-worker state, not connection settings.
+        val relayPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+        val requiresDeviceReauth = relayPrefs.getBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, false)
         if (!requiresDeviceReauth && RelayCredentialStore.read(this) != null) {
             openWebView()
         } else {
