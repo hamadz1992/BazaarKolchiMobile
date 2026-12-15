@@ -133,6 +133,15 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 val event = queue.optJSONObject(deferred) ?: return@withContext Result.retry()
                 val operationId = event.optString("operation_id")
                 if (operationId.isBlank()) return@withContext Result.retry()
+                // Outbox entries survive account/store switches. Never submit an
+                // old operation with the newly authenticated store's credentials.
+                // Keep mismatched rows in place, but continue with later matching rows.
+                if (event.optString("store_id") != storeId ||
+                    event.optString("actor_user_id") != credentials.optString("userId")) {
+                    record("queue_scope_mismatch")
+                    deferred++
+                    continue
+                }
                 var connection: HttpURLConnection? = null
                 try {
                     connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
