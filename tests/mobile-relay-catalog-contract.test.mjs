@@ -371,3 +371,47 @@ test('background refresh asks for changes only and rebuilds the server copy exac
   assert.equal(apply({ ...base, version: 6 }, delta(1)), null);
   assert.equal(apply(null, delta(1)), null);
 });
+
+
+test('mobile outbox rows are permanently scoped to the authenticated account and store', () => {
+  assert.match(source, /const accountId=String\(native\?\.userId[\s\S]*?const storeId=String\(native\?\.storeId/);
+  assert.match(source, /const row=\{id:uid\(\),entityType,payload,accountId,storeId,createdAt/);
+  assert.match(source, /String\(row\.accountId\)!==userId[\s\S]*?account_scope_mismatch/);
+  assert.match(source, /String\(row\.storeId\)!==String\(auth\.storeId\)[\s\S]*?store_scope_mismatch/);
+});
+
+test('switching account or store atomically replaces all scoped caches but preserves the outbound queue', () => {
+  assert.match(source, /const stores=\[\.\.\.CACHE_DATA_STORES,'catalog','settings','meta','relayInbox'\]/);
+  assert.match(source, /db\.transaction\(stores,'readwrite'\)/);
+  assert.match(source, /if\(resetScopedData\)tx\.objectStore\('relayInbox'\)\.clear\(\)/);
+  assert.match(source, /meta\.put\(\{id:'mobile-store-identity',accountId:String\(identity\.accountId\),storeId:String\(identity\.storeId\)/);
+  assert.match(source, /identityChanged\?\(\{\.\.\.data\}\):await mergeBootstrapWithPendingLocalRows/);
+  assert.match(source, /String\(row\.accountId\|\|' '\)!==accountId/);
+  assert.match(source, /for\(const row of await all\('queue'\)\)\{[\s\S]*?String\(row\.storeId\|\|' '\)!==storeId\)continue/);
+});
+
+test('Android permits a verified store switch while resetting only inbound cursor state', async () => {
+  const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
+  assert.doesNotMatch(activity, /لا يمكن تبديل المحل على نفس الهاتف/);
+  assert.match(activity, /val identityChanged = \(previousStoreId\.isNotBlank\(\) && previousStoreId != storeId\)/);
+  assert.match(activity, /putLong\(RelaySyncWorker\.KEY_CURSOR, 0L\)/);
+  assert.match(activity, /putString\(RelaySyncWorker\.KEY_INBOX, "\[\]"\)/);
+  assert.match(activity, /RelaySyncWorker\.KEY_BOOTSTRAP_READY, false/);
+  assert.doesNotMatch(activity, /editor\.remove\(RelaySyncWorker\.KEY_QUEUE\)/);
+});
+
+test('native worker quarantines old-store and old-account events without blocking later matching events', async () => {
+  const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
+  assert.match(worker, /event\.optString\("store_id"\) != storeId/);
+  assert.match(worker, /event\.optString\("actor_user_id"\) != credentials\.optString\("userId"\)/);
+  assert.match(worker, /record\("queue_scope_mismatch"\)/);
+  assert.match(worker, /deferred\+\+/);
+  assert.match(worker, /continue/);
+});
+
+test('relay credential invalidation compares account identity as well as token, store and device', async () => {
+  const credentials = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt', import.meta.url), 'utf8');
+  assert.match(credentials, /credentials\.optString\("userId"\)\.isBlank\(\)/);
+  assert.match(credentials, /current\.optString\("userId"\) == expected\.optString\("userId"\)/);
+  assert.match(credentials, /\.put\("userId", credentials\.optString\("userId"\)\)/);
+});
