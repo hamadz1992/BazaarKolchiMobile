@@ -3419,3 +3419,7 @@ input:focus,select:focus,textarea:focus{
   content:none!important;
   display:none!important;
 }
+
+
+/* Five stable bottom navigation shortcuts */
+.bottomNav{grid-template-columns:repeat(5,minmax(0,1fr))!important}
