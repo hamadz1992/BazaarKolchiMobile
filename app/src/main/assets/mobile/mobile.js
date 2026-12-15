@@ -1428,9 +1428,27 @@ async function applyNativeRelayAcknowledgements(){
   }catch{return 0}
 }
 async function loadLocal(){
-  for(const s of CACHE_DATA_STORES)state[s]=await all(s);
+  const metaRows=await all('meta');
+  const storedIdentity=metaRows.find(row=>row.id==='mobile-store-identity');
+  const storedRelay=metaRows.find(row=>row.id===RELAY_TOKEN_META_ID)||{};
+  const auth=readNativeRelayCredentials()||relayAccessCredentialMemory||storedRelay;
+  const activeAccountId=String(auth?.userId||auth?.user?.id||'');
+  const activeStoreId=String(auth?.storeId||'');
+  const cachedAccountId=String(storedIdentity?.accountId||storedRelay.userId||'');
+  const cachedStoreId=String(storedIdentity?.storeId||storedRelay.storeId||metaRows.find(row=>row.id===RELAY_CURSOR_META_ID)?.storeId||'');
+  const identityUnverified=Boolean(metaRows.some(row=>row.id==='bootstrap')&&!storedIdentity&&!storedRelay.userId);
+  const identityMismatch=Boolean(activeAccountId&&activeStoreId&&
+    ((cachedAccountId&&cachedAccountId!==activeAccountId)||(cachedStoreId&&cachedStoreId!==activeStoreId)||identityUnverified));
+  if(identityMismatch){
+    for(const store of CACHE_DATA_STORES)state[store]=[];
+    state.permissions=[];state.cash=null;state.user=null;
+    console.warn('[BAZAAR-IDENTITY] Local cache hidden until the active account/store bootstrap is verified.');
+    return false;
+  }
+  for(const store of CACHE_DATA_STORES)state[store]=await all(store);
   await applyNativeRelayAcknowledgements();
   await importNativeRelayInbox();
+  return true;
 }
 
 async function enqueue(entityType,payload){
