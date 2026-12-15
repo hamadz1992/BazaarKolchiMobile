@@ -53,6 +53,7 @@ object RelayCredentialStore {
         return generator.generateKey()
     }
 
+    @Synchronized
     fun save(context: Context, token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String, userId: String): Boolean {
         if (token.isBlank() || !isAllowedRelayUrl(relayUrl) || expiresAt.isBlank() || refreshToken.isBlank() || storeId.isBlank() || deviceId.isBlank() || userId.isBlank()) return false
         return try {
@@ -151,6 +152,7 @@ object RelayCredentialStore {
      * Ends the local session synchronously and returns an immutable snapshot
      * used only for best-effort server-side revocation.
      */
+    @Synchronized
     fun logoutLocally(context: Context): JSONObject? {
         val credentials = read(context)
         val credentialsCleared = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -163,6 +165,20 @@ object RelayCredentialStore {
             throw IllegalStateException("Could not clear local session credentials")
         }
         return credentials
+    }
+
+    /**
+     * Invalidate only the credential snapshot that received an authoritative
+     * revocation response. A concurrent refresh/login may already replace it.
+     */
+    @Synchronized
+    fun invalidateIfMatches(context: Context, expected: JSONObject): JSONObject? {
+        val current = read(context) ?: return null
+        val sameSession = current.optString("token") == expected.optString("token") &&
+            current.optString("refreshToken") == expected.optString("refreshToken") &&
+            current.optString("storeId") == expected.optString("storeId") &&
+            current.optString("deviceId") == expected.optString("deviceId")
+        return if (sameSession) logoutLocally(context) else null
     }
 
     /** Best-effort revocation using only the pre-logout credential snapshot. */
@@ -196,6 +212,7 @@ object RelayCredentialStore {
         revoke(logoutLocally(context))
     }
 
+    @Synchronized
     fun read(context: Context): JSONObject? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val encoded = prefs.getString(KEY_BLOB, null) ?: return null
@@ -222,9 +239,9 @@ object RelayCredentialStore {
             }
             credentials
         } catch (_: Exception) {
-            // A restored or invalidated Keystore key must never fall back to
-            // plaintext. Remove the unusable ciphertext and require re-auth.
-            prefs.edit().remove(KEY_BLOB).commit()
+            // Never fall back to plaintext. Preserve the encrypted blob so a
+            // transient Keystore availability error cannot destroy the session.
+            // A successful new login safely overwrites this value.
             null
         }
     }
