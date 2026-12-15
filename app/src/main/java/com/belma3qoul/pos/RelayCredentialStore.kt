@@ -137,6 +137,7 @@ object RelayCredentialStore {
                 .put("expiresAt", refreshed.optString("expiresAt"))
                 .put("storeId", credentials.optString("storeId"))
                 .put("deviceId", credentials.optString("deviceId"))
+                .put("userId", credentials.optString("userId"))
         } catch (_: Exception) {
             null
         } finally {
@@ -177,7 +178,8 @@ object RelayCredentialStore {
         val sameSession = current.optString("token") == expected.optString("token") &&
             current.optString("refreshToken") == expected.optString("refreshToken") &&
             current.optString("storeId") == expected.optString("storeId") &&
-            current.optString("deviceId") == expected.optString("deviceId")
+            current.optString("deviceId") == expected.optString("deviceId") &&
+            current.optString("userId") == expected.optString("userId")
         return if (sameSession) logoutLocally(context) else null
     }
 
@@ -234,7 +236,8 @@ object RelayCredentialStore {
                 credentials.optString("expiresAt").isBlank() ||
                 credentials.optString("refreshToken").isBlank() ||
                 credentials.optString("storeId").isBlank() ||
-                credentials.optString("deviceId").isBlank()) {
+                credentials.optString("deviceId").isBlank() ||
+                credentials.optString("userId").isBlank()) {
                 throw IllegalStateException("Incomplete relay credential")
             }
             credentials
