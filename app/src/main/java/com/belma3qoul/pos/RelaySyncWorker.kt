@@ -50,7 +50,10 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val credentialUserId = credentials.optString("userId")
         val storedUserId = prefs.getString(KEY_USER_ID, "").orEmpty()
         if (storedUserId.isBlank() && credentialUserId.isNotBlank()) {
-            prefs.edit().putString(KEY_USER_ID, credentialUserId).commit()
+            if (!prefs.edit().putString(KEY_USER_ID, credentialUserId).commit()) {
+                record("credential_account_persist_failed")
+                return@withContext Result.retry()
+            }
         } else if (storedUserId != credentialUserId) {
             record("credential_account_mismatch")
             return@withContext Result.retry()
