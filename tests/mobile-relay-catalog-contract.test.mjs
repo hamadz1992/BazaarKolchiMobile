@@ -262,7 +262,7 @@ test('bootstrap snapshots preserve pending local product and customer edits unti
   assert.ok(source.includes('async function mergeBootstrapWithPendingLocalRows(data)'));
   assert.ok(source.includes('row.local_pending===true||row.relay_pending===true'));
   assert.ok(source.includes('}else mergedData=await mergeBootstrapWithPendingLocalRows(data);'));
-  assert.ok(source.includes('state={...state,...mergedData};'));
+  assert.ok(source.includes('state={...state,...mergedData,user:data.user};'));
   assert.ok(source.includes('await cacheBootstrapData(mergedData,{resetScopedData:identityChanged,identity,relaySnapshot:relaySnapshotToCommit'));
 });
 
