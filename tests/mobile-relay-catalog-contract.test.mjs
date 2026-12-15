@@ -281,8 +281,9 @@ test('bootstrap clears pending markers only when the Windows row is at least as 
 });
 
 
-test('foreground Android relay sync polls every 5 seconds and refreshes full snapshots every 30 seconds', () => {
-  assert.match(source, /setInterval\(async\(\)=>\{[\s\S]*?lastFullSnapshotAt>=5000/);
+test('foreground Android relay sync polls the relay every 5 seconds and downloads only changed rows', () => {
+  assert.match(source, /setInterval\(async\(\)=>\{[\s\S]*?lastCloudDeltaCheckAt>=1000/);
+  assert.match(source, /bootstrap\(true,true\)/);
   assert.match(source, /lastRelayPullAt>=5000/);
   assert.match(source, /\},2000\)/);
 });
