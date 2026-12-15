@@ -163,3 +163,22 @@ test('offline records use a wrapped data key and still read v1 records', async (
     assert.match(await read(`app/src/main/res/xml/${file}`), /bazaar_offline_data_key\.xml/);
   }
 });
+
+
+test('stale concurrent relay responses cannot erase a refreshed or newly logged-in session', async () => {
+  const store = await read('app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt');
+  const worker = await read('app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt');
+  assert.match(store, /fun invalidateIfMatches/);
+  assert.match(store, /current.optString\("token"\) == expected.optString\("token"\)/);
+  assert.match(store, /current.optString\("refreshToken"\) == expected.optString\("refreshToken"\)/);
+  assert.match(store, /@Synchronized\s+fun save/);
+  assert.match(store, /@Synchronized\s+fun read/);
+  assert.match(worker, /invalidateIfMatches\(applicationContext, attemptedCredentials\)/);
+  assert.match(worker, /stale_reauth_response_ignored/);
+  assert.doesNotMatch(worker, /RelayCredentialStore\.logout\(applicationContext\)/);
+});
+
+test('startup reads the device re-approval flag from relay-worker preferences', async () => {
+  const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
+  assert.match(activity, /getSharedPreferences\(RelaySyncWorker\.PREFS, MODE_PRIVATE\)[\s\S]{0,180}getBoolean\(RelaySyncWorker\.KEY_DEVICE_REAUTH_REQUIRED, false\)/);
+});
