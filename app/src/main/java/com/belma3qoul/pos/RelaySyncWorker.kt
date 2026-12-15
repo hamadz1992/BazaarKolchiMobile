@@ -149,7 +149,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                     val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                     if (status == 401) {
-                        lockForDeviceReapproval(status)
+                        lockForDeviceReapproval(status, credentials)
                         return@withContext Result.success()
                     }
                     if (status !in 200..299) {
@@ -225,7 +225,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         prefs.edit().putString(KEY_INBOX, existing.toString()).putLong(KEY_CURSOR, maxOf(prefs.getLong(KEY_CURSOR, 0L), nextCursor)).commit()
                     }
                 } else if (status == 401) {
-                    lockForDeviceReapproval(status)
+                    lockForDeviceReapproval(status, credentials)
                     return@withContext Result.success()
                 } else if (status != 400) {
                     return@withContext Result.retry()
