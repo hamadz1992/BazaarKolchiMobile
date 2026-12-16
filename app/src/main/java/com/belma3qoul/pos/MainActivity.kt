@@ -85,7 +85,6 @@ class MainActivity : AppCompatActivity() {
     private var pendingCameraRequest: PermissionRequest? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var nativeBarcodeScanner: NativeBarcodeScanner? = null
-    private var pendingLoginQrScan = false
     private var pendingNativeNotification: Pair<String, String>? = null
     private var pendingExportBytes: ByteArray? = null
     private var activePdfPrintWebView: WebView? = null
@@ -582,7 +581,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setLoginStatus(message: String, isError: Boolean = true) {
         runOnUiThread {
-            val status = findViewById<TextView?>(R.id.login_status) ?: return@runOnUiThread
+            val status = findViewById<TextView>(R.id.login_status) ?: return@runOnUiThread
             status.text = message
             status.visibility = if (message.isBlank()) View.GONE else View.VISIBLE
             status.setTextColor(ContextCompat.getColor(this, if (isError) android.R.color.holo_red_dark else android.R.color.holo_green_dark))
@@ -644,7 +643,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun startLoginQrScanner() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            pendingLoginQrScan = true
             ActivityCompat.requestPermissions(
                 this,
                 arrayOf(Manifest.permission.CAMERA),
@@ -652,7 +650,6 @@ class MainActivity : AppCompatActivity() {
             )
             return
         }
-        pendingLoginQrScan = false
         setLoginStatus("افتح رمز الربط على شاشة الكمبيوتر ووجّه الكاميرا نحوه.", false)
         nativeBarcodeScanner?.close()
         nativeBarcodeScanner = NativeBarcodeScanner(
@@ -1281,7 +1278,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (requestCode == LOGIN_QR_CAMERA_PERMISSION_REQUEST) {
-            pendingLoginQrScan = false
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 startLoginQrScanner()
             } else {
