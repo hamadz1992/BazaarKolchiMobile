@@ -602,13 +602,13 @@ class MainActivity : AppCompatActivity() {
         val storeId = data.optString("storeId")
         val relayUrl = data.optString("relayUrl", CLOUD_RELAY_URL)
         val userId = data.optJSONObject("user")?.optString("id").orEmpty()
+        val previousCredentials = RelayCredentialStore.read(this)
         if (token.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() || userId.isBlank() ||
             !RelayCredentialStore.save(this, token, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId)) {
             return "تم التحقق من الحساب لكن تعذر حفظ جلسة الهاتف الآمنة."
         }
 
         val relayPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
-        val previousCredentials = RelayCredentialStore.read(this)
         val previousStoreId = relayPrefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
         val previousUserId = relayPrefs.getString(RelaySyncWorker.KEY_USER_ID, "").orEmpty().ifBlank {
             previousCredentials?.optString("userId").orEmpty()
