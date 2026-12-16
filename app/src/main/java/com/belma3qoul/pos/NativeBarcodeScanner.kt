@@ -206,15 +206,19 @@ class NativeBarcodeScanner(
                     .also { it.setSurfaceProvider(previewView?.surfaceProvider) }
 
                 val options = BarcodeReader.Options().apply {
-                    formats = setOf(
-                        BarcodeReader.Format.EAN_13,
-                        BarcodeReader.Format.EAN_8,
-                        BarcodeReader.Format.UPC_A,
-                        BarcodeReader.Format.UPC_E,
-                        BarcodeReader.Format.CODE_128,
-                        BarcodeReader.Format.CODE_39,
-                        BarcodeReader.Format.ITF
-                    )
+                    formats = if (qrMode) {
+                        setOf(BarcodeReader.Format.QR_CODE)
+                    } else {
+                        setOf(
+                            BarcodeReader.Format.EAN_13,
+                            BarcodeReader.Format.EAN_8,
+                            BarcodeReader.Format.UPC_A,
+                            BarcodeReader.Format.UPC_E,
+                            BarcodeReader.Format.CODE_128,
+                            BarcodeReader.Format.CODE_39,
+                            BarcodeReader.Format.ITF
+                        )
+                    }
                     tryHarder = true
                     tryRotate = true
                     tryInvert = true
