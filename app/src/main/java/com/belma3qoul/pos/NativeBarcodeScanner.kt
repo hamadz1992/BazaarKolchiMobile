@@ -46,6 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class NativeBarcodeScanner(
     private val context: Context,
     private val lifecycleOwner: LifecycleOwner,
+    private val qrMode: Boolean = false,
     private val onResult: (String) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -93,7 +94,7 @@ class NativeBarcodeScanner(
             setBackgroundColor(0x99000000.toInt())
         }
         val title = TextView(context).apply {
-            text = "مسح الباركود"
+            text = if (qrMode) "مسح رمز QR لتسجيل الدخول" else "مسح الباركود"
             textSize = 22f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
@@ -136,7 +137,7 @@ class NativeBarcodeScanner(
             setBackgroundColor(0x99000000.toInt())
         }
         val hint = TextView(context).apply {
-            text = "قرّب الكود داخل الإطار. التركيز والوضوح تلقائيان."
+            text = if (qrMode) "وجّه الكاميرا نحو رمز QR الظاهر على شاشة الكمبيوتر." else "قرّب الكود داخل الإطار. التركيز والوضوح تلقائيان."
             textSize = 15f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
