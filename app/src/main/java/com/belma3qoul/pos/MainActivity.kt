@@ -466,6 +466,97 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Saves a cloud session (password login or QR pairing). Returns "" on success, otherwise a user message. */
+    private fun persistLoginSession(
+        data: JSONObject,
+        successToken: String,
+        deviceId: String,
+        relayPrefs: android.content.SharedPreferences,
+        storeKey: String
+    ): String {
+        val refreshToken = data.optString("refreshToken")
+        val expiresAt = data.optString("expiresAt")
+        val storeId = data.optString("storeId")
+        val relayUrl = data.optString("relayUrl", CLOUD_RELAY_URL)
+        val userId = data.optJSONObject("user")?.optString("id").orEmpty()
+        val previousCredentials = RelayCredentialStore.read(this@MainActivity)
+        val previousStoreId = relayPrefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
+        val previousUserId = relayPrefs.getString(RelaySyncWorker.KEY_USER_ID, "").orEmpty().ifBlank {
+            previousCredentials?.optString("userId").orEmpty()
+        }
+        val identityChanged = (previousStoreId.isNotBlank() && previousStoreId != storeId) ||
+            (previousUserId.isNotBlank() && previousUserId != userId)
+        if (successToken.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() || userId.isBlank() ||
+            !RelayCredentialStore.save(this@MainActivity, successToken, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId)) {
+            return "تم التحقق من الحساب لكن تعذر حفظ جلسة الهاتف الآمنة."
+        } else {
+            val editor = relayPrefs.edit()
+                .putString(RelaySyncWorker.KEY_STORE_ID, storeId)
+                .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
+                .putString(RelaySyncWorker.KEY_USER_ID, userId)
+                .remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED)
+            if (identityChanged) {
+                // Keep the durable outbox: each event retains its original store/user
+                // and the worker will quarantine mismatched events instead of sending them.
+                editor.putLong(RelaySyncWorker.KEY_CURSOR, 0L)
+                    .putString(RelaySyncWorker.KEY_INBOX, "[]")
+                    .putBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, false)
+            }
+            if (!editor.commit()) {
+                RelayCredentialStore.logoutLocally(this@MainActivity)
+                return "تعذر تثبيت هوية المحل الجديدة بأمان؛ لم يتم فتح التطبيق."
+            } else {
+                getSharedPreferences("cloud_store_identity", MODE_PRIVATE).edit().putString("store_name", storeKey).apply()
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(CONNECTION_MODE_KEY, "cloud")
+                    .remove(API_URL_KEY)
+                    .remove(CLOUD_API_URL_KEY)
+                    .commit()
+                apiUrl = CLOUD_RELAY_URL
+            }
+        }
+        return ""
+    }
+
+    private var pairCodeHandler: ((String) -> Unit)? = null
+    private var pendingPairScan = false
+
+    private fun startPairScan() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            pendingPairScan = true
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), CAMERA_PERMISSION_REQUEST)
+            return
+        }
+        nativeBarcodeScanner?.close()
+        nativeBarcodeScanner = NativeBarcodeScanner(this, this, true) { value ->
+            val code = Regex("^bazaarpair:(\\d{8})$").find(value.trim())?.groupValues?.get(1)
+            if (code != null) pairCodeHandler?.invoke(code)
+            else Toast.makeText(this, "هذا ليس رمز ربط من برنامج بازار.", Toast.LENGTH_LONG).show()
+        }.also { it.show() }
+    }
+
+    private fun askPairCodeManually() {
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf(android.text.InputFilter.LengthFilter(9))
+            hint = "00000000"
+            textSize = 22f
+            gravity = android.view.Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("رمز الربط")
+            .setMessage("أدخل الرمز المكوّن من 8 أرقام الظاهر في برنامج الكمبيوتر.")
+            .setView(input)
+            .setPositiveButton("ربط") { _, _ ->
+                val digits = input.text.toString().filter { it.isDigit() }
+                if (digits.length == 8) pairCodeHandler?.invoke(digits)
+                else Toast.makeText(this, "الرمز يتكوّن من 8 أرقام.", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
     private fun showLogin() {
         // Destroy the signed-out page so its timers cannot keep running next to
         // the page created by the following login. IndexedDB is not touched.
@@ -493,6 +584,73 @@ class MainActivity : AppCompatActivity() {
             status.visibility = if (message.isBlank()) View.GONE else View.VISIBLE
             status.setTextColor(ContextCompat.getColor(this, if (isError) android.R.color.holo_red_dark else android.R.color.holo_green_dark))
         }
+
+        val pairScan = findViewById<com.google.android.material.button.MaterialButton>(R.id.pair_scan_button)
+        val pairManual = findViewById<TextView>(R.id.pair_manual_link)
+        pairCodeHandler = { code ->
+            btn.isEnabled = false
+            pairScan.isEnabled = false
+            showStatus("جارٍ الربط بالكمبيوتر...", false)
+            Thread {
+                var connection: HttpURLConnection? = null
+                var successToken = ""
+                var errorMessage = ""
+                try {
+                    val relayPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+                    val deviceId = relayPrefs.getString(RelaySyncWorker.KEY_DEVICE_ID, "")?.takeIf { it.isNotBlank() }
+                        ?: java.util.UUID.randomUUID().toString().also {
+                            relayPrefs.edit().putString(RelaySyncWorker.KEY_DEVICE_ID, it).commit()
+                        }
+                    val body = JSONObject()
+                        .put("action", "redeem_pairing")
+                        .put("code", code)
+                        .put("deviceId", deviceId)
+                        .put("appVersion", BuildConfig.VERSION_NAME)
+                        .toString()
+                    connection = (URL(CLOUD_RELAY_URL).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 12000
+                        readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    val statusCode = connection.responseCode
+                    val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+                    val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val response = JSONObject(if (responseText.isBlank()) "{}" else responseText)
+                    val data = response.optJSONObject("data") ?: JSONObject()
+                    if (statusCode !in 200..299 || !response.optBoolean("ok", false)) {
+                        errorMessage = response.optString("error", "تعذر ربط الهاتف. أنشئ رمزاً جديداً وحاول مجدداً.")
+                    } else {
+                        successToken = data.optString("token", data.optString("accessToken"))
+                        val persistError = persistLoginSession(data, successToken, deviceId, relayPrefs, data.optString("storeName"))
+                        if (persistError.isNotBlank()) {
+                            successToken = ""
+                            errorMessage = persistError
+                        }
+                    }
+                } catch (error: Exception) {
+                    errorMessage = "تعذر الاتصال بخدمة الربط: " + (error.message ?: "خطأ اتصال")
+                } finally {
+                    connection?.disconnect()
+                }
+                runOnUiThread {
+                    btn.isEnabled = true
+                    pairScan.isEnabled = true
+                    if (successToken.isNotBlank()) {
+                        getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
+                        scheduleRelaySync()
+                        openWebView()
+                    } else {
+                        showStatus(errorMessage.ifBlank { "فشل ربط الهاتف." })
+                    }
+                }
+            }.start()
+        }
+        pairScan.setOnClickListener { startPairScan() }
+        pairManual.setOnClickListener { askPairCodeManually() }
 
         btn.setOnClickListener {
             val storeKey = storeName.text?.toString()?.trim() ?: ""
@@ -550,48 +708,10 @@ class MainActivity : AppCompatActivity() {
                         }
                     } else {
                         successToken = data.optString("token", data.optString("accessToken"))
-                        val refreshToken = data.optString("refreshToken")
-                        val expiresAt = data.optString("expiresAt")
-                        val storeId = data.optString("storeId")
-                        val relayUrl = data.optString("relayUrl", CLOUD_RELAY_URL)
-                        val userId = data.optJSONObject("user")?.optString("id").orEmpty()
-                        val previousCredentials = RelayCredentialStore.read(this@MainActivity)
-                        val previousStoreId = relayPrefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
-                        val previousUserId = relayPrefs.getString(RelaySyncWorker.KEY_USER_ID, "").orEmpty().ifBlank {
-                            previousCredentials?.optString("userId").orEmpty()
-                        }
-                        val identityChanged = (previousStoreId.isNotBlank() && previousStoreId != storeId) ||
-                            (previousUserId.isNotBlank() && previousUserId != userId)
-                        if (successToken.isBlank() || refreshToken.isBlank() || expiresAt.isBlank() || storeId.isBlank() || userId.isBlank() ||
-                            !RelayCredentialStore.save(this@MainActivity, successToken, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId)) {
+                        val persistError = persistLoginSession(data, successToken, deviceId, relayPrefs, storeKey)
+                        if (persistError.isNotBlank()) {
                             successToken = ""
-                            errorMessage = "تم التحقق من الحساب لكن تعذر حفظ جلسة الهاتف الآمنة."
-                        } else {
-                            val editor = relayPrefs.edit()
-                                .putString(RelaySyncWorker.KEY_STORE_ID, storeId)
-                                .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
-                                .putString(RelaySyncWorker.KEY_USER_ID, userId)
-                                .remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED)
-                            if (identityChanged) {
-                                // Keep the durable outbox: each event retains its original store/user
-                                // and the worker will quarantine mismatched events instead of sending them.
-                                editor.putLong(RelaySyncWorker.KEY_CURSOR, 0L)
-                                    .putString(RelaySyncWorker.KEY_INBOX, "[]")
-                                    .putBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, false)
-                            }
-                            if (!editor.commit()) {
-                                RelayCredentialStore.logoutLocally(this@MainActivity)
-                                successToken = ""
-                                errorMessage = "تعذر تثبيت هوية المحل الجديدة بأمان؛ لم يتم فتح التطبيق."
-                            } else {
-                                getSharedPreferences("cloud_store_identity", MODE_PRIVATE).edit().putString("store_name", storeKey).apply()
-                                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                    .putString(CONNECTION_MODE_KEY, "cloud")
-                                    .remove(API_URL_KEY)
-                                    .remove(CLOUD_API_URL_KEY)
-                                    .commit()
-                                apiUrl = CLOUD_RELAY_URL
-                            }
+                            errorMessage = persistError
                         }
                     }
                 } catch (error: Exception) {
@@ -1169,6 +1289,12 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (requestCode != CAMERA_PERMISSION_REQUEST) return
+        if (pendingPairScan) {
+            pendingPairScan = false
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startPairScan()
+            else Toast.makeText(this, "اسمح بالكاميرا لمسح الرمز، أو أدخل الرمز يدوياً.", Toast.LENGTH_LONG).show()
+            return
+        }
 
         val request = pendingCameraRequest
         pendingCameraRequest = null

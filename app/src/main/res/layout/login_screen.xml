@@ -204,6 +204,40 @@
                     app:elevation="2dp" />
 
                 <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="16dp"
+                    android:text="أو"
+                    android:textColor="#84919C"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/pair_scan_button"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="8dp"
+                    android:text="ربط بالكمبيوتر (مسح QR)"
+                    android:textColor="#1D5874"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="15dp"
+                    app:strokeColor="#1D5874" />
+
+                <TextView
+                    android:id="@+id/pair_manual_link"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="12dp"
+                    android:padding="6dp"
+                    android:text="إدخال رمز الربط يدوياً"
+                    android:textColor="#1D5874"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
                     android:id="@+id/login_status"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

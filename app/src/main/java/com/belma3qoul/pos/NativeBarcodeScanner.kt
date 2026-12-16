@@ -46,6 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class NativeBarcodeScanner(
     private val context: Context,
     private val lifecycleOwner: LifecycleOwner,
+    private val allowQr: Boolean = false,
     private val onResult: (String) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -205,7 +206,7 @@ class NativeBarcodeScanner(
                     .also { it.setSurfaceProvider(previewView?.surfaceProvider) }
 
                 val options = BarcodeReader.Options().apply {
-                    formats = setOf(
+                    formats = if (allowQr) setOf(BarcodeReader.Format.QR_CODE) else setOf(
                         BarcodeReader.Format.EAN_13,
                         BarcodeReader.Format.EAN_8,
                         BarcodeReader.Format.UPC_A,
