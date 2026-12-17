@@ -2,10 +2,6 @@ name: Android Debug APK
 # Produces an unsigned debug build for controlled device validation, not a Play Store release.
 
 on:
-  push:
-    branches:
-      - main
-      - feature/supabase-fcm-notifications
   workflow_dispatch:
 
 permissions:
