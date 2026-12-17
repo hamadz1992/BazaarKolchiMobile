@@ -135,7 +135,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
 
         synchronized(QUEUE_LOCK) {
-            var queue = try { JSONArray(prefs.getString(KEY_QUEUE, "[]")) } catch (_: Exception) { JSONArray() }
+            var queue = readProtectedArray(applicationContext, prefs, KEY_QUEUE) ?: run { record("queue_decrypt_failed"); return@withContext Result.retry() }
             record("queue_loaded", 0, "count=" + queue.length())
             // Events the relay refuses stay queued (nothing is dropped) and are
             // skipped for this run, so later sales are still delivered.
@@ -197,8 +197,10 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         acknowledgements.put(operationId)
                     }
                     queue = remaining
-                    prefs.edit().putString(KEY_QUEUE, queue.toString())
-                        .putString(KEY_ACKS, acknowledgements.toString()).commit()
+                    val encryptedQueue = protectedArrayValue(applicationContext, KEY_QUEUE, queue)
+                        ?: return@withContext Result.retry()
+                    if (!prefs.edit().putString(KEY_QUEUE, encryptedQueue)
+                        .putString(KEY_ACKS, acknowledgements.toString()).commit()) return@withContext Result.retry()
                     record("append_acknowledged", status, "event=" + event.optString("event_type"))
                 } catch (_: Exception) {
                     record("append_exception")
@@ -231,7 +233,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     val nextCursor = response.optLong("nextCursor", cursor)
                     if (nextCursor < cursor) return@withContext Result.retry()
                     synchronized(QUEUE_LOCK) {
-                        val existing = try { JSONArray(prefs.getString(KEY_INBOX, "[]")) } catch (_: Exception) { JSONArray() }
+                        val existing = readProtectedArray(applicationContext, prefs, KEY_INBOX) ?: return@withContext Result.retry()
                         val known = HashSet<String>()
                         for (index in 0 until existing.length()) known.add(existing.optJSONObject(index)?.optString("operation_id").orEmpty())
                         for (index in 0 until events.length()) {
@@ -242,7 +244,9 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                                 sequence <= cursor || sequence > nextCursor || !event.has("payload")) return@withContext Result.retry()
                             if (known.add(operationId)) existing.put(event)
                         }
-                        prefs.edit().putString(KEY_INBOX, existing.toString()).putLong(KEY_CURSOR, maxOf(prefs.getLong(KEY_CURSOR, 0L), nextCursor)).commit()
+                        val encryptedInbox = protectedArrayValue(applicationContext, KEY_INBOX, existing)
+                        ?: return@withContext Result.retry()
+                    if (!prefs.edit().putString(KEY_INBOX, encryptedInbox).putLong(KEY_CURSOR, maxOf(prefs.getLong(KEY_CURSOR, 0L), nextCursor)).commit()) return@withContext Result.retry()
                     }
                 } else if (status == 401) {
                     lockForDeviceReapproval(status, credentials)
@@ -260,6 +264,30 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
     }
 
     companion object {
+        /**
+         * Queue values are sealed with the same device-bound data key as offline records.
+         * Legacy plain JSON is accepted for migration; encrypted data that cannot be
+         * authenticated is treated as an error and is never replaced with an empty queue.
+         */
+        fun readProtectedArray(
+            context: Context,
+            prefs: android.content.SharedPreferences,
+            key: String
+        ): JSONArray? {
+            val stored = prefs.getString(key, null) ?: return JSONArray()
+            val plaintext = if (stored.startsWith("v2.")) {
+                OfflineDataCipher.decrypt(context, "queue", key, stored) ?: return null
+            } else {
+                // One-time compatibility path for queues written by older app versions.
+                if (!stored.trimStart().startsWith("[")) return null
+                stored
+            }
+            return try { JSONArray(plaintext) } catch (_: Exception) { null }
+        }
+
+        fun protectedArrayValue(context: Context, key: String, value: JSONArray): String? =
+            OfflineDataCipher.encrypt(context, "queue", key, value.toString())
+
         const val PREFS = "bazaar_relay_worker"
         const val KEY_QUEUE = "relay_outbox"
         const val KEY_ACKS = "relay_acks"
