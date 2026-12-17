@@ -3158,7 +3158,7 @@ function saleStatusMetaMobile(sale){
   const status=String(sale?.status||'').trim().toLowerCase();
   if(status==='cancelled')return {key:'cancelled',label:'ملغاة',note:'هذه الفاتورة ملغاة ولا تمثل مبيعاً صافياً.',canEdit:false,canCancel:false,canReturn:false};
   if(status==='returned')return {key:'returned',label:'مرتجعة بالكامل',note:'تم إرجاع الفاتورة بالكامل. المبالغ المطبوعة هي بيانات الفاتورة الأصلية.',canEdit:false,canCancel:false,canReturn:false};
-  if(status==='partially_returned')return {key:'partially_returned',label:'مرتجع جزئي',note:'تم تسجيل مرتجع جزئي. المبالغ المطبوعة هي إجمالي الفاتورة الأصلية قبل المرتجع.',canEdit:false,canCancel:true,canReturn:true};
+  if(status==='partially_returned')return {key:'partially_returned',label:'مرتجع جزئي',note:'تم تسجيل مرتجع جزئي. لا يمكن إلغاء الفاتورة بعد تسجيل مرتجع؛ يمكنك إرجاع الكمية المتبقية فقط.',canEdit:false,canCancel:false,canReturn:true};
   return {key:'completed',label:'مكتملة',note:'',canEdit:true,canCancel:true,canReturn:true};
 }
 function saveInvoicePdfMobile(){
