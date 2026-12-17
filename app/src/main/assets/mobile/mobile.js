@@ -23,29 +23,94 @@ function getMobileDeviceInfo(){
     online:navigator.onLine===true
   };
 }
-function reportMobileError(type,error){
+const MOBILE_ERROR_QUEUE_KEY='bazaar_error_report_queue_v1';
+const MOBILE_ERROR_QUEUE_LIMIT=40;
+const MOBILE_ERROR_DEDUPE_MS=60*60*1000;
+let mobileErrorFlushBusy=false;
+const mobileErrorBreadcrumbs=[];
+function sanitizeDiagnosticText(value,max=1800){
+  return String(value??'')
+    .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g,' ')
+    .replace(/(password|passwd|passcode|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|bot[_-]?token)\\s*[:=]\\s*[^\\s,;]+/gi,'$1=[REDACTED]')
+    .replace(/\\bBearer\\s+[A-Za-z0-9._~+/=-]+/gi,'Bearer [REDACTED]')
+    .replace(/\\b\\d{8,}:[A-Za-z0-9_-]{20,}\\b/g,'[REDACTED_BOT_TOKEN]')
+    .slice(0,max);
+}
+function mobileErrorFingerprint(payload){
+  const source=[payload.type,payload.message,(payload.stack||'').split('\\n').slice(0,2).join('\\n'),payload.context?.section,payload.context?.operation].join('|');
+  let hash=2166136261;
+  for(let i=0;i<source.length;i++){hash^=source.charCodeAt(i);hash=Math.imul(hash,16777619);}
+  return (hash>>>0).toString(16);
+}
+function readMobileErrorQueue(){
+  try{const rows=JSON.parse(localStorage.getItem(MOBILE_ERROR_QUEUE_KEY)||'[]');return Array.isArray(rows)?rows:[];}catch{return [];}
+}
+function writeMobileErrorQueue(rows){
+  try{localStorage.setItem(MOBILE_ERROR_QUEUE_KEY,JSON.stringify(rows.slice(-MOBILE_ERROR_QUEUE_LIMIT)));}catch{}
+}
+function recordMobileBreadcrumb(kind,target){
+  mobileErrorBreadcrumbs.push({at:new Date().toISOString(),kind:String(kind).slice(0,30),target:String(target||'').slice(0,80),screen:String(document.querySelector('[data-screen].active')?.id||document.querySelector('section:not([hidden])[id]')?.id||'').slice(0,60)});
+  if(mobileErrorBreadcrumbs.length>20)mobileErrorBreadcrumbs.shift();
+}
+window.addEventListener('click',event=>{
+  const el=event.target?.closest?.('button,[role="button"]');
+  if(!el)return;
+  recordMobileBreadcrumb('click',el.id||el.getAttribute('data-action')||el.tagName.toLowerCase());
+},true);
+function enqueueMobileErrorReport(payload){
+  const rows=readMobileErrorQueue(),now=Date.now(),fingerprint=mobileErrorFingerprint(payload);
+  const existing=rows.find(row=>row.fingerprint===fingerprint&&now-Number(row.lastAt||row.createdAt||0)<MOBILE_ERROR_DEDUPE_MS);
+  if(existing){existing.count=Math.min(9999,Number(existing.count||1)+1);existing.lastAt=now;writeMobileErrorQueue(rows);return;}
+  rows.push({id:uid(),fingerprint,createdAt:now,lastAt:now,count:1,payload});
+  writeMobileErrorQueue(rows);
+}
+async function flushMobileErrorQueue(){
+  if(mobileErrorFlushBusy||!navigator.onLine)return;
+  mobileErrorFlushBusy=true;
+  try{
+    let rows=readMobileErrorQueue();
+    while(rows.length&&navigator.onLine){
+      const item=rows[0];
+      const payload={...item.payload,occurrenceCount:item.count,firstSeen:new Date(item.createdAt).toISOString(),lastSeen:new Date(item.lastAt).toISOString()};
+      let response;
+      try{
+        response=await fetch(ERROR_REPORT_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),keepalive:true});
+      }catch{break;}
+      if(!response.ok)break;
+      rows=rows.filter(row=>row.id!==item.id);
+      writeMobileErrorQueue(rows);
+    }
+  }finally{mobileErrorFlushBusy=false;}
+}
+function reportMobileError(type,error,context={}){
   try{
     const payload={
       platform:'android',
       appVersion:MOBILE_APP_VERSION,
       deviceInfo:getMobileDeviceInfo(),
       type:String(type||'mobile_error').slice(0,60),
-      message:String(error?.message||error||'Unknown error').slice(0,1800),
-      stack:String(error?.stack||'').slice(0,2200)
+      message:sanitizeDiagnosticText(error?.message||error||'Unknown error',1800),
+      stack:sanitizeDiagnosticText(error?.stack||'',2200),
+      context:{
+        section:sanitizeDiagnosticText(context.section||'',80),
+        operation:sanitizeDiagnosticText(context.operation||'',40),
+        status:Number.isFinite(Number(context.status))?Number(context.status):null,
+        severity:String(context.severity||'error').slice(0,16),
+        screen:String(document.querySelector('section:not([hidden])[id]')?.id||'').slice(0,60)
+      },
+      breadcrumbs:mobileErrorBreadcrumbs.slice(-15)
     };
-    fetch(ERROR_REPORT_URL,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(payload),
-      keepalive:true
-    }).catch(()=>{});
+    enqueueMobileErrorReport(payload);
+    void flushMobileErrorQueue();
   }catch{}
 }
+window.addEventListener('online',()=>void flushMobileErrorQueue());
+window.addEventListener('load',()=>void flushMobileErrorQueue());
 window.addEventListener('error',event=>{
-  reportMobileError('window_error',event.error||event.message||'Unknown window error');
+  reportMobileError('window_error',event.error||event.message||'Unknown window error',{severity:'high'});
 });
 window.addEventListener('unhandledrejection',event=>{
-  reportMobileError('unhandled_rejection',event.reason);
+  reportMobileError('unhandled_rejection',event.reason,{severity:'high'});
 });
 
 async function sendMobileErrorReportTest(){
@@ -1222,7 +1287,7 @@ async function api(path,options={}){
       const r=await fetch(`${base}${path}`,{...requestOptions,headers,signal:controller.signal,cache:'no-store'});
       const data=await r.json().catch(()=>({}));
       if(!r.ok){
-        const error=new Error(data.error||data.message||`HTTP ${r.status}`);
+        const error=Object.assign(new Error(data.error||data.message||`HTTP ${r.status}`),{status:r.status});
         // Invalid credentials/token are authoritative responses. Trying another
         // endpoint would disclose the same credentials to a different server.
         if(r.status===401||r.status===403)throw Object.assign(error,{authRejected:true,status:r.status});
@@ -1247,6 +1312,15 @@ async function api(path,options={}){
     }
   }
   if(!preserveConnection)setConnection('غير متصل',false,'api-failed');
+  if(!lastError?.authRejected){
+    const route=String(path).split('?')[0].replace(/\\/[^/]+(?=\\/|$)/g,'/:id').slice(0,100);
+    reportMobileError('api_request_failed',lastError||new Error('Request failed'),{
+      section:route||'api',
+      operation:String(requestOptions.method||'GET').toUpperCase(),
+      status:lastError?.status||0,
+      severity:Number(lastError?.status)>=500?'high':'error'
+    });
+  }
   throw new Error(lastError?.message||'تعذر الاتصال بالخادم.');
 }
 
