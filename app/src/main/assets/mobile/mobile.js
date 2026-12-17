@@ -8,11 +8,27 @@ const DB_VERSION=5;
 const $=id=>document.getElementById(id);
 const ERROR_REPORT_URL='https://bazaar-error-relay-production.up.railway.app/api/report';
 const MOBILE_APP_VERSION='2.1.8-safe-sync';
+function getMobileDeviceInfo(){
+  let nativeInfo={};
+  try{
+    const raw=window.AndroidAuth?.getDeviceInfo?.();
+    if(raw)nativeInfo=JSON.parse(raw);
+  }catch{}
+  return {
+    ...nativeInfo,
+    userAgent:String(navigator.userAgent||'').slice(0,300),
+    screen:`${screen.width}x${screen.height}`,
+    hardwareConcurrency:navigator.hardwareConcurrency||null,
+    deviceMemoryGB:navigator.deviceMemory||null,
+    online:navigator.onLine===true
+  };
+}
 function reportMobileError(type,error){
   try{
     const payload={
       platform:'android',
       appVersion:MOBILE_APP_VERSION,
+      deviceInfo:getMobileDeviceInfo(),
       type:String(type||'mobile_error').slice(0,60),
       message:String(error?.message||error||'Unknown error').slice(0,1800),
       stack:String(error?.stack||'').slice(0,2200)
@@ -45,6 +61,7 @@ async function sendMobileErrorReportTest(){
       body:JSON.stringify({
         platform:'android',
         appVersion:MOBILE_APP_VERSION,
+        deviceInfo:getMobileDeviceInfo(),
         type:'android_test',
         message:'هذا اختبار تجريبي من تطبيق Android. إذا ظهرت هذه الرسالة في Telegram فإن إرسال التقارير من الهاتف يعمل بشكل صحيح.',
         stack:'ANDROID_TEST — لا يوجد خطأ حقيقي؛ هذا تقرير اختباري آمن.'
