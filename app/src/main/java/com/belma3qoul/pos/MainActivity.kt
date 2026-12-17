@@ -833,6 +833,8 @@ class MainActivity : AppCompatActivity() {
                 val safeMessage = message.take(500)
                     .replace(Regex("(?i)(password|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret)\\s*[:=]\\s*[^\\s,;]+"), "\\$1=[REDACTED]")
                     .replace(Regex("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+"), "Bearer [REDACTED]")
+                    .replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "[REDACTED_EMAIL]")
+                    .replace(Regex("\\b\\d{8,}\\b"), "[REDACTED_NUMBER]")
                 val crashlytics = FirebaseCrashlytics.getInstance()
                 crashlytics.setCustomKey("diagnostic_type", safeType)
                 crashlytics.setCustomKey("diagnostic_section", section.take(80))
