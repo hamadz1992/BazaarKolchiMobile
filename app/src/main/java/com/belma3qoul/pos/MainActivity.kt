@@ -868,13 +868,8 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) { "unknown" }
             val packageInfo = try { packageManager.getPackageInfo(packageName, 0) } catch (_: Exception) { null }
             val appVersion = packageInfo?.versionName.orEmpty()
-            val appBuild = try {
-                if (Build.VERSION.SDK_INT >= 28) packageInfo?.longVersionCode ?: -1L
-                else {
-                    @Suppress("DEPRECATION")
-                    packageInfo?.versionCode?.toLong() ?: -1L
-                }
-            } catch (_: Exception) { -1L }
+            @Suppress("DEPRECATION")
+            val appBuild = packageInfo?.versionCode?.toLong() ?: -1L
             return JSONObject()
                 .put("manufacturer", Build.MANUFACTURER)
                 .put("model", Build.MODEL)
