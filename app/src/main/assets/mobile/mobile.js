@@ -15,11 +15,11 @@ function getMobileDeviceInfo(){
     if(raw)nativeInfo=JSON.parse(raw);
   }catch{}
   return {
-    ...nativeInfo,
-    userAgent:String(navigator.userAgent||'').slice(0,300),
-    screen:`${screen.width}x${screen.height}`,
-    hardwareConcurrency:navigator.hardwareConcurrency||null,
-    deviceMemoryGB:navigator.deviceMemory||null,
+    manufacturer:String(nativeInfo.manufacturer||'').slice(0,80),
+    model:String(nativeInfo.model||'').slice(0,100),
+    androidVersion:String(nativeInfo.androidVersion||nativeInfo.android||'').slice(0,40),
+    sdk:Number(nativeInfo.sdk)||null,
+    architecture:String(nativeInfo.architecture||'').slice(0,40),
     online:navigator.onLine===true
   };
 }
