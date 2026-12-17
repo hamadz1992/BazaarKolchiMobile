@@ -6,6 +6,32 @@ const DEMO_MODE=new URLSearchParams(location.search).get('demo')==='1'||location
 const DB_NAME='bazaar-mobile-clean-v1';
 const DB_VERSION=5;
 const $=id=>document.getElementById(id);
+const ERROR_REPORT_URL='https://bazaar-error-relay-production.up.railway.app/api/report';
+const MOBILE_APP_VERSION='2.1.8-safe-sync';
+function reportMobileError(type,error){
+  try{
+    const payload={
+      platform:'android',
+      appVersion:MOBILE_APP_VERSION,
+      type:String(type||'mobile_error').slice(0,60),
+      message:String(error?.message||error||'Unknown error').slice(0,1800),
+      stack:String(error?.stack||'').slice(0,2200)
+    };
+    fetch(ERROR_REPORT_URL,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload),
+      keepalive:true
+    }).catch(()=>{});
+  }catch{}
+}
+window.addEventListener('error',event=>{
+  reportMobileError('window_error',event.error||event.message||'Unknown window error');
+});
+window.addEventListener('unhandledrejection',event=>{
+  reportMobileError('unhandled_rejection',event.reason);
+});
+
 
 const API_KEY='bazaar_api_url';
 const CLOUD_API_KEY='bazaar_cloud_api_url';
