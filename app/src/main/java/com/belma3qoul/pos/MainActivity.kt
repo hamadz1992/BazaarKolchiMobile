@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
+import android.os.StatFs
+import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -822,6 +824,43 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getToken(): String = RelayCredentialStore.accessToken(this@MainActivity)
+
+        @JavascriptInterface
+        fun getDeviceInfo(): String {
+            val memory = try {
+                val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+                ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }.availMem / (1024L * 1024L)
+            } catch (_: Exception) { -1L }
+            val storage = try {
+                StatFs(filesDir.absolutePath).availableBytes / (1024L * 1024L)
+            } catch (_: Exception) { -1L }
+            val network = try {
+                val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+                val active = manager.activeNetwork
+                val caps = active?.let { manager.getNetworkCapabilities(it) }
+                when {
+                    caps == null -> "offline"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+                    else -> "online"
+                }
+            } catch (_: Exception) { "unknown" }
+            val appVersion = try {
+                packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+            } catch (_: Exception) { "" }
+            return JSONObject()
+                .put("manufacturer", Build.MANUFACTURER)
+                .put("model", Build.MODEL)
+                .put("androidVersion", Build.VERSION.RELEASE)
+                .put("androidSdk", Build.VERSION.SDK_INT)
+                .put("architecture", Build.SUPPORTED_ABIS.firstOrNull().orEmpty())
+                .put("availableRamMB", memory)
+                .put("availableStorageMB", storage)
+                .put("network", network)
+                .put("nativeAppVersion", appVersion)
+                .toString()
+        }
 
         @JavascriptInterface
         fun encryptOfflineRecord(storeName: String, recordId: String, plaintext: String): String {
