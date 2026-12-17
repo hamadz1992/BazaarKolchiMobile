@@ -101,6 +101,9 @@ function reportMobileError(type,error,context={}){
       breadcrumbs:mobileErrorBreadcrumbs.slice(-15)
     };
     enqueueMobileErrorReport(payload);
+    if(type==='window_error'||type==='unhandled_rejection'){
+      try{window.AndroidAuth?.recordDiagnosticError?.(payload.type,payload.message,payload.context.section,payload.context.operation);}catch{}
+    }
     void flushMobileErrorQueue();
   }catch{}
 }
