@@ -62,32 +62,14 @@
     }
     let keys=[...bucket.keys()].sort((a,b)=>byHour?a-b:a.localeCompare(b));
     if(!byHour)keys=keys.slice(-14);
-    const curve=document.getElementById(ids[0]);
-    if(keys.length<2){
-      curve.innerHTML='<p class="rpEmpty">'+(keys.length?'يلزم يومان أو ساعتان على الأقل لرسم المنحنى.':'لا توجد مبيعات ضمن الفترة.')+'</p>';
-    }else{
-      const rows=keys.map(k=>bucket.get(k));
-      const max=Math.max(1,...rows.map(r=>Math.max(r.sales,r.profit)));
-      const min=Math.min(0,...rows.map(r=>r.profit));
-      const y=v=>150-((v-min)/(max-min||1))*120;
-      const x=i=>30+i*(570/(rows.length-1));
-      const ps=rows.map((r,i)=>({x:x(i),y:y(r.sales)})),pp=rows.map((r,i)=>({x:x(i),y:y(r.profit)}));
-      const label=k=>byHour?k+':00':k.slice(5).replace('-','/');
-      const step=Math.ceil(keys.length/5);
-      curve.innerHTML='<svg viewBox="0 0 630 185" class="rpSvg" role="img" aria-label="منحنى المبيعات والأرباح"><defs><linearGradient id="rpFill_'+ids[0]+'" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#2f7fe0" stop-opacity=".28"/><stop offset="1" stop-color="#2f7fe0" stop-opacity="0"/></linearGradient></defs>'
-        +[0,1,2,3].map(n=>'<line x1="30" x2="600" y1="'+(30+n*40)+'" y2="'+(30+n*40)+'" class="rpGrid"/>').join('')
-        +'<path d="'+smooth(ps)+' L'+ps[ps.length-1].x+' 150 L30 150Z" fill="url(#rpFill_'+ids[0]+')"/>'
-        +'<path d="'+smooth(ps)+'" class="rpLine" stroke="#2f7fe0"/><path d="'+smooth(pp)+'" class="rpLine" stroke="#10b981"/>'
-        +ps.map((p,i)=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="3.5" fill="#2f7fe0"><title>'+label(keys[i])+': '+number(rows[i].sales)+' دج</title></circle>').join('')
-        +pp.map((p,i)=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="3.5" fill="#10b981"><title>'+label(keys[i])+': ربح '+number(rows[i].profit)+' دج</title></circle>').join('')
-        +keys.map((k,i)=>i%step===0||i===keys.length-1?'<text x="'+x(i)+'" y="174" text-anchor="middle" class="rpAxis">'+label(k)+'</text>':'').join('')
-        +'</svg><div class="rpLegend"><span><i style="background:#2f7fe0"></i>المبيعات</span><span><i style="background:#10b981"></i>الأرباح</span></div>';
-    }
+    const rows=keys.map(k=>({label:byHour?k+':00':k.slice(5).replace('-','/'),value:bucket.get(k).sales}));
+    const colors=['#2f7fe0','#10b981','#d49a1f','#e05248','#7a63d1','#159b9b','#c56b9b'];
+    const donut=(items,label)=>{const valid=items.filter(x=>x.value>0),sum=valid.reduce((n,x)=>n+x.value,0);if(!sum)return '<p class="rpEmpty">لا توجد بيانات ضمن الفترة.</p>';let offset=0;const R=42,C=2*Math.PI*R;return '<div class="rpDonutBox"><svg viewBox="0 0 120 120" class="rpDonutSvg" role="img" aria-label="'+esc(label)+'"><circle cx="60" cy="60" r="'+R+'" class="rpRing"/>'+valid.map((x,i)=>{const len=x.value/sum*C,html='<circle cx="60" cy="60" r="'+R+'" fill="none" stroke="'+colors[i%colors.length]+'" stroke-width="16" stroke-dasharray="'+len.toFixed(1)+' '+(C-len).toFixed(1)+'" stroke-dashoffset="'+(-offset).toFixed(1)+'" transform="rotate(-90 60 60)"><title>'+esc(x.label)+': '+number(x.value)+'</title></circle>';offset+=len;return html}).join('')+'<text x="60" y="64" text-anchor="middle" class="rpDonutText">'+number(sum)+'</text></svg><ul>'+valid.map((x,i)=>'<li><i style="background:'+colors[i%colors.length]+'"></i><span>'+esc(x.label)+'</span><b>'+Math.round(x.value/sum*100)+'%</b></li>').join('')+'</ul></div>'};
+    document.getElementById(ids[0]).innerHTML=donut(rows,'نسب المبيعات خلال الفترة');
     const counts=new Map();
     for(const sale of sales)for(const i of (sale.items||[])){const id=String(i.product_id||i.productId||i.name);counts.set(id,(counts.get(id)||0)+Number(i.quantity||0))}
-    const top=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([id,q])=>({name:products.find(p=>String(p.id)===id)?.name||id,q}));
-    const topMax=Math.max(1,...top.map(t=>t.q));
-    document.getElementById(ids[1]).innerHTML=top.length?top.map(t=>'<div class="rpBar"><span>'+esc(t.name)+'</span><div><i style="width:'+Math.max(4,t.q/topMax*100)+'%"></i></div><b>'+number(t.q)+'</b></div>').join(''):'<p class="rpEmpty">لا توجد مبيعات.</p>';
+    const top=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([id,q])=>({label:products.find(p=>String(p.id)===id)?.name||id,value:q}));
+    document.getElementById(ids[1]).innerHTML=donut(top,'نسب المنتجات الأكثر مبيعاً');
     const cat=new Map();
     for(const e of expenses)cat.set(e.category||'عام',(cat.get(e.category||'عام')||0)+Number(e.amount||0));
     const parts=[...cat].sort((a,b)=>b[1]-a[1]).slice(0,5),sum=parts.reduce((n,p)=>n+p[1],0);
