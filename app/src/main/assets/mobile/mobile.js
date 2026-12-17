@@ -4221,6 +4221,10 @@ async function returnSaleMobile(id){
   const quantities=raw.split(',').map(value=>Math.max(0,Math.floor(Number(value.trim()||0))));
   const selected=items.map((item,index)=>{const product=item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId);const key=String(item.saleItemId||item.sale_item_id||item.id);const remaining=product?Math.max(0,Number(item.quantity||0)-(alreadyReturned.get(key)||0)):0;return {item,quantity:Math.min(quantities[index]||0,remaining)}}).filter(row=>row.quantity>0);
   if(!selected.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
+  const methodChoice=prompt('اختر طريقة تسوية مبلغ المرتجع:\\n1- رد نقدي من الصندوق\\n2- إرجاع عبر البطاقة\\n3- إرجاع عبر التحويل\\n4- تخفيض دين العميل','1');
+  if(methodChoice===null)return;
+  const refundMethod=({'1':'cash','2':'card','3':'transfer','4':'customer_balance'})[String(methodChoice).trim()];
+  if(!refundMethod)return setStatus('طريقة رد المبلغ غير صحيحة؛ اختر رقمًا من 1 إلى 4.','warn');
   if(!direct){
     const subtotal=Number(full.subtotal||0),saleTotal=Number(full.total||0);
     const discountFactor=subtotal>0?Math.max(0,Math.min(1,saleTotal/subtotal)):0;
@@ -4236,8 +4240,8 @@ async function returnSaleMobile(id){
     if(returnItems.some(item=>!item))return setStatus('بيانات الفاتورة المحلية غير مكتملة؛ لم نسجل المرتجع لتجنب تغيير المخزون خطأً.','error');
     const total=Number(returnItems.reduce((sum,item)=>sum+item.refundTotal,0).toFixed(2));
     const returnId=uid(),reason='مرتجع من تطبيق Android';
-    const ret={id:returnId,sale_id:String(full.id),total,reason,created_at:new Date().toISOString()};
-    const operation=await enqueue('return',{saleId:String(full.id),return:ret,items:returnItems});
+    const ret={id:returnId,sale_id:String(full.id),total,reason,refund_method:refundMethod,created_at:new Date().toISOString()};
+    const operation=await enqueue('return',{saleId:String(full.id),return:ret,items:returnItems,refundMethod});
     const returnedByItem=new Map();
     for(const prior of state.returns||[])for(const row of prior.items||[])if(String(prior.sale_id||prior.saleId)===String(full.id))returnedByItem.set(String(row.saleItemId||row.sale_item_id),(returnedByItem.get(String(row.saleItemId||row.sale_item_id))||0)+Number(row.quantity||0));
     for(const item of returnItems){
@@ -4258,7 +4262,7 @@ async function returnSaleMobile(id){
     return;
   }
   try{
-    await api('/sales/'+encodeURIComponent(id)+'/return',{method:'POST',body:JSON.stringify({items:selected.map(({item,quantity})=>({saleItemId:item.id,quantity})),reason:'مرتجع من تطبيق Android'})});
+    await api('/sales/'+encodeURIComponent(id)+'/return',{method:'POST',body:JSON.stringify({items:selected.map(({item,quantity})=>({saleItemId:item.id,quantity})),reason:'مرتجع من تطبيق Android',refundMethod})});
     setStatus('تم تسجيل المرتجع وإعادة الكمية للمخزون','ok',{action:true});
     await bootstrap(true,true);renderAll();renderSalesManagement();
   }catch(error){setStatus(error.message,'error')}
