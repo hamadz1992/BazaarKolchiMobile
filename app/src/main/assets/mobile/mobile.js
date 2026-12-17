@@ -1301,7 +1301,12 @@ async function api(path,options={}){
         const error=Object.assign(new Error(data.error||data.message||`HTTP ${r.status}`),{status:r.status});
         // Invalid credentials/token are authoritative responses. Trying another
         // endpoint would disclose the same credentials to a different server.
-        if(r.status===401||r.status===403)throw Object.assign(error,{authRejected:true,status:r.status});
+        if(r.status===401||r.status===403){
+          if(r.status===401&&String(path).split('?')[0]==='/auth/login'){
+            reportMobileError('auth_login_failed',new Error('Login credentials were rejected.'),{section:'/auth/login',operation:'POST',status:401,severity:'warning'});
+          }
+          throw Object.assign(error,{authRejected:true,status:r.status});
+        }
         throw error;
       }
       activeApiBase=base;
