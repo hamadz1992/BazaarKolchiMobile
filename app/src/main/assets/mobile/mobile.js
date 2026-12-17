@@ -26,18 +26,19 @@ function getMobileDeviceInfo(){
 const MOBILE_ERROR_QUEUE_KEY='bazaar_error_report_queue_v1';
 const MOBILE_ERROR_QUEUE_LIMIT=40;
 const MOBILE_ERROR_DEDUPE_MS=60*60*1000;
-let mobileErrorFlushBusy=false;\nlet mobileErrorRetryTimer=null;
+let mobileErrorFlushBusy=false;
+let mobileErrorRetryTimer=null;
 const mobileErrorBreadcrumbs=[];
 function sanitizeDiagnosticText(value,max=1800){
   return String(value??'')
-    .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g,' ')
-    .replace(/(password|passwd|passcode|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|bot[_-]?token)\\s*[:=]\\s*[^\\s,;]+/gi,'$1=[REDACTED]')
-    .replace(/\\bBearer\\s+[A-Za-z0-9._~+/=-]+/gi,'Bearer [REDACTED]')
-    .replace(/\\b\\d{8,}:[A-Za-z0-9_-]{20,}\\b/g,'[REDACTED_BOT_TOKEN]')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,' ')
+    .replace(/(password|passwd|passcode|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|bot[_-]?token)\s*[:=]\s*[^\s,;]+/gi,'$1=[REDACTED]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi,'Bearer [REDACTED]')
+    .replace(/\b\d{8,}:[A-Za-z0-9_-]{20,}\b/g,'[REDACTED_BOT_TOKEN]')
     .slice(0,max);
 }
 function mobileErrorFingerprint(payload){
-  const source=[payload.type,payload.message,(payload.stack||'').split('\\n').slice(0,2).join('\\n'),payload.context?.section,payload.context?.operation].join('|');
+  const source=[payload.type,payload.message,(payload.stack||'').split('\n').slice(0,2).join('\n'),payload.context?.section,payload.context?.operation].join('|');
   let hash=2166136261;
   for(let i=0;i<source.length;i++){hash^=source.charCodeAt(i);hash=Math.imul(hash,16777619);}
   return (hash>>>0).toString(16);
@@ -75,10 +76,17 @@ async function flushMobileErrorQueue(){
       let response;
       try{
         response=await fetch(ERROR_REPORT_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),keepalive:true});
-      }catch{break;}
-      if(!response.ok)break;
+      }catch{
+        if(!mobileErrorRetryTimer)mobileErrorRetryTimer=setTimeout(()=>{mobileErrorRetryTimer=null;void flushMobileErrorQueue();},60000);
+        break;
+      }
+      if(!response.ok){
+        if(!mobileErrorRetryTimer)mobileErrorRetryTimer=setTimeout(()=>{mobileErrorRetryTimer=null;void flushMobileErrorQueue();},60000);
+        break;
+      }
       rows=rows.filter(row=>row.id!==item.id);
       writeMobileErrorQueue(rows);
+      if(rows.length)await new Promise(resolve=>setTimeout(resolve,3200));
     }
   }finally{mobileErrorFlushBusy=false;}
 }
