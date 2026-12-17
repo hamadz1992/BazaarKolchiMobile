@@ -32,6 +32,33 @@ window.addEventListener('unhandledrejection',event=>{
   reportMobileError('unhandled_rejection',event.reason);
 });
 
+async function sendMobileErrorReportTest(){
+  if(!confirm('سيتم إرسال رسالة اختبار فقط إلى Telegram دون إحداث أي خطأ في التطبيق. هل تريد المتابعة؟'))return;
+  const status=$('mobileErrorReportTestStatus');
+  const button=$('mobileErrorReportTestBtn');
+  if(button)button.disabled=true;
+  if(status)status.textContent='جارٍ إرسال الاختبار…';
+  try{
+    const response=await fetch(ERROR_REPORT_URL,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        platform:'android',
+        appVersion:MOBILE_APP_VERSION,
+        type:'android_test',
+        message:'هذا اختبار تجريبي من تطبيق Android. إذا ظهرت هذه الرسالة في Telegram فإن إرسال التقارير من الهاتف يعمل بشكل صحيح.',
+        stack:'ANDROID_TEST — لا يوجد خطأ حقيقي؛ هذا تقرير اختباري آمن.'
+      })
+    });
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    if(status)status.textContent='تم إرسال الاختبار إلى الخادم. تحقق من Telegram.';
+  }catch(error){
+    if(status)status.textContent='فشل إرسال الاختبار: '+(error.message||'تحقق من الاتصال بالإنترنت');
+  }finally{
+    if(button)button.disabled=false;
+  }
+}
+
 
 const API_KEY='bazaar_api_url';
 const CLOUD_API_KEY='bazaar_cloud_api_url';
@@ -5343,6 +5370,7 @@ async function initMobile(){
     };
     if($('syncBtn'))$('syncBtn').onclick=async()=>{const b=$('syncBtn');b.classList.add('syncing');try{await syncNow()}finally{b.classList.remove('syncing')}};
     if($('saveSettingsBtn'))$('saveSettingsBtn').onclick=saveSettingsMobile;
+    if($('mobileErrorReportTestBtn'))$('mobileErrorReportTestBtn').onclick=sendMobileErrorReportTest;
     if($('saveStagnantBtn'))$('saveStagnantBtn').onclick=saveStagnantMobile;
     if($('refreshUsersBtn'))$('refreshUsersBtn').onclick=loadUsersMobile;
     if($('refreshPermissionsBtn'))$('refreshPermissionsBtn').onclick=loadPermissionsMobile;
