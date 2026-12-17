@@ -3,6 +3,7 @@ name: Mobile Sync CI
 on:
   push:
     branches:
+      - main
       - feature/supabase-mobile-sync
       - feature/supabase-mobile-cloud-mirror
       - feature/supabase-first-android-auth
