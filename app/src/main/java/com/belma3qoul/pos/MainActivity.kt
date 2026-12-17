@@ -33,6 +33,7 @@ import android.net.NetworkCapabilities
 import androidx.webkit.WebViewAssetLoader
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import androidx.activity.OnBackPressedCallback
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -824,6 +825,23 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getToken(): String = RelayCredentialStore.accessToken(this@MainActivity)
+
+        @JavascriptInterface
+        fun recordDiagnosticError(type: String, message: String, section: String, operation: String) {
+            try {
+                val safeType = type.take(60).replace(Regex("[\\r\\n]"), " ")
+                val safeMessage = message.take(500)
+                    .replace(Regex("(?i)(password|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret)\\s*[:=]\\s*[^\\s,;]+"), "$1=[REDACTED]")
+                    .replace(Regex("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+"), "Bearer [REDACTED]")
+                val crashlytics = FirebaseCrashlytics.getInstance()
+                crashlytics.setCustomKey("diagnostic_type", safeType)
+                crashlytics.setCustomKey("diagnostic_section", section.take(80))
+                crashlytics.setCustomKey("diagnostic_operation", operation.take(40))
+                crashlytics.recordException(IllegalStateException("[$safeType] $safeMessage"))
+            } catch (_: Exception) {
+                // Diagnostics must never interrupt POS workflows.
+            }
+        }
 
         @JavascriptInterface
         fun getDeviceInfo(): String {
