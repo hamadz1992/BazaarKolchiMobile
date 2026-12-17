@@ -5375,7 +5375,6 @@ async function initMobile(){
     $('clearCartBtn').onclick=clearCart;
     if($('cartTabs'))$('cartTabs').addEventListener('click',e=>{const b=e.target.closest('[data-cart-tab]');if(b)selectCart(Number(b.dataset.cartTab))});
     $('todayInvoicesBtn').onclick=openInvoiceList;
-    if($('posReturnBtn'))$('posReturnBtn').onclick=()=>{showScreen('salesManagementScreen');setStatus('اختر عملية البيع ثم اضغط «مرتجع» لتحديد الكمية وطريقة التسوية.','info');};
      if($('invoiceSearch')) $('invoiceSearch').oninput=renderSales;
     $('invoiceBackBtn').onclick=()=>showScreen('saleScreen');
     $('invoiceDetailBackBtn').onclick=()=>showScreen('todayInvoicesScreen');
