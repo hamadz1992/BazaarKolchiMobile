@@ -3120,7 +3120,7 @@ function renderCustomers(){
   const summary=$('customerDirectorySummary');
   if(summary)summary.innerHTML=`<b>${rows.length}</b> عميل في هذه القائمة · إجمالي الأرصدة ${knownBalances.length===rows.length?'المستحقة':'المتاحة'}: <b>${money(debtTotal)} دج</b>`;
   document.querySelectorAll('[data-customer-status]').forEach(b=>b.classList.toggle('active',b.dataset.customerStatus===customerDirectoryMode));
-  $('customersList').innerHTML=rows.map(c=>`<button class="row customerRow" data-id="${esc(c.id)}" type="button"><span><b>${esc(c.name||'عميل')}${c.active===false?'<i class="customerInactiveBadgeMobile">معطّل</i>':''}</b><small>${esc(c.phone||c.address||'')}</small></span><span>${c.balance==null&&customerDirectoryMode==='inactive'?'—':`${money(c.balance??debtFor(c.id))} دج`}</span></button>`).join('')||`<p class="empty">${customerDirectoryMode==='inactive'?'لا يوجد عملاء معطّلون.':'لا يوجد عملاء نشطون.'}</p>`;
+  $('customersList').innerHTML=rows.map(c=>`<button class="row customerRow" data-id="${esc(c.id)}" type="button"><span class="customerMainInfo"><b>${esc(c.name||'عميل')}${c.active===false?'<i class="customerInactiveBadgeMobile">معطّل</i>':''}</b><small>${esc(c.phone||'')}</small><small>${esc(c.address||'')}</small><small class="customerDebtLine">الدين: ${c.balance==null&&customerDirectoryMode==='inactive'?'—':`${money(c.balance??debtFor(c.id))} دج`}</small></span></button>`).join('')||`<p class="empty">${customerDirectoryMode==='inactive'?'لا يوجد عملاء معطّلون.':'لا يوجد عملاء نشطون.'}</p>`;
 }
 async function loadCustomerDirectoryMobile(){
   if(bazaarConnected()){
