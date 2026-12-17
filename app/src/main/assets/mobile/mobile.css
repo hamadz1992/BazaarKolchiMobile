@@ -3423,3 +3423,9 @@ input:focus,select:focus,textarea:focus{
 
 /* Five stable bottom navigation shortcuts */
 .bottomNav{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+
+/* Customer directory: preserve full names on one line; allow horizontal scrolling for unusually long names. */
+.customerRow{overflow-x:auto;overflow-y:hidden;white-space:nowrap}
+.customerRow>span:first-child{flex:0 0 auto;min-width:max-content}
+.customerRow>span:first-child>b{display:block;white-space:nowrap;direction:rtl;unicode-bidi:plaintext;overflow:visible;text-overflow:clip}
+.customerRow .customerInactiveBadgeMobile{display:inline-flex;white-space:nowrap}
