@@ -866,9 +866,15 @@ class MainActivity : AppCompatActivity() {
                     else -> "online"
                 }
             } catch (_: Exception) { "unknown" }
-            val appVersion = try {
-                packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-            } catch (_: Exception) { "" }
+            val packageInfo = try { packageManager.getPackageInfo(packageName, 0) } catch (_: Exception) { null }
+            val appVersion = packageInfo?.versionName.orEmpty()
+            val appBuild = try {
+                if (Build.VERSION.SDK_INT >= 28) packageInfo?.longVersionCode ?: -1L
+                else {
+                    @Suppress("DEPRECATION")
+                    packageInfo?.versionCode?.toLong() ?: -1L
+                }
+            } catch (_: Exception) { -1L }
             return JSONObject()
                 .put("manufacturer", Build.MANUFACTURER)
                 .put("model", Build.MODEL)
@@ -879,6 +885,7 @@ class MainActivity : AppCompatActivity() {
                 .put("availableStorageMB", storage)
                 .put("network", network)
                 .put("nativeAppVersion", appVersion)
+                .put("buildCode", appBuild)
                 .toString()
         }
 
