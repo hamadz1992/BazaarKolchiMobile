@@ -499,7 +499,7 @@ class MainActivity : AppCompatActivity() {
                 // Keep the durable outbox: each event retains its original store/user
                 // and the worker will quarantine mismatched events instead of sending them.
                 editor.putLong(RelaySyncWorker.KEY_CURSOR, 0L)
-                    .putString(RelaySyncWorker.KEY_INBOX, "[]")
+                    .remove(RelaySyncWorker.KEY_INBOX)
                     .putBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, false)
             }
             if (!editor.commit()) {
@@ -875,7 +875,7 @@ class MainActivity : AppCompatActivity() {
         fun getRelaySyncStatus(): String {
             val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
             val queued = try {
-                org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_QUEUE, "[]")).length()
+                RelaySyncWorker.readProtectedArray(this@MainActivity, prefs, RelaySyncWorker.KEY_QUEUE)?.length() ?: -1
             } catch (_: Exception) { -1 }
             return org.json.JSONObject()
                 .put("stage", prefs.getString(RelaySyncWorker.KEY_LAST_STAGE, "not_run"))
@@ -899,7 +899,7 @@ class MainActivity : AppCompatActivity() {
                     event.optString("event_type").isBlank()) return false
                 synchronized(RelaySyncWorker.QUEUE_LOCK) {
                     val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
-                    val queue = org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_QUEUE, "[]"))
+                    val queue = RelaySyncWorker.readProtectedArray(this@MainActivity, prefs, RelaySyncWorker.KEY_QUEUE) ?: return false
                     for (index in 0 until queue.length()) {
                         val existing = queue.optJSONObject(index) ?: continue
                         if (existing.optString("operation_id") == operationId) {
@@ -908,7 +908,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     if (queue.length() >= 1000) return false
                     queue.put(event)
-                    val saved = prefs.edit().putString(RelaySyncWorker.KEY_QUEUE, queue.toString()).commit()
+                    val encryptedQueue = RelaySyncWorker.protectedArrayValue(this@MainActivity, RelaySyncWorker.KEY_QUEUE, queue) ?: return false
+                    val saved = prefs.edit().putString(RelaySyncWorker.KEY_QUEUE, encryptedQueue).commit()
                     if (saved) scheduleRelaySync(true)
                     saved
                 }
@@ -929,10 +930,11 @@ class MainActivity : AppCompatActivity() {
         fun takeRelayInbox(): String {
             val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
             synchronized(RelaySyncWorker.QUEUE_LOCK) {
-                val events = prefs.getString(RelaySyncWorker.KEY_INBOX, "[]") ?: "[]"
+                val events = RelaySyncWorker.readProtectedArray(this@MainActivity, prefs, RelaySyncWorker.KEY_INBOX)
+                    ?: return JSONObject().put("error", "QUEUE_DECRYPT_FAILED").toString()
                 val cursor = prefs.getLong(RelaySyncWorker.KEY_CURSOR, 0L)
                 val storeId = prefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
-                return JSONObject().put("events", org.json.JSONArray(events))
+                return JSONObject().put("events", events)
                     .put("sequence", cursor).put("storeId", storeId).put("ready", prefs.getBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, false)).toString()
             }
         }
@@ -942,13 +944,14 @@ class MainActivity : AppCompatActivity() {
             if (sequence < 0) return
             synchronized(RelaySyncWorker.QUEUE_LOCK) {
                 val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
-                val current = try { org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_INBOX, "[]")) } catch (_: Exception) { org.json.JSONArray() }
+                val current = RelaySyncWorker.readProtectedArray(this@MainActivity, prefs, RelaySyncWorker.KEY_INBOX) ?: return
                 val remaining = org.json.JSONArray()
                 for (index in 0 until current.length()) {
                     val event = current.optJSONObject(index) ?: continue
                     if (event.optLong("sequence", Long.MAX_VALUE) > sequence) remaining.put(event)
                 }
-                prefs.edit().putString(RelaySyncWorker.KEY_INBOX, remaining.toString()).commit()
+                val encryptedInbox = RelaySyncWorker.protectedArrayValue(this@MainActivity, RelaySyncWorker.KEY_INBOX, remaining) ?: return
+                prefs.edit().putString(RelaySyncWorker.KEY_INBOX, encryptedInbox).commit()
             }
         }
 
@@ -967,13 +970,14 @@ class MainActivity : AppCompatActivity() {
             if (operationId.isBlank()) return
             synchronized(RelaySyncWorker.QUEUE_LOCK) {
                 val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
-                val queue = try { org.json.JSONArray(prefs.getString(RelaySyncWorker.KEY_QUEUE, "[]")) } catch (_: Exception) { org.json.JSONArray() }
+                val queue = RelaySyncWorker.readProtectedArray(this@MainActivity, prefs, RelaySyncWorker.KEY_QUEUE) ?: return
                 val remaining = org.json.JSONArray()
                 for (index in 0 until queue.length()) {
                     val event = queue.optJSONObject(index) ?: continue
                     if (event.optString("operation_id") != operationId) remaining.put(event)
                 }
-                prefs.edit().putString(RelaySyncWorker.KEY_QUEUE, remaining.toString()).commit()
+                val encryptedQueue = RelaySyncWorker.protectedArrayValue(this@MainActivity, RelaySyncWorker.KEY_QUEUE, remaining) ?: return
+                prefs.edit().putString(RelaySyncWorker.KEY_QUEUE, encryptedQueue).commit()
             }
         }
 
@@ -1176,8 +1180,8 @@ class MainActivity : AppCompatActivity() {
 
             val workerPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
             val hasPendingEvents = synchronized(RelaySyncWorker.QUEUE_LOCK) {
-                val queued = try { org.json.JSONArray(workerPrefs.getString(RelaySyncWorker.KEY_QUEUE, "[]")) }
-                    catch (_: Exception) { org.json.JSONArray() }
+                val queued = RelaySyncWorker.readProtectedArray(this@MainActivity, workerPrefs, RelaySyncWorker.KEY_QUEUE)
+                    ?: return@synchronized true
                 if (queued.length() > 0) true
                 else {
                     workerPrefs.edit()
