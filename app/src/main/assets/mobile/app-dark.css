@@ -23,3 +23,71 @@ body.appDark #homeScreen .statCard :is(small,strong,em,span:not(:first-child)){c
 body.appDark #homeScreen .statCard small{color:var(--muted)!important}
 body.appDark #homeScreen .netProfitSummaryCard small{color:var(--muted)!important}
 body.appDark #homeScreen .netProfitSummaryCard :is(strong,em,div){color:#34d399!important}
+
+
+/* Shared refresh palette for night mode. */
+body.appDark{
+  --bg:#0c1724;
+  --surface:#142536;
+  --surface-2:#1a3043;
+  --text:#edf5f8;
+  --muted:#a2b6c3;
+  --line:#294354;
+  --primary:#1b536d;
+  --primary-2:#42a4b4;
+  --primary-soft:#1b394a;
+  --success:#43c394;
+  --danger:#ff8993;
+  --warning:#e7bd61;
+  --shadow:0 9px 28px rgba(0,0,0,.22);
+  --shadow-sm:0 3px 13px rgba(0,0,0,.18);
+  color-scheme:dark;
+}
+body.appDark button.primary,body.appDark .primary.bigBtn{
+  background:linear-gradient(135deg,#237f91,#174c68)!important;
+  border-color:#39899a!important;color:#fff!important;
+}
+body.appDark .completeSaleBtn{
+  background:linear-gradient(135deg,#1c9b76,#146b56)!important;
+  color:#fff!important;
+}
+body.appDark .bottomNav{
+  background:rgba(16,31,45,.97)!important;
+  border-top-color:var(--line)!important;
+  box-shadow:0 -8px 24px rgba(0,0,0,.22)!important;
+}
+body.appDark .bottomNav button{color:#9eb2bf!important}
+body.appDark .bottomNav .active{background:var(--primary-soft)!important;color:#76c6d1!important}
+body.appDark :is(.sectionIcon,.statCard span,.homeBadge){
+  background:var(--primary-soft)!important;color:#76c6d1!important;
+}
+body.appDark .dangerAction,body.appDark #clearCartBtn{
+  background:#3a222b!important;color:#ff9aa2!important;border-color:#65404a!important;
+}
+body.appDark .invoiceTypeHint{background:var(--surface-2)!important;color:var(--muted)!important}
+body.appDark .posSearchResults,body.appDark .posSearchResults .productRow{
+  background:var(--surface)!important;border-color:var(--line)!important;
+}
+body.appDark .productRowName,body.appDark .productRowPrice{color:var(--text)!important}
+body.appDark .scannerPanel video{background:#05090d!important}
+
+
+/* Dark-mode navigation: no tap halo or shrinking animation. */
+body.appDark .bottomNav button,
+body.appDark .bottomNav button:focus,
+body.appDark .bottomNav button:focus-visible,
+body.appDark .bottomNav button:active{
+  outline:0!important;
+  box-shadow:none!important;
+  transform:none!important;
+  filter:none!important;
+  -webkit-tap-highlight-color:transparent!important;
+}
+body.appDark .bottomNav button:not(.active):focus,
+body.appDark .bottomNav button:not(.active):active{
+  background:transparent!important;
+}
+body.appDark .bottomNav button.active{
+  background:var(--primary-soft)!important;
+  color:#76c6d1!important;
+}

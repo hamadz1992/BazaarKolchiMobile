@@ -60,6 +60,7 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
+
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -203,39 +204,28 @@
                     app:cornerRadius="15dp"
                     app:elevation="2dp" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="16dp"
-                    android:text="أو"
-                    android:textColor="#84919C"
-                    android:textSize="13sp" />
-
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/pair_scan_button"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:id="@+id/login_qr_button"
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
-                    android:layout_marginTop="8dp"
-                    android:text="ربط بالكمبيوتر (مسح QR)"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="12dp"
+                    android:text="تسجيل الدخول بمسح QR"
                     android:textColor="#1D5874"
                     android:textSize="15sp"
                     android:textStyle="bold"
+                    app:backgroundTint="#EEF5F8"
                     app:cornerRadius="15dp"
-                    app:strokeColor="#1D5874" />
+                    app:strokeColor="#C8D9E2"
+                    app:strokeWidth="1dp" />
 
                 <TextView
-                    android:id="@+id/pair_manual_link"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="12dp"
-                    android:padding="6dp"
-                    android:text="إدخال رمز الربط يدوياً"
-                    android:textColor="#1D5874"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:layout_marginTop="7dp"
+                    android:gravity="center"
+                    android:text="امسح رمز الربط الذي أنشأه برنامج Windows"
+                    android:textColor="#84919C"
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/login_status"
