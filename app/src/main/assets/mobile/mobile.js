@@ -26,7 +26,7 @@ function getMobileDeviceInfo(){
 const MOBILE_ERROR_QUEUE_KEY='bazaar_error_report_queue_v1';
 const MOBILE_ERROR_QUEUE_LIMIT=40;
 const MOBILE_ERROR_DEDUPE_MS=60*60*1000;
-let mobileErrorFlushBusy=false;
+let mobileErrorFlushBusy=false;\nlet mobileErrorRetryTimer=null;
 const mobileErrorBreadcrumbs=[];
 function sanitizeDiagnosticText(value,max=1800){
   return String(value??'')
