@@ -205,11 +205,11 @@
                     app:elevation="2dp" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/login_qr_button"
+                    android:id="@+id/pair_scan_button"
                     android:layout_width="match_parent"
                     android:layout_height="52dp"
                     android:layout_marginTop="12dp"
-                    android:text="تسجيل الدخول بمسح QR"
+                    android:text="ربط بالكمبيوتر (مسح QR)"
                     android:textColor="#1D5874"
                     android:textSize="15sp"
                     android:textStyle="bold"
@@ -226,6 +226,18 @@
                     android:text="امسح رمز الربط الذي أنشأه برنامج Windows"
                     android:textColor="#84919C"
                     android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/pair_manual_link"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="12dp"
+                    android:padding="6dp"
+                    android:text="إدخال رمز الربط يدوياً"
+                    android:textColor="#1D5874"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/login_status"
