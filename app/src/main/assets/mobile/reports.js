@@ -28,6 +28,8 @@
     const profit=Number(document.getElementById('reportNetProfit').textContent);
     put('reportMargin',net>0?'هامش الربح '+Math.round(profit/net*100)+'%':'');
     const low=(state.products||[]).filter(p=>p.active!==false&&Number(p.current_stock||0)<=Number(p.minimum_stock||0)).length;
+    const customers=(state.customers||[]).filter(customer=>customer.active!==false&&!customer.is_default);
+    put('reportCustomers',number(customers.length));
     put('reportLowStock',number(low));
     const alert=document.getElementById('reportStockAlert');
     // Hidden too when the inventory screen is switched off in the settings.
