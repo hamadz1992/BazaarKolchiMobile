@@ -1324,7 +1324,7 @@ async function api(path,options={}){
   }
   if(!preserveConnection)setConnection('غير متصل',false,'api-failed');
   if(!lastError?.authRejected){
-    const route=String(path).split('?')[0].replace(/\\/[^/]+(?=\\/|$)/g,'/:id').slice(0,100);
+    const route=String(path).split('?')[0].replace(/\/[0-9a-f-]{8,}(?=\/|$)/gi,'/:id').replace(/\/\d+(?=\/|$)/g,'/:id').slice(0,100);
     reportMobileError('api_request_failed',lastError||new Error('Request failed'),{
       section:route||'api',
       operation:String(requestOptions.method||'GET').toUpperCase(),
