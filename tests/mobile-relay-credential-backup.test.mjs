@@ -12,7 +12,8 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.match(worker, /RelayCredentialStore\.read\(applicationContext\)/);
   assert.match(worker, /remove\("relay_token"\)\.remove\("relay_url"\)\.remove\("relay_expires_at"\)/);
   assert.match(activity, /remove\("relay_token"\)/);
-  assert.match(worker, /prefs\.getString\(KEY_QUEUE, "\[\]"\)/);
+  assert.match(worker, /fun readProtectedArray[\s\S]*?OfflineDataCipher\.decrypt\(context, "queue", key, stored\)/);
+  assert.match(worker, /OfflineDataCipher\.encrypt\(context, "queue", key, value\.toString\(\)\)/);
   assert.match(activity, /RelayCredentialStore\.save\(this@MainActivity, successToken, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId\)/);
   assert.match(activity, /if \(!credentialSaved\) return/);
   assert.match(credentialStore, /EXPECTED_RELAY_HOST = "sfkexloenuyjkofkrktl\.supabase\.co"/);
@@ -43,6 +44,24 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.match(await read('app/src/main/assets/mobile/mobile.js'), /relayAccessCredentialMemory/);
   assert.doesNotMatch(await read('app/src/main/assets/mobile/mobile.js'), /refreshToken\)\}/);
   assert.doesNotMatch(worker + activity, /putString\(KEY_TOKEN|putString\(RelaySyncWorker\.KEY_TOKEN/);
+});
+
+
+test('Android relay outbox and inbox are encrypted with the offline data key and migrate legacy JSON', async () => {
+  const worker = await read('app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt');
+  const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
+  assert.match(worker, /fun readProtectedArray/);
+  assert.match(worker, /stored\.startsWith\("v2\."\)/);
+  assert.match(worker, /if \(!stored\.trimStart\(\)\.startsWith\("\["\)\) return null/);
+  assert.match(worker, /OfflineDataCipher\.decrypt\(context, "queue", key, stored\)/);
+  assert.match(worker, /OfflineDataCipher\.encrypt\(context, "queue", key, value\.toString\(\)\)/);
+  assert.match(worker, /queue_decrypt_failed/);
+  assert.match(activity, /protectedArrayValue\(this@MainActivity, RelaySyncWorker\.KEY_QUEUE, queue\)/);
+  assert.match(activity, /protectedArrayValue\(this@MainActivity, RelaySyncWorker\.KEY_INBOX, remaining\)/);
+  assert.doesNotMatch(worker, /putString\(KEY_QUEUE, queue\.toString\(\)\)/);
+  assert.doesNotMatch(worker, /putString\(KEY_INBOX, existing\.toString\(\)\)/);
+  assert.doesNotMatch(activity, /putString\(RelaySyncWorker\.KEY_QUEUE, queue\.toString\(\)\)/);
+  assert.doesNotMatch(activity, /putString\(RelaySyncWorker\.KEY_INBOX, remaining\.toString\(\)\)/);
 });
 
 test('Android WebView reads bearer tokens from native storage without persisting them in browser storage', async () => {
