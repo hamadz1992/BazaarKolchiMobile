@@ -117,8 +117,41 @@ function reportMobileError(type,error,context={}){
     void flushMobileErrorQueue();
   }catch{}
 }
-window.addEventListener('online',()=>void flushMobileErrorQueue());
-window.addEventListener('load',()=>void flushMobileErrorQueue());
+
+const MOBILE_INSTALL_ID_KEY='bazaar_installation_id_v1';
+const MOBILE_HEARTBEAT_URL='https://bazaar-error-relay-production.up.railway.app/api/heartbeat';
+function getMobileInstallationId(){
+  try{
+    let id=localStorage.getItem(MOBILE_INSTALL_ID_KEY);
+    if(!id){
+      id=globalThis.crypto?.randomUUID?.()||('m-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,14));
+      localStorage.setItem(MOBILE_INSTALL_ID_KEY,id);
+    }
+    return id;
+  }catch{
+    return 'm-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,14);
+  }
+}
+async function sendMobileHeartbeat(){
+  if(!navigator.onLine)return;
+  try{
+    await fetch(MOBILE_HEARTBEAT_URL,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        platform:'android',
+        appVersion:MOBILE_APP_VERSION,
+        deviceId:getMobileInstallationId(),
+        deviceInfo:getMobileDeviceInfo()
+      }),
+      keepalive:true
+    });
+  }catch{}
+}
+
+window.addEventListener('online',()=>{void flushMobileErrorQueue();void sendMobileHeartbeat();});
+window.addEventListener('load',()=>{void flushMobileErrorQueue();void sendMobileHeartbeat();});
+setInterval(()=>void sendMobileHeartbeat(),6*60*60*1000);
 window.addEventListener('error',event=>{
   reportMobileError('window_error',event.error||event.message||'Unknown window error',{severity:'high'});
 });
