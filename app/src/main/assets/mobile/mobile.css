@@ -3429,3 +3429,12 @@ input:focus,select:focus,textarea:focus{
 .customerRow>span:first-child{flex:0 0 auto;min-width:max-content}
 .customerRow>span:first-child>b{display:block;white-space:nowrap;direction:rtl;unicode-bidi:plaintext;overflow:visible;text-overflow:clip}
 .customerRow .customerInactiveBadgeMobile{display:inline-flex;white-space:nowrap}
+
+
+/* Customer directory: wide name area with compact details grouped beneath it. */
+.customerRow{display:block;width:100%;min-height:72px;padding:12px 15px;text-align:right;overflow:visible}
+.customerRow>.customerMainInfo{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;min-width:0;white-space:normal}
+.customerMainInfo>b{display:block;width:100%;font-size:15px;line-height:1.6;white-space:normal;overflow-wrap:anywhere;word-break:normal;color:var(--text)}
+.customerMainInfo>small{display:block;width:100%;font-size:10px;line-height:1.45;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+.customerMainInfo>.customerDebtLine{font-size:10px;font-weight:700;color:var(--muted)}
+.customerMainInfo .customerInactiveBadgeMobile{display:inline-flex;margin-inline-start:6px;font-size:9px}
