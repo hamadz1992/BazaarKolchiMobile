@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class NativeBarcodeScanner(
     private val context: Context,
     private val lifecycleOwner: LifecycleOwner,
-    private val qrMode: Boolean = false,
+    private val allowQr: Boolean = false,
     private val onResult: (String) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -94,7 +94,7 @@ class NativeBarcodeScanner(
             setBackgroundColor(0x99000000.toInt())
         }
         val title = TextView(context).apply {
-            text = if (qrMode) "مسح رمز QR لتسجيل الدخول" else "مسح الباركود"
+            text = if (allowQr) "مسح رمز QR لتسجيل الدخول" else "مسح الباركود"
             textSize = 22f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
@@ -137,7 +137,7 @@ class NativeBarcodeScanner(
             setBackgroundColor(0x99000000.toInt())
         }
         val hint = TextView(context).apply {
-            text = if (qrMode) "وجّه الكاميرا نحو رمز QR الظاهر على شاشة الكمبيوتر." else "قرّب الكود داخل الإطار. التركيز والوضوح تلقائيان."
+            text = if (allowQr) "وجّه الكاميرا نحو رمز QR الظاهر على شاشة الكمبيوتر." else "قرّب الكود داخل الإطار. التركيز والوضوح تلقائيان."
             textSize = 15f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -206,19 +206,15 @@ class NativeBarcodeScanner(
                     .also { it.setSurfaceProvider(previewView?.surfaceProvider) }
 
                 val options = BarcodeReader.Options().apply {
-                    formats = if (qrMode) {
-                        setOf(BarcodeReader.Format.QR_CODE)
-                    } else {
-                        setOf(
-                            BarcodeReader.Format.EAN_13,
-                            BarcodeReader.Format.EAN_8,
-                            BarcodeReader.Format.UPC_A,
-                            BarcodeReader.Format.UPC_E,
-                            BarcodeReader.Format.CODE_128,
-                            BarcodeReader.Format.CODE_39,
-                            BarcodeReader.Format.ITF
-                        )
-                    }
+                    formats = if (allowQr) setOf(BarcodeReader.Format.QR_CODE) else setOf(
+                        BarcodeReader.Format.EAN_13,
+                        BarcodeReader.Format.EAN_8,
+                        BarcodeReader.Format.UPC_A,
+                        BarcodeReader.Format.UPC_E,
+                        BarcodeReader.Format.CODE_128,
+                        BarcodeReader.Format.CODE_39,
+                        BarcodeReader.Format.ITF
+                    )
                     tryHarder = true
                     tryRotate = true
                     tryInvert = true
