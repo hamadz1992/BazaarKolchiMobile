@@ -203,7 +203,7 @@ test('background relay inbox is not enabled until a coordinated snapshot cursor 
   const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
   const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
   assert.match(worker, /prefs\.getBoolean\(KEY_BOOTSTRAP_READY, false\)/);
-  assert.match(worker, /putString\(KEY_INBOX, existing\.toString\(\)\)/);
+  assert.match(worker, /protectedArrayValue\(applicationContext, KEY_INBOX, existing\)/);
   assert.match(activity, /acknowledgeRelayInbox\(sequence: Long\)/);
   assert.match(activity, /KEY_BOOTSTRAP_READY, true/);
 });
@@ -221,9 +221,9 @@ test('mobile JavaScript parses without syntax errors', () => {
 test('background worker removes acknowledged events one at a time without restoring prior queue entries', async () => {
   const { readFile } = await import('node:fs/promises');
   const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
-  assert.match(worker, /var queue = try \{ JSONArray\(prefs\.getString\(KEY_QUEUE, "\[\]"\)\)/);
+  assert.match(worker, /var queue = readProtectedArray\(applicationContext, prefs, KEY_QUEUE\)/);
   assert.match(worker, /while \(queue\.length\(\) > deferred\)/);
-  assert.match(worker, /queue = remaining[\s\S]*?putString\(KEY_QUEUE, queue\.toString\(\)\)/);
+  assert.match(worker, /queue = remaining[\s\S]*?putString\(KEY_QUEUE, encryptedQueue\)/);
   assert.match(worker, /Result\.retry\(\)/);
 });
 
@@ -395,7 +395,7 @@ test('Android permits a verified store switch while resetting only inbound curso
   assert.doesNotMatch(activity, /لا يمكن تبديل المحل على نفس الهاتف/);
   assert.match(activity, /val identityChanged = \(previousStoreId\.isNotBlank\(\) && previousStoreId != storeId\)/);
   assert.match(activity, /putLong\(RelaySyncWorker\.KEY_CURSOR, 0L\)/);
-  assert.match(activity, /putString\(RelaySyncWorker\.KEY_INBOX, "\[\]"\)/);
+  assert.match(activity, /remove\(RelaySyncWorker\.KEY_INBOX\)/);
   assert.match(activity, /RelaySyncWorker\.KEY_BOOTSTRAP_READY, false/);
   assert.match(activity, /putString\(RelaySyncWorker\.KEY_USER_ID, userId\)/);
   assert.match(activity, /previousUserId/);
