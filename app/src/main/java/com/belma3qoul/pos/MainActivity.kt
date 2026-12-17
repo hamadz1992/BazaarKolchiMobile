@@ -831,7 +831,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val safeType = type.take(60).replace(Regex("[\\r\\n]"), " ")
                 val safeMessage = message.take(500)
-                    .replace(Regex("(?i)(password|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret)\\s*[:=]\\s*[^\\s,;]+"), "$1=[REDACTED]")
+                    .replace(Regex("(?i)(password|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret)\\s*[:=]\\s*[^\\s,;]+"), "\\$1=[REDACTED]")
                     .replace(Regex("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+"), "Bearer [REDACTED]")
                 val crashlytics = FirebaseCrashlytics.getInstance()
                 crashlytics.setCustomKey("diagnostic_type", safeType)
