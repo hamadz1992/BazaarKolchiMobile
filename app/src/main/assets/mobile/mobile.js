@@ -34,9 +34,9 @@ function sanitizeDiagnosticText(value,max=1800){
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,' ')
     .replace(/(password|passwd|passcode|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|bot[_-]?token)\s*[:=]\s*[^\s,;]+/gi,'$1=[REDACTED]')
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi,'Bearer [REDACTED]')
+    .replace(/\b\d{8,}:[A-Za-z0-9_-]{20,}\b/g,'[REDACTED_BOT_TOKEN]')
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,'[REDACTED_EMAIL]')
     .replace(/\b\d{8,}\b/g,'[REDACTED_NUMBER]')
-    .replace(/\b\d{8,}:[A-Za-z0-9_-]{20,}\b/g,'[REDACTED_BOT_TOKEN]')
     .slice(0,max);
 }
 function mobileErrorFingerprint(payload){
