@@ -3438,3 +3438,9 @@ input:focus,select:focus,textarea:focus{
 .customerMainInfo>small{display:block;width:100%;font-size:10px;line-height:1.45;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
 .customerMainInfo>.customerDebtLine{font-size:10px;font-weight:700;color:var(--muted)}
 .customerMainInfo .customerInactiveBadgeMobile{display:inline-flex;margin-inline-start:6px;font-size:9px}
+
+
+/* Customer names: one clean, independent line; long names scroll inside their own area. */
+.customerRow>.customerMainInfo{align-items:stretch!important;}
+.customerMainInfo>b{display:block!important;width:100%!important;max-width:100%!important;white-space:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;overflow-wrap:normal!important;word-break:keep-all!important;text-overflow:clip!important;direction:rtl!important;unicode-bidi:plaintext!important;line-height:1.7!important;}
+.customerMainInfo>small{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;}
