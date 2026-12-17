@@ -4083,8 +4083,8 @@ async function returnSaleMobile(id){
   if(!items.length)return setStatus('لا توجد تفاصيل للمرتجع في الفاتورة.','error');
   const alreadyReturned=new Map();
   for(const prior of state.returns||[])if(String(prior.sale_id||prior.saleId)===String(full.id))for(const row of prior.items||[]){const key=String(row.saleItemId||row.sale_item_id);alreadyReturned.set(key,(alreadyReturned.get(key)||0)+Number(row.quantity||0));}
-  const promptText=items.map((x,i)=>{const product=x.item_type!=='direct_amount'&&x.itemType!=='direct_amount'&&(x.product_id||x.productId);const key=String(x.saleItemId||x.sale_item_id||x.id);const remaining=product?Math.max(0,Number(x.quantity||0)-(alreadyReturned.get(key)||0)):0;return (i+1)+'. '+(x.name||x.product_name||'سلعة')+' — '+(product?('المتبقي للإرجاع '+remaining):'غير قابل للإرجاع');}).join('\\n');
-  const raw=prompt('أدخل كميات المرتجع بنفس ترتيب العناصر، مفصولة بفواصل. العناصر النقدية غير قابلة للإرجاع.\\n\\n'+promptText,'0'.repeat(items.length).split('').join(','));
+  const promptText=items.map((x,i)=>{const product=x.item_type!=='direct_amount'&&x.itemType!=='direct_amount'&&(x.product_id||x.productId);const key=String(x.saleItemId||x.sale_item_id||x.id);const remaining=product?Math.max(0,Number(x.quantity||0)-(alreadyReturned.get(key)||0)):0;return (i+1)+'. '+(x.name||x.product_name||'سلعة')+' — '+(product?('المتبقي للإرجاع '+remaining):'غير قابل للإرجاع');}).join('\n');
+  const raw=prompt('أدخل كميات المرتجع بنفس ترتيب العناصر، مفصولة بفواصل. العناصر النقدية غير قابلة للإرجاع.\n\n'+promptText,'0'.repeat(items.length).split('').join(','));
   if(raw===null)return;
   const quantities=raw.split(',').map(value=>Math.max(0,Math.floor(Number(value.trim()||0))));
   const selected=items.map((item,index)=>{const product=item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId);const key=String(item.saleItemId||item.sale_item_id||item.id);const remaining=product?Math.max(0,Number(item.quantity||0)-(alreadyReturned.get(key)||0)):0;return {item,quantity:Math.min(quantities[index]||0,remaining)}}).filter(row=>row.quantity>0);
