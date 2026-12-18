@@ -1116,20 +1116,41 @@ async function reconcileAppliedQueueOperations(operationIds){
   const queued=await all('queue');
   const matched=queued.filter(row=>applied.has(String(row.id)));
   if(!matched.length)return 0;
-  const stores=new Set(['queue']);
+  const remaining=queued.filter(row=>!applied.has(String(row.id)));
   const updates=[];
+  const add=(store,id)=>{if(id!==undefined&&id!==null&&String(id))updates.push({store,id:String(id)});};
+  const touches=(row,store,id)=>{
+    const p=row?.payload||{};
+    if(store==='products')return (['product','product_update'].includes(row.entityType)&&String(p.id||p.localId||'')===id)||
+      (row.entityType==='return'&&(p.items||[]).some(item=>String(item.productId||'')===id));
+    if(store==='customers')return ['customer','customer_update'].includes(row.entityType)&&String(p.id||p.localId||'')===id;
+    if(store==='sales')return row.entityType==='sale'&&String(row.id)===id||row.entityType==='return'&&String(p.saleId||'')===id;
+    if(store==='expenses')return row.entityType==='expense'&&String(row.id)===id;
+    if(store==='returns')return row.entityType==='return'&&String(p.returnId||p.return?.id||'')===id;
+    if(store==='debtors')return (row.entityType==='customer_payment'||row.entityType==='sale')&&String(p.customerId||'')===id;
+    if(store==='customerPayments')return row.entityType==='customer_payment'&&String(p.payment?.id||'')===id;
+    return false;
+  };
   for(const row of matched){
-    const type=String(row.entityType||'');
-    const store=type.startsWith('product')?'products':type.startsWith('customer')?'customers':type==='sale'?'sales':type==='expense'?'expenses':null;
-    const entityId=type==='sale'?String(row.id):String(row.payload?.id||'');
-    if(store&&entityId){stores.add(store);updates.push({store,id:entityId});}
+    const p=row.payload||{};
+    if(row.entityType==='product'||row.entityType==='product_update')add('products',p.id||p.localId);
+    else if(row.entityType==='customer'||row.entityType==='customer_update')add('customers',p.id||p.localId);
+    else if(row.entityType==='sale'){add('sales',row.id);if(p.customerId)add('debtors',p.customerId);}
+    else if(row.entityType==='expense')add('expenses',row.id);
+    else if(row.entityType==='customer_payment'){add('debtors',p.customerId);add('customerPayments',p.payment?.id);}
+    else if(row.entityType==='return'){
+      add('returns',p.returnId||p.return?.id);add('sales',p.saleId);
+      for(const item of p.items||[])add('products',item.productId);
+    }
   }
-  const db=await openDB();
-  const names=[...stores];
-  const tx=db.transaction(names,'readwrite');
+  const unique=[...new Map(updates.map(item=>[item.store+'|'+item.id,item])).values()];
+  const stores=new Set(['queue',...unique.map(item=>item.store)]);
+  const db=await openDB(),tx=db.transaction([...stores],'readwrite');
   const done=new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Queue reconciliation transaction aborted.'));});
   for(const row of matched)tx.objectStore('queue').delete(row.id);
-  for(const update of updates){
+  for(const update of unique){
+    const stillPending=remaining.some(row=>touches(row,update.store,update.id));
+    if(stillPending)continue;
     const request=tx.objectStore(update.store).get(update.id);
     request.onsuccess=()=>{
       const current=request.result;
@@ -1141,7 +1162,8 @@ async function reconcileAppliedQueueOperations(operationIds){
     };
   }
   await done;
-  for(const update of updates){
+  for(const update of unique){
+    if(remaining.some(row=>touches(row,update.store,update.id)))continue;
     state[update.store]=(state[update.store]||[]).map(row=>String(row.id)===update.id
       ?({...row,local_pending:undefined,relay_pending:undefined}):row);
   }
@@ -1196,8 +1218,8 @@ function updateLocalDebt(customerId,delta){
   if(!customerId)return;
   const i=(state.debtors||[]).findIndex(d=>String(d.id)===String(customerId));
   const c=(state.customers||[]).find(x=>String(x.id)===String(customerId));
-  if(i>=0)state.debtors[i]={...state.debtors[i],name:state.debtors[i].name||c?.name||'عميل',balance:Math.max(0,Number(state.debtors[i].balance||0)+Number(delta||0))};
-  else if(c)state.debtors=[...(state.debtors||[]),{id:c.id,name:c.name,balance:Math.max(0,Number(delta||0))}];
+  if(i>=0)state.debtors[i]={...state.debtors[i],name:state.debtors[i].name||c?.name||'عميل',balance:Math.max(0,Number(state.debtors[i].balance||0)+Number(delta||0)),local_pending:true};
+  else if(c)state.debtors=[...(state.debtors||[]),{id:c.id,name:c.name,balance:Math.max(0,Number(delta||0)),local_pending:true}];
 }
 async function persistProductsState(){
   for(const p of state.products||[])if(p?.id!=null)await put('products',p);
@@ -1459,7 +1481,8 @@ async function bootstrap(force=false,silent=false){
       if(!dirty&&!(await all('queue')).length)known=`&known=${encodeURIComponent(lastSnapshotKey)}`;
     }
     monitorRequestType=known.includes('&delta=')?'delta':known.includes('&known=')?'known':'full';
-    let data=await api(`/mobile/bootstrap?limit=500${known}`,{preserveConnection:true,timeoutMs:15000});
+    const pendingQuery=await pendingQueueReconciliationQuery();
+    let data=await api(`/mobile/bootstrap?limit=500${known}${pendingQuery}`,{preserveConnection:true,timeoutMs:15000});
     const monitorDeltaCounts=Object.fromEntries(Object.entries(data?.delta?.collections||{}).map(([name,change])=>[name,{upsert:Array.isArray(change?.upsert)?change.upsert.length:0,remove:Array.isArray(change?.remove)?change.remove.length:0}]));
     console.info('[BAZAAR-SYNC-MONITOR]',JSON.stringify({device:'phone',stage:'bootstrap_received',request:monitorRequestType,kind:data?.delta?'delta':data?.unchanged?'unchanged':'full',version:Number(data?.snapshotVersion||0),snapshotVersionRaw:data?.snapshotVersion??null,hasSnapshotKey:typeof data?.snapshotKey==='string'&&data.snapshotKey.length>0,snapshotKeyLength:String(data?.snapshotKey||'').length,responseKeys:Object.keys(data||{}).sort(),from:Number(data?.delta?.from||0),changed:monitorDeltaCounts,elapsedMs:Date.now()-monitorStartedAt,at:new Date().toISOString()}));
     let complete=!data?.delta;
@@ -1472,6 +1495,7 @@ async function bootstrap(force=false,silent=false){
       data=applySnapshotDelta(snapshotBase,data);
       if(!data){await clearSnapshotBase();return false;}
     }
+    await reconcileAppliedQueueOperations(data?.appliedOperationIds);
     const serverCopy=JSON.stringify(data);
     const previousCursor=await getSyncCursor();
     const cachedSales=await all('sales').catch(()=>[]);
@@ -3866,7 +3890,7 @@ async function saveProduct(){
       await syncQueue(true);
     }else{
       const op=await enqueue('product',payload);
-      const temp={...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,category:'',unit:'',active:true};
+      const temp={...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,category:'',unit:'',active:true,local_pending:true,relay_pending:true};
       state.products=[temp,...state.products];await put('products',temp);
       setStatus('تم','ok',{action:true});
       if(bazaarConnected())await syncQueue(true);
@@ -4343,7 +4367,7 @@ async function returnSaleMobile(id){
     for(const item of returnItems){
       returnedByItem.set(item.saleItemId,(returnedByItem.get(item.saleItemId)||0)+item.quantity);
       const product=(state.products||[]).find(row=>String(row.id)===item.productId);
-      if(product){product.current_stock=Number(product.current_stock||0)+item.quantity;await put('products',product);}
+      if(product){product.current_stock=Number(product.current_stock||0)+item.quantity;product.local_pending=true;product.relay_pending=true;await put('products',product);}
     }
     const productItems=items.filter(item=>item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId));
     const complete=productItems.length>0&&productItems.every(item=>(returnedByItem.get(String(item.saleItemId||item.sale_item_id||item.id))||0)>=Number(item.quantity||0));
