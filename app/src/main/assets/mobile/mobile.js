@@ -1123,7 +1123,7 @@ async function reconcileAppliedQueueOperations(operationIds){
   const touches=(row,store,id)=>{
     const p=row?.payload||{};
     if(store==='products')return (['product','product_update'].includes(row.entityType)&&String(p.id||p.localId||'')===id)||
-      (row.entityType==='return'&&(p.items||[]).some(item=>String(item.productId||'')===id));
+      (['sale','return'].includes(row.entityType)&&(p.items||[]).some(item=>String(item.productId||'')===id));
     if(store==='customers')return ['customer','customer_update'].includes(row.entityType)&&String(p.id||p.localId||'')===id;
     if(store==='sales')return row.entityType==='sale'&&String(row.id)===id||row.entityType==='return'&&String(p.saleId||'')===id;
     if(store==='expenses')return row.entityType==='expense'&&String(row.id)===id;
@@ -1136,7 +1136,7 @@ async function reconcileAppliedQueueOperations(operationIds){
     const p=row.payload||{};
     if(row.entityType==='product'||row.entityType==='product_update')add('products',p.id||p.localId);
     else if(row.entityType==='customer'||row.entityType==='customer_update')add('customers',p.id||p.localId);
-    else if(row.entityType==='sale'){add('sales',row.id);if(p.customerId)add('debtors',p.customerId);}
+    else if(row.entityType==='sale'){add('sales',row.id);if(p.customerId)add('debtors',p.customerId);for(const item of p.items||[])add('products',item.productId);}
     else if(row.entityType==='expense')add('expenses',row.id);
     else if(row.entityType==='customer_payment'){add('debtors',p.customerId);add('customerPayments',p.payment?.id);}
     else if(row.entityType==='return'){
