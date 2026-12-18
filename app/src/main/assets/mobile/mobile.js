@@ -1483,8 +1483,8 @@ async function bootstrap(force=false,silent=false){
     // A full snapshot is also used as a recovery path. Compare it with the
     // previously cached snapshot before replacing it, otherwise sales created
     // during the 30-second snapshot window are silently swallowed.
-    // Background refreshes ask only for what changed since the copy we hold.
-    // A manual sync, or an hour since the last complete copy, asks for all.
+    // Foreground and background refreshes both use the persisted snapshot base.
+    // A full snapshot is reserved for first sync, recovery, or an hourly refresh.
     let known='';
     if(snapshotBase&&Date.now()-lastFullDownloadAt<3600000){
       known=`&known=${encodeURIComponent(snapshotBase.key)}&delta=${snapshotBase.version}`;
