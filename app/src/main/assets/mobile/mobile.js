@@ -938,7 +938,8 @@ async function mergeBootstrapWithPendingLocalRows(data){
       pending.delete(String(serverRow.id));
       // Once the Windows snapshot carries an equal/newer update timestamp,
       // it has incorporated the cloud event; clear the local pending markers.
-      if(bootstrapRowIsNewerOrEqual(serverRow,local)||bootstrapRowMatchesPendingEdit(store,serverRow,local)){
+      const pendingLocalReturn=store==='products'&&Array.isArray(local.local_return_operation_ids)&&local.local_return_operation_ids.length>0;
+      if(!pendingLocalReturn&&(bootstrapRowIsNewerOrEqual(serverRow,local)||bootstrapRowMatchesPendingEdit(store,serverRow,local))){
         const confirmed={...serverRow,
           customer_previous_debt:serverRow.customer_previous_debt??serverRow.customerPreviousDebt??local.customer_previous_debt??local.customerPreviousDebt,
           customer_total_debt:serverRow.customer_total_debt??serverRow.customerTotalDebt??local.customer_total_debt??local.customerTotalDebt
