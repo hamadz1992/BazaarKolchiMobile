@@ -1609,7 +1609,8 @@ async function bootstrap(force=false,silent=false){
     // Outbound offline creates can then be appended even if a complete inbound
     // bootstrap cursor is not yet available on this device.
     if(activeApiBase)await getRelayToken().catch(error=>console.warn('[BAZAAR-RELAY] Token prefetch deferred:',error?.message||error));
-    for(const row of await all('queue')){
+    const pendingLocalOperations=[...(await all('queue')),...(await all('relayPendingOps'))];
+    for(const row of pendingLocalOperations){
       if(String(row.accountId||'')!==accountId||String(row.storeId||'')!==storeId)continue;
       if(row.entityType==='sale'){
         const sale=localSaleFromPayload(row,row.payload||{});
