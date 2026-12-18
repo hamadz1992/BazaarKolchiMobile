@@ -1233,7 +1233,7 @@ async function persistProductsState(){
   for(const p of state.products||[])if(p?.id!=null)await put('products',p);
 }
 async function reconcileLocalReferences(){
-  const productMap=new Map(),customerMap=new Map(),pending=await all('queue');
+  const productMap=new Map(),customerMap=new Map(),pending=[...(await all('queue')).map(row=>({...row,__queueStore:'queue'})),...(await all('relayPendingOps')).map(row=>({...row,__queueStore:'relayPendingOps'}))];
   const products=state.products||[],customers=state.customers||[];
   for(const row of pending){
     const p=row.payload||{};
@@ -1263,10 +1263,10 @@ async function reconcileLocalReferences(){
   for(const row of pending){
     if(row.entityType==='sale'){
       row.payload={...row.payload,customerId:replace(row.payload.customerId,customerMap),items:(row.payload.items||[]).map(i=>({...i,productId:replace(i.productId,productMap)}))};
-      await put('queue',row);
+      await put(row.__queueStore||'queue',row);
     }else if(row.entityType==='customer_payment'){
       row.payload={...row.payload,customerId:replace(row.payload.customerId,customerMap)};
-      await put('queue',row);
+      await put(row.__queueStore||'queue',row);
     }
   }
   return true;
