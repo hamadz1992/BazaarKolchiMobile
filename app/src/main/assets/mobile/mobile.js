@@ -4,7 +4,7 @@
  */
 const DEMO_MODE=new URLSearchParams(location.search).get('demo')==='1'||location.hostname==='mobile-ui-preview-production.up.railway.app';
 const DB_NAME='bazaar-mobile-clean-v1';
-const DB_VERSION=6;
+const DB_VERSION=7;
 const $=id=>document.getElementById(id);
 const ERROR_REPORT_URL='https://bazaar-error-relay-production.up.railway.app/api/report';
 const MOBILE_APP_VERSION='2.1.8-safe-sync';
@@ -691,7 +691,7 @@ function fixScannerInput(id){
  * This avoids the old object-store keyPath mismatch and the
  * "key path did not yield a value" error.
  */
-const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes','snapshotBase'];
+const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes','snapshotBase','relayPendingOps'];
 let dbPromise=null;
 let offlineDataCryptoFailure=false;
 const encryptedStoreNames=new Set(DB_STORES);
@@ -1102,18 +1102,19 @@ async function applyMobileChanges(data){
   return true;
 }
 async function pendingQueueReconciliationQuery(){
-  const rows=(await all('queue')).slice(0,200);
+  const rows=[...(await all('queue')),...(await all('relayPendingOps'))]
+    .sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))).slice(0,400);
   if(!rows.length)return '';
   const device=String(rows[0]?.deviceId||'').trim();
   if(!device||device.length>120)return '';
   const sameDevice=rows.filter(row=>String(row?.deviceId||'')===device&&String(row?.id||'').length<=160);
   const ids=[...new Set(sameDevice.map(row=>String(row.id)))].slice(0,200);
-  return ids.length?`&deviceId=${encodeURIComponent(device)}&pending=${encodeURIComponent(ids.join(','))}`:'';
+  return ids.length?'&deviceId='+encodeURIComponent(device)+'&pending='+encodeURIComponent(ids.join(',')):'';
 }
 async function reconcileAppliedQueueOperations(operationIds){
   const applied=new Set((Array.isArray(operationIds)?operationIds:[]).map(value=>String(value||'')).filter(Boolean));
   if(!applied.size)return 0;
-  const queued=await all('queue');
+  const queued=[...(await all('queue')).map(row=>({...row,__queueStore:'queue'})),...(await all('relayPendingOps')).map(row=>({...row,__queueStore:'relayPendingOps'}))];
   const matched=queued.filter(row=>applied.has(String(row.id)));
   if(!matched.length)return 0;
   const remaining=queued.filter(row=>!applied.has(String(row.id)));
@@ -1144,10 +1145,10 @@ async function reconcileAppliedQueueOperations(operationIds){
     }
   }
   const unique=[...new Map(updates.map(item=>[item.store+'|'+item.id,item])).values()];
-  const stores=new Set(['queue',...unique.map(item=>item.store)]);
+  const stores=new Set(['queue','relayPendingOps',...unique.map(item=>item.store)]);
   const db=await openDB(),tx=db.transaction([...stores],'readwrite');
   const done=new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Queue reconciliation transaction aborted.'));});
-  for(const row of matched)tx.objectStore('queue').delete(row.id);
+  for(const row of matched)tx.objectStore(row.__queueStore||'queue').delete(row.id);
   for(const update of unique){
     const stillPending=remaining.some(row=>touches(row,update.store,update.id));
     if(stillPending)continue;
@@ -1714,31 +1715,41 @@ async function importNativeRelayInbox(){
     return saved;
   }catch{return 0}
 }
+async function markRelayOperationPending(row){
+  const p=row?.payload||{},updates=[];
+  const add=(store,id)=>{if(id!==undefined&&id!==null&&String(id))updates.push({store,id:String(id)});};
+  if(row.entityType==='product'||row.entityType==='product_update')add('products',p.id||p.localId);
+  else if(row.entityType==='customer'||row.entityType==='customer_update')add('customers',p.id||p.localId);
+  else if(row.entityType==='sale'){add('sales',row.id);if(p.customerId)add('debtors',p.customerId);for(const item of p.items||[])add('products',item.productId);}
+  else if(row.entityType==='expense')add('expenses',row.id);
+  else if(row.entityType==='customer_payment'){add('debtors',p.customerId);add('customerPayments',p.payment?.id);}
+  else if(row.entityType==='return'){add('returns',p.returnId||p.return?.id);add('sales',p.saleId);for(const item of p.items||[])add('products',item.productId);}
+  const unique=[...new Map(updates.map(item=>[item.store+'|'+item.id,item])).values()];
+  for(const update of unique){
+    const current=(await all(update.store)).find(item=>String(item.id)===update.id);
+    if(!current)continue;
+    const next={...current,local_pending:true,relay_pending:true};
+    if(row.entityType==='sale'&&update.store==='sales')next.cloud_relayed=true;
+    await put(update.store,next);
+    state[update.store]=(state[update.store]||[]).map(item=>String(item.id)===update.id?next:item);
+  }
+}
 async function applyNativeRelayAcknowledgements(){
   try{
     if(!window.AndroidAuth?.takeRelayAcknowledgements)return 0;
     const ids=JSON.parse(window.AndroidAuth.takeRelayAcknowledgements()||'[]');
     if(!Array.isArray(ids))return 0;
-    let applied=0;
+    let accepted=0;
     for(const id of ids){
       const row=(await all('queue')).find(item=>String(item.id)===String(id));
       if(!row)continue;
+      // Native ACK means accepted into the cloud relay outbox, not yet applied by Windows.
+      await put('relayPendingOps',{...row,relayAccepted:true,acceptedAt:new Date().toISOString()});
       await del('queue',row.id);
-      if(row.entityType==='sale'){
-        const sale=(await all('sales')).find(item=>String(item.id)===String(row.id));
-        if(sale){const updated={...sale,cloud_relayed:true,relay_pending:true,local_pending:true};await put('sales',updated);state.sales=(state.sales||[]).map(item=>String(item.id)===String(updated.id)?updated:item);}
-      }else if(row.entityType==='product_update'||row.entityType==='customer_update'){
-        const store=row.entityType==='product_update'?'products':'customers';
-        const entity=(await all(store)).find(item=>String(item.id)===String(row.payload?.id));
-        if(entity){
-          const updated={...entity,relay_pending:false,local_pending:true};
-          await put(store,updated);
-          state[store]=(state[store]||[]).map(item=>String(item.id)===String(updated.id)?updated:item);
-        }
-      }
-      applied++;
+      await markRelayOperationPending(row);
+      accepted++;
     }
-    return applied;
+    return accepted;
   }catch{return 0}
 }
 async function loadLocal(){
@@ -2898,11 +2909,11 @@ async function appendRelayQueueRow(row){
   const response=await fetch(auth.relayUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},body:JSON.stringify({action:'append',event})});
   const result=await response.json().catch(()=>null);
   if(!response.ok||String(result?.event?.operation_id||'')!==String(row.id)||String(result?.event?.event_type||'')!==event.event_type||String(result?.event?.store_id||'')!==String(auth.storeId))throw new Error(result?.error||'Cloud relay did not confirm the queued operation.');
+  await put('relayPendingOps',{...row,relayAccepted:true,acceptedAt:new Date().toISOString()});
   await del('queue',row.id);
   lastRelayQueueDiagnostic='relay_ack';
   try{window.AndroidAuth?.acknowledgeRelayEvent?.(String(row.id))}catch{}
-  const store=row.entityType==='product'?'products':row.entityType==='customer'?'customers':row.entityType==='sale'?'sales':null;
-  if(store){const local=(await all(store)).find(item=>String(item.id)===String(event.entity_id));if(local){const updated={...local,relay_pending:true,cloud_relayed:row.entityType==='sale'?true:local.cloud_relayed,local_pending:true};await put(store,updated);if(row.entityType==='sale')state.sales=(state.sales||[]).map(item=>String(item.id)===String(updated.id)?updated:item);}}
+  await markRelayOperationPending(row);
   return true;
 }
 async function syncQueue(silent=false){
