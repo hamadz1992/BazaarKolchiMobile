@@ -160,13 +160,14 @@ test('offline sales are emitted only with stable sale, sale-item and payment ide
 test('customer debt payments retain stable IDs and use the inbound-compatible relay contract', () => {
   assert.match(source, /eventType='customer_payment\.created';entityType='customer_payment'/);
   assert.match(source, /payment:\{id:String\(payment\.id\),amount:Number\(payment\.amount\)/);
-  assert.match(source, /payment:\{id:uid\(\),amount,note:/);
+  assert.match(source, /const payment=\{id:uid\(\),amount,note:/);
+  assert.match(source, /enqueue\('customer_payment',\{customerId,payment\}\)/);
 });
 
 test('Android uses one network sender: WebView enqueues natively and waits for WorkManager acknowledgement', () => {
   assert.match(source, /if\(window\.AndroidAuth\?\.enqueueRelayEvent\)\{[\s\S]*?accepted=window\.AndroidAuth\.enqueueRelayEvent\(JSON\.stringify\(event\)\)===true[\s\S]*?return false;[\s\S]*?const response=await fetch\(auth\.relayUrl/);
   assert.match(source, /تعذر حفظ العملية في طابور المزامنة الآمن/);
-  assert.match(source, /async function applyNativeRelayAcknowledgements\(\)[\s\S]*?await del\('queue',row\.id\)/);
+  assert.match(source, /async function applyNativeRelayAcknowledgements\(\)[\s\S]*?put\('relayPendingOps',[\s\S]*?await del\('queue',row\.id\)[\s\S]*?markRelayOperationPending/);
 });
 
 test('native WorkManager outbox persists events and acknowledges only confirmed relay appends', async () => {
@@ -195,7 +196,7 @@ test('offline returns are queued only for cloud-confirmed sales and use the Wind
   assert.match(source, /if\(!direct&&unsent\)return setStatus/);
   assert.match(source, /eventType='return\.created';entityType='return'/);
   assert.match(source, /discountFactor=subtotal>0\?Math\.max\(0,Math\.min\(1,saleTotal\/subtotal\)\):0/);
-  assert.match(source, /enqueue\('return',\{saleId:String\(full\.id\),return:ret,items:returnItems\}\)/);
+  assert.match(source, /enqueue\('return',\{saleId:String\(full\.id\),return:ret,items:returnItems(?:,[^}]+)?\}\)/);
 });
 
 test('background relay inbox is not enabled until a coordinated snapshot cursor exists', async () => {
@@ -271,15 +272,31 @@ test('confirmed relay entity snapshots clear local pending markers', () => {
 });
 
 test('native acknowledgements retain edited product and customer rows until Windows confirms them', () => {
-  assert.match(source, /row\.entityType==='product_update'\|\|row\.entityType==='customer_update'[\s\S]*?relay_pending:false,local_pending:true/);
+  assert.match(source, /async function markRelayOperationPending\(row\)[\s\S]*?local_pending:true,relay_pending:true/);
+  assert.match(source, /async function reconcileAppliedQueueOperations\(operationIds\)[\s\S]*?all\('relayPendingOps'\)[\s\S]*?tx\.objectStore\(row\.__queueStore\|\|'queue'\)\.delete\(row\.id\)/);
 });
 
 test('bootstrap clears pending markers only when the Windows row is at least as recent', () => {
   assert.ok(source.includes('function bootstrapRowIsNewerOrEqual(serverRow,localRow)'));
   assert.ok(source.includes('function bootstrapRowMatchesPendingEdit(store,serverRow,localRow)'));
-  assert.match(source, /if\(bootstrapRowIsNewerOrEqual\(serverRow,local\)\|\|bootstrapRowMatchesPendingEdit\(store,serverRow,local\)\)[\s\S]*?delete confirmed\.local_pending[\s\S]*?return \{\.\.\.serverRow,\.\.\.local\}/);
+  assert.match(source, /if\(!pendingLocalReturn&&\(bootstrapRowIsNewerOrEqual\(serverRow,local\)\|\|bootstrapRowMatchesPendingEdit\(store,serverRow,local\)\)\)[\s\S]*?delete confirmed\.local_pending[\s\S]*?return \{\.\.\.serverRow,\.\.\.local\}/);
 });
 
+
+test('Android snapshot delta base survives process restarts in encrypted IndexedDB', () => {
+  assert.match(source, /const DB_VERSION=7/);
+  assert.match(source, /'snapshotBase','relayPendingOps'/);
+  assert.match(source, /baseStore\.clear\(\)[\s\S]*?baseStore\.put\(\{id:'__meta__'/);
+  assert.match(source, /async function restoreSnapshotBase\(\)[\s\S]*?snapshotBase=\{key:String\(meta\.key\),version:Number\(meta\.version\),data\}/);
+  assert.match(source, /if\(snapshotBase&&Date\.now\(\)-lastFullDownloadAt<3600000\)[\s\S]*?&known=\$\{encodeURIComponent\(snapshotBase\.key\)\}&delta=\$\{snapshotBase\.version\}/);
+});
+
+test('cloud-accepted operations remain durable until Windows confirms the applied sequence', () => {
+  assert.match(source, /async function applyNativeRelayAcknowledgements\(\)[\s\S]*?put\('relayPendingOps'[\s\S]*?await del\('queue'/);
+  assert.match(source, /pendingQueueReconciliationQuery\(\)[\s\S]*?all\('relayPendingOps'\)/);
+  assert.match(source, /pendingLocalOperations=\[\.\.\.\(await all\('queue'\)\),\.\.\.\(await all\('relayPendingOps'\)\)\]/);
+  assert.match(source, /async function reconcileAppliedQueueOperations\(operationIds\)[\s\S]*?all\('relayPendingOps'\)[\s\S]*?delete\(row\.id\)/);
+});
 
 test('foreground Android relay sync polls the relay every 5 seconds and downloads only changed rows', () => {
   assert.match(source, /setInterval\(async\(\)=>\{[\s\S]*?lastCloudDeltaCheckAt>=1000/);
@@ -381,13 +398,14 @@ test('mobile outbox rows are permanently scoped to the authenticated account and
 });
 
 test('switching account or store atomically replaces all scoped caches but preserves the outbound queue', () => {
-  assert.match(source, /const stores=\[\.\.\.CACHE_DATA_STORES,'catalog','settings','meta','relayInbox'\]/);
+  assert.match(source, /const stores=\[\.\.\.CACHE_DATA_STORES,'catalog','settings','meta','relayInbox','snapshotBase'\]/);
   assert.match(source, /db\.transaction\(stores,'readwrite'\)/);
   assert.match(source, /if\(resetScopedData\)tx\.objectStore\('relayInbox'\)\.clear\(\)/);
   assert.match(source, /meta\.put\(\{id:'mobile-store-identity',accountId:String\(identity\.accountId\),storeId:String\(identity\.storeId\)/);
   assert.match(source, /if\(identityChanged\)\{[\s\S]*?mergedData=\{\.\.\.data\}[\s\S]*?\}else mergedData=await mergeBootstrapWithPendingLocalRows\(data\)/);
   assert.match(source, /String\(row\.accountId\|\|''\)!==accountId/);
-  assert.match(source, /for\(const row of await all\('queue'\)\)\{[\s\S]*?String\(row\.storeId\|\|''\)!==storeId\)continue/);
+  assert.match(source, /const pendingLocalOperations=\[\.\.\.\(await all\('queue'\)\),\.\.\.\(await all\('relayPendingOps'\)\)\]/);
+  assert.match(source, /for\(const row of pendingLocalOperations\)\{[\s\S]*?String\(row\.storeId\|\|''\)!==storeId\)continue/);
 });
 
 test('Android permits a verified store switch while resetting only inbound cursor state', async () => {
