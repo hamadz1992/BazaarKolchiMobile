@@ -1086,15 +1086,63 @@ async function applyMobileChanges(data){
   await put('meta',{id:'bootstrap',at:data.serverTime||new Date().toISOString()});
   return true;
 }
+async function pendingQueueReconciliationQuery(){
+  const rows=(await all('queue')).slice(0,200);
+  if(!rows.length)return '';
+  const device=String(rows[0]?.deviceId||'').trim();
+  if(!device||device.length>120)return '';
+  const sameDevice=rows.filter(row=>String(row?.deviceId||'')===device&&String(row?.id||'').length<=160);
+  const ids=[...new Set(sameDevice.map(row=>String(row.id)))].slice(0,200);
+  return ids.length?`&deviceId=${encodeURIComponent(device)}&pending=${encodeURIComponent(ids.join(','))}`:'';
+}
+async function reconcileAppliedQueueOperations(operationIds){
+  const applied=new Set((Array.isArray(operationIds)?operationIds:[]).map(value=>String(value||'')).filter(Boolean));
+  if(!applied.size)return 0;
+  const queued=await all('queue');
+  const matched=queued.filter(row=>applied.has(String(row.id)));
+  if(!matched.length)return 0;
+  const stores=new Set(['queue']);
+  const updates=[];
+  for(const row of matched){
+    const type=String(row.entityType||'');
+    const store=type.startsWith('product')?'products':type.startsWith('customer')?'customers':type==='sale'?'sales':type==='expense'?'expenses':null;
+    const entityId=type==='sale'?String(row.id):String(row.payload?.id||'');
+    if(store&&entityId){stores.add(store);updates.push({store,id:entityId});}
+  }
+  const db=await openDB();
+  const names=[...stores];
+  const tx=db.transaction(names,'readwrite');
+  const done=new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Queue reconciliation transaction aborted.'));});
+  for(const row of matched)tx.objectStore('queue').delete(row.id);
+  for(const update of updates){
+    const request=tx.objectStore(update.store).get(update.id);
+    request.onsuccess=()=>{
+      const current=request.result;
+      if(!current)return;
+      const next={...current};
+      delete next.local_pending;
+      delete next.relay_pending;
+      tx.objectStore(update.store).put(recordWithKey(next));
+    };
+  }
+  await done;
+  for(const update of updates){
+    state[update.store]=(state[update.store]||[]).map(row=>String(row.id)===update.id
+      ?({...row,local_pending:undefined,relay_pending:undefined}):row);
+  }
+  return matched.length;
+}
 async function incrementalRefresh(silent=true){
   if(!token()||bootstrapBusy)return false;
   const since=await getSyncCursor();
   if(!since){await bootstrap(true,silent);return true;}
   bootstrapBusy=true;
   try{
-    const data=await api(`/mobile/bootstrap?since=${encodeURIComponent(since)}&limit=1000`,{preserveConnection:true,timeoutMs:15000});
+    const pending=await pendingQueueReconciliationQuery();
+    const data=await api(`/mobile/bootstrap?since=${encodeURIComponent(since)}&limit=1000${pending}`,{preserveConnection:true,timeoutMs:15000});
     // bootstrap() ignores calls while busy, so release the flag before delegating.
     if(data?.fullSyncRequired){bootstrapBusy=false;await bootstrap(true,silent);return true;}
+    await reconcileAppliedQueueOperations(data?.appliedOperationIds);
     await applyMobileChanges(data);
     renderAll();
     return true;
