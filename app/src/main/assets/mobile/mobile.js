@@ -1263,10 +1263,10 @@ async function reconcileLocalReferences(){
   for(const row of pending){
     if(row.entityType==='sale'){
       row.payload={...row.payload,customerId:replace(row.payload.customerId,customerMap),items:(row.payload.items||[]).map(i=>({...i,productId:replace(i.productId,productMap)}))};
-      await put(row.__queueStore||'queue',row);
+      const targetStore=row.__queueStore||'queue';delete row.__queueStore;await put(targetStore,row);
     }else if(row.entityType==='customer_payment'){
       row.payload={...row.payload,customerId:replace(row.payload.customerId,customerMap)};
-      await put(row.__queueStore||'queue',row);
+      const targetStore=row.__queueStore||'queue';delete row.__queueStore;await put(targetStore,row);
     }
   }
   return true;
