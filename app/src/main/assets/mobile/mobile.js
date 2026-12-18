@@ -1570,7 +1570,7 @@ async function bootstrap(force=false,silent=false){
       mergedData.permissions=Array.isArray(data.permissions)?data.permissions:[];
       mergedData.cash=null;
     }else mergedData=await mergeBootstrapWithPendingLocalRows(data);
-    const scopedQueueRows=(await all('queue')).filter(row=>String(row.accountId||'')===accountId&&String(row.storeId||'')===storeId);
+    const scopedQueueRows=[...(await all('queue')),...(await all('relayPendingOps'))].filter(row=>String(row.accountId||'')===accountId&&String(row.storeId||'')===storeId);
     if(Array.isArray(mergedData.products))
       mergedData.products=subtractQueuedSales(mergedData.products,data.sales,scopedQueueRows);
     const relaySnapshot=data?.relaySnapshot;
