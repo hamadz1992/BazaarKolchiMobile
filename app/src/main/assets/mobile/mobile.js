@@ -4,7 +4,7 @@
  */
 const DEMO_MODE=new URLSearchParams(location.search).get('demo')==='1'||location.hostname==='mobile-ui-preview-production.up.railway.app';
 const DB_NAME='bazaar-mobile-clean-v1';
-const DB_VERSION=5;
+const DB_VERSION=6;
 const $=id=>document.getElementById(id);
 const ERROR_REPORT_URL='https://bazaar-error-relay-production.up.railway.app/api/report';
 const MOBILE_APP_VERSION='2.1.8-safe-sync';
@@ -691,7 +691,7 @@ function fixScannerInput(id){
  * This avoids the old object-store keyPath mismatch and the
  * "key path did not yield a value" error.
  */
-const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes'];
+const DB_STORES=['queue','products','customers','sales','debtors','expenses','favorites','meta','catalog','settings','inventoryMovements','inventoryHistory','relayInbox','customerPayments','returns','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes','snapshotBase'];
 let dbPromise=null;
 let offlineDataCryptoFailure=false;
 const encryptedStoreNames=new Set(DB_STORES);
@@ -969,10 +969,10 @@ function subtractQueuedSales(products,snapshotSales,queueRows){
   return (products||[]).map(product=>sold.has(String(product.id))
     ?{...product,current_stock:Number(product.current_stock||0)-sold.get(String(product.id))}:product);
 }
-async function cacheBootstrapData(data,{resetScopedData=false,identity=null,relaySnapshot=null,relayCredential=null}={}){
+async function cacheBootstrapData(data,{resetScopedData=false,identity=null,relaySnapshot=null,relayCredential=null,serverSnapshot=null,snapshotBaseSavedAt=0}={}){
   if(offlineDataCryptoFailure)throw new Error('Offline data integrity check failed; refusing IndexedDB snapshot replace.');
   const db=await openDB();
-  const stores=[...CACHE_DATA_STORES,'catalog','settings','meta','relayInbox'];
+  const stores=[...CACHE_DATA_STORES,'catalog','settings','meta','relayInbox','snapshotBase'];
   await new Promise((resolve,reject)=>{
     const tx=db.transaction(stores,'readwrite');
     const fail=error=>reject(error||tx.error||new Error('IndexedDB bootstrap transaction failed.'));
@@ -1002,6 +1002,21 @@ async function cacheBootstrapData(data,{resetScopedData=false,identity=null,rela
       if(relaySnapshot){
         meta.put({id:RELAY_CURSOR_META_ID,sequence:relaySnapshot.sequence,storeId:String(relaySnapshot.storeId),source:'coordinated-bootstrap',updatedAt:relaySnapshot.createdAt||new Date().toISOString()});
         meta.put({id:'mobile-relay-bootstrap',version:1,storeId:String(relaySnapshot.storeId),sequence:relaySnapshot.sequence,completedAt:new Date().toISOString()});
+      }
+      const baseStore=tx.objectStore('snapshotBase');
+      baseStore.clear();
+      if(serverSnapshot&&typeof serverSnapshot==='object'&&String(serverSnapshot.snapshotKey||'')&&Number.isSafeInteger(Number(serverSnapshot.snapshotVersion))){
+        const baseMeta={...serverSnapshot};
+        for(const [name,value] of Object.entries(serverSnapshot))if(Array.isArray(value))delete baseMeta[name];
+        baseStore.put({id:'__meta__',key:String(serverSnapshot.snapshotKey),version:Number(serverSnapshot.snapshotVersion),savedAt:Number(snapshotBaseSavedAt)||Date.now(),data:baseMeta});
+        for(const [name,rows] of Object.entries(serverSnapshot)){
+          if(!Array.isArray(rows))continue;
+          for(const row of rows){
+            if(!row||typeof row!=='object')continue;
+            const rowKey=String(snapshotRowKey(name,row));
+            baseStore.put({id:`${name}:${rowKey}`,collection:name,row});
+          }
+        }
       }
     }catch(error){try{tx.abort()}catch{}fail(error);}
   });
@@ -1134,6 +1149,9 @@ async function reconcileAppliedQueueOperations(operationIds){
 }
 async function incrementalRefresh(silent=true){
   if(!token()||bootstrapBusy)return false;
+  // The Android cloud relay speaks snapshot-version deltas (known + delta),
+  // not the Windows API timestamp cursor. Keep the local-server path separate.
+  if(connectionMode()==='cloud')return Boolean(await bootstrap(true,silent));
   const since=await getSyncCursor();
   if(!since){await bootstrap(true,silent);return true;}
   bootstrapBusy=true;
@@ -1393,10 +1411,38 @@ function applySnapshotDelta(base,data){
   return result;
 }
 
+async function restoreSnapshotBase(){
+  if(snapshotBase)return true;
+  try{
+    const rows=await all('snapshotBase');
+    const meta=rows.find(row=>row?.id==='__meta__');
+    if(!meta?.key||!Number.isSafeInteger(Number(meta.version))||!meta.data||typeof meta.data!=='object')return false;
+    const data={...meta.data};
+    for(const row of rows){
+      if(!row||row.id==='__meta__'||!row.collection||!row.row)continue;
+      if(!Array.isArray(data[row.collection]))data[row.collection]=[];
+      data[row.collection].push(row.row);
+    }
+    snapshotBase={key:String(meta.key),version:Number(meta.version),data};
+    lastSnapshotKey=snapshotBase.key;
+    lastFullDownloadAt=Number(meta.savedAt)||Date.now();
+    return true;
+  }catch(error){
+    console.warn('[BAZAAR-SYNC-MONITOR] Durable snapshot base unavailable:',error?.message||error);
+    return false;
+  }
+}
+async function clearSnapshotBase(){
+  snapshotBase=null;
+  lastSnapshotKey='';
+  try{await clear('snapshotBase')}catch{}
+}
+
 async function bootstrap(force=false,silent=false){
   if(!token()||bootstrapBusy)return;
   requestFcmRegistration();
   bootstrapBusy=true;
+  await restoreSnapshotBase();
   const monitorStartedAt=Date.now();
   let monitorRequestType='full';
   try{
@@ -1424,7 +1470,7 @@ async function bootstrap(force=false,silent=false){
       complete=false;
     }else if(data?.delta){
       data=applySnapshotDelta(snapshotBase,data);
-      if(!data){snapshotBase=null;lastSnapshotKey='';return false;}
+      if(!data){await clearSnapshotBase();return false;}
     }
     const serverCopy=JSON.stringify(data);
     const previousCursor=await getSyncCursor();
@@ -1501,7 +1547,9 @@ async function bootstrap(force=false,silent=false){
       Number.isSafeInteger(relaySnapshot?.sequence) && relaySnapshot.sequence>=0 &&
       ['products','customers','sales','expenses','returns','customerPayments','inventoryMovements'].every(key=>Array.isArray(data?.[key]));
     const relaySnapshotToCommit=completeRelaySnapshot&&(identityChanged||!priorCursor)?relaySnapshot:null;
-    await cacheBootstrapData(mergedData,{resetScopedData:identityChanged,identity,relaySnapshot:relaySnapshotToCommit,relayCredential:relayAuth});
+    const serverSnapshotData=JSON.parse(serverCopy);
+    const nextFullSnapshotAt=complete?Date.now():lastFullDownloadAt;
+    await cacheBootstrapData(mergedData,{resetScopedData:identityChanged,identity,relaySnapshot:relaySnapshotToCommit,relayCredential:relayAuth,serverSnapshot:serverSnapshotData,snapshotBaseSavedAt:nextFullSnapshotAt});
     if(identityChanged){
       for(const store of CACHE_DATA_STORES)state[store]=Array.isArray(mergedData[store])?mergedData[store]:[];
       state.permissions=mergedData.permissions;
