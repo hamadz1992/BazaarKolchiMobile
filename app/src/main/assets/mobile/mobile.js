@@ -962,7 +962,9 @@ function subtractQueuedSales(products,snapshotSales,queueRows){
     if(row?.entityType!=='sale'||known.has(String(row.id)))continue;
     for(const item of row.payload?.items||[]){
       const id=String(item?.productId||''),quantity=Number(item?.quantity||0);
-      if(id&&quantity>0)sold.set(id,(sold.get(id)||0)+quantity);
+      const product=(products||[]).find(value=>String(value.id)===id);
+      const alreadyApplied=(product?.local_sale_operation_ids||[]).map(String).includes(String(row.id));
+      if(id&&quantity>0&&!alreadyApplied)sold.set(id,(sold.get(id)||0)+quantity);
     }
   }
   if(!sold.size)return products;
@@ -1161,6 +1163,7 @@ async function reconcileAppliedQueueOperations(operationIds){
       delete next.relay_pending;
       delete next.local_operation_ids;
       delete next.local_return_operation_ids;
+      delete next.local_sale_operation_ids;
       tx.objectStore(update.store).put(recordWithKey(next));
     };
   }
@@ -1731,6 +1734,7 @@ async function markRelayOperationPending(row){
     if(!current)continue;
     const next={...current,local_pending:true,relay_pending:true};
     if(row.entityType==='sale'&&update.store==='sales')next.cloud_relayed=true;
+    if(row.entityType==='sale'&&update.store==='products')next.local_sale_operation_ids=[...new Set([...(next.local_sale_operation_ids||[]).map(String),String(row.id)])].slice(-100);
     await put(update.store,next);
     state[update.store]=(state[update.store]||[]).map(item=>String(item.id)===update.id?next:item);
   }
@@ -3831,6 +3835,8 @@ async function createSale(){
         const p=state.products.find(x=>String(x.id)===String(item.productId));
         if(p){
           p.current_stock=Math.max(0,Number(p.current_stock)-Number(item.quantity));
+          p.local_pending=true;p.relay_pending=true;
+          p.local_sale_operation_ids=[...new Set([...(p.local_sale_operation_ids||[]).map(String),String(op.id)])].slice(-100);
           await put('products',p);
         }
       }
