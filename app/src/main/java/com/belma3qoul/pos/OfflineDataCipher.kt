@@ -33,7 +33,7 @@ object OfflineDataCipher {
         "favorites", "meta", "catalog", "settings", "inventoryMovements",
         "inventoryHistory", "relayInbox", "customerPayments", "returns",
         "payments", "cashSessions", "cashMovements", "suppliers", "supplierDebts",
-        "supplierPayments", "saleRevisions", "productBarcodes", "snapshotBase"
+        "supplierPayments", "saleRevisions", "productBarcodes", "snapshotBase", "relayPendingOps"
     )
 
     private fun validIdentity(storeName: String, recordId: String): Boolean =
