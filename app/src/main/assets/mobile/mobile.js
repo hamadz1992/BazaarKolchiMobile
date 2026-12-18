@@ -4430,7 +4430,7 @@ async function returnSaleMobile(id){
     for(const item of returnItems){
       returnedByItem.set(item.saleItemId,(returnedByItem.get(item.saleItemId)||0)+item.quantity);
       const product=(state.products||[]).find(row=>String(row.id)===item.productId);
-      if(product){product.current_stock=Number(product.current_stock||0)+item.quantity;product.local_pending=true;product.relay_pending=true;await put('products',product);}
+      if(product){const applied=Array.isArray(product.local_return_operation_ids)?product.local_return_operation_ids.map(String):[];product.current_stock=Number(product.current_stock||0)+item.quantity;product.local_pending=true;product.relay_pending=true;product.local_return_operation_ids=[...applied,String(operation.id)].slice(-100);await put('products',product);}
     }
     const productItems=items.filter(item=>item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId));
     const complete=productItems.length>0&&productItems.every(item=>(returnedByItem.get(String(item.saleItemId||item.sale_item_id||item.id))||0)>=Number(item.quantity||0));
