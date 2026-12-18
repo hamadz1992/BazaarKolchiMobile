@@ -1481,7 +1481,7 @@ async function bootstrap(force=false,silent=false){
     // Background refreshes ask only for what changed since the copy we hold.
     // A manual sync, or an hour since the last complete copy, asks for all.
     let known='';
-    if(silent&&snapshotBase&&Date.now()-lastFullDownloadAt<3600000){
+    if(snapshotBase&&Date.now()-lastFullDownloadAt<3600000){
       known=`&known=${encodeURIComponent(snapshotBase.key)}&delta=${snapshotBase.version}`;
     }else if(silent&&lastSnapshotKey&&Date.now()-lastFullDownloadAt<600000){
       const dirty=CACHE_DATA_STORES.some(s=>(state[s]||[]).some(row=>row?.local_pending===true||row?.relay_pending===true));
@@ -1494,6 +1494,7 @@ async function bootstrap(force=false,silent=false){
     console.info('[BAZAAR-SYNC-MONITOR]',JSON.stringify({device:'phone',stage:'bootstrap_received',request:monitorRequestType,kind:data?.delta?'delta':data?.unchanged?'unchanged':'full',version:Number(data?.snapshotVersion||0),snapshotVersionRaw:data?.snapshotVersion??null,hasSnapshotKey:typeof data?.snapshotKey==='string'&&data.snapshotKey.length>0,snapshotKeyLength:String(data?.snapshotKey||'').length,responseKeys:Object.keys(data||{}).sort(),from:Number(data?.delta?.from||0),changed:monitorDeltaCounts,elapsedMs:Date.now()-monitorStartedAt,at:new Date().toISOString()}));
     let complete=!data?.delta;
     if(data?.unchanged===true){
+      await reconcileAppliedQueueOperations(data?.appliedOperationIds);
       // lastSnapshotKey is cleared when local data must be rebuilt from the server copy.
       if(lastSnapshotKey||!snapshotBase)return false;
       data={...JSON.parse(JSON.stringify(snapshotBase.data))};
