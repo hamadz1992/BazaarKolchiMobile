@@ -1158,6 +1158,8 @@ async function reconcileAppliedQueueOperations(operationIds){
       const next={...current};
       delete next.local_pending;
       delete next.relay_pending;
+      delete next.local_operation_ids;
+      delete next.local_return_operation_ids;
       tx.objectStore(update.store).put(recordWithKey(next));
     };
   }
@@ -1214,12 +1216,17 @@ function localSaleFromPayload(op,payload){
     created_at:now,updated_at:now,local_pending:true
   };
 }
-function updateLocalDebt(customerId,delta){
+function updateLocalDebt(customerId,delta,operationId=null){
   if(!customerId)return;
-  const i=(state.debtors||[]).findIndex(d=>String(d.id)===String(customerId));
-  const c=(state.customers||[]).find(x=>String(x.id)===String(customerId));
-  if(i>=0)state.debtors[i]={...state.debtors[i],name:state.debtors[i].name||c?.name||'عميل',balance:Math.max(0,Number(state.debtors[i].balance||0)+Number(delta||0)),local_pending:true};
-  else if(c)state.debtors=[...(state.debtors||[]),{id:c.id,name:c.name,balance:Math.max(0,Number(delta||0)),local_pending:true}];
+  const id=String(customerId),operation=String(operationId||'');
+  const i=(state.debtors||[]).findIndex(d=>String(d.id)===id);
+  const c=(state.customers||[]).find(x=>String(x.id)===id);
+  const current=i>=0?state.debtors[i]:null;
+  const operationIds=Array.isArray(current?.local_operation_ids)?current.local_operation_ids.map(String):[];
+  if(operation&&operationIds.includes(operation))return;
+  const next={...(current||{id,name:c?.name||'عميل',balance:0}),name:current?.name||c?.name||'عميل',balance:Math.max(0,Number(current?.balance||0)+Number(delta||0)),local_pending:true};
+  if(operation)next.local_operation_ids=[...operationIds,operation].slice(-200);
+  if(i>=0)state.debtors[i]=next;else state.debtors=[...(state.debtors||[]),next];
 }
 async function persistProductsState(){
   for(const p of state.products||[])if(p?.id!=null)await put('products',p);
@@ -1605,9 +1612,62 @@ async function bootstrap(force=false,silent=false){
       if(row.entityType==='sale'){
         const sale=localSaleFromPayload(row,row.payload||{});
         if(!(state.sales||[]).some(s=>String(s.id)===String(sale.id)))state.sales=[sale,...(state.sales||[])];
+        if(sale.customer_id){
+          const debtor=(state.debtors||[]).find(item=>String(item.id)===String(sale.customer_id));
+          if(!debtor?.local_operation_ids?.includes(String(row.id)))updateLocalDebt(sale.customer_id,Math.max(0,sale.total-sale.paid),row.id);
+        }
+      }else if(row.entityType==='product'){
+        const p=row.payload||{},id=String(p.id||'');
+        if(id&&!state.products.some(item=>String(item.id)===id)){
+          const product={...p,current_stock:p.stock,purchase_price:p.purchasePrice,sale_price:p.salePrice,minimum_stock:p.minimumStock,category_id:p.categoryId,unit_id:p.unitId,active:true,local_pending:true,relay_pending:true};
+          state.products=[product,...state.products];await put('products',product);
+        }
+      }else if(row.entityType==='product_update'){
+        const p=row.payload||{},id=String(p.id||'');
+        const existing=state.products.find(item=>String(item.id)===id);
+        if(existing){
+          const updated={...existing,...p,current_stock:p.keepStock?existing.current_stock:p.stock,purchase_price:p.purchasePrice,sale_price:p.salePrice,minimum_stock:p.minimumStock,category_id:p.categoryId,unit_id:p.unitId,local_pending:true,relay_pending:true};
+          state.products=state.products.map(item=>String(item.id)===id?updated:item);await put('products',updated);
+        }
       }else if(row.entityType==='customer'){
-        const id=String(row.payload?.localId||`local-${row.id}`);
+        const id=String(row.payload?.id||row.payload?.localId||`local-${row.id}`);
         if(!(state.customers||[]).some(c=>String(c.id)===id))state.customers=[{id,...row.payload,active:true,local_pending:true},...(state.customers||[])];
+      }else if(row.entityType==='customer_update'){
+        const p=row.payload||{},id=String(p.id||'');
+        const existing=state.customers.find(item=>String(item.id)===id);
+        if(existing){
+          const updated={...existing,...p,local_pending:true,relay_pending:true};
+          state.customers=state.customers.map(item=>String(item.id)===id?updated:item);await put('customers',updated);
+        }
+      }else if(row.entityType==='customer_payment'){
+        const p=row.payload||{},payment=p.payment||{},customerId=String(p.customerId||'');
+        const debtor=(state.debtors||[]).find(item=>String(item.id)===customerId);
+        if(!debtor?.local_operation_ids?.includes(String(row.id)))updateLocalDebt(customerId,-Number(payment.amount||0),row.id);
+        if(payment.id&&!state.customerPayments.some(item=>String(item.id)===String(payment.id))){
+          const localPayment={...payment,customer_id:customerId,local_pending:true,operation_id:row.id};
+          state.customerPayments=[localPayment,...state.customerPayments];await put('customerPayments',localPayment);
+        }
+      }else if(row.entityType==='return'){
+        const p=row.payload||{},ret=p.return||{},returnId=String(p.returnId||ret.id||'');
+        if(returnId&&!state.returns.some(item=>String(item.id)===returnId)){
+          const localReturn={...ret,id:returnId,items:p.items||[],local_pending:true,operation_id:row.id};
+          state.returns=[localReturn,...state.returns];await put('returns',localReturn);
+        }
+        const saleId=String(p.saleId||'');
+        const sale=state.sales.find(item=>String(item.id)===saleId);
+        if(sale&&!sale.local_pending){
+          const updated={...sale,status:'partially_returned',local_pending:true};
+          state.sales=state.sales.map(item=>String(item.id)===saleId?updated:item);await put('sales',updated);
+        }
+        for(const item of p.items||[]){
+          const productId=String(item.productId||''),product=state.products.find(value=>String(value.id)===productId);
+          if(!product)continue;
+          const applied=Array.isArray(product.local_return_operation_ids)?product.local_return_operation_ids.map(String):[];
+          if(applied.includes(String(row.id)))continue;
+          const updated={...product,current_stock:Number(product.current_stock||0)+Number(item.quantity||0),
+            local_pending:true,relay_pending:true,local_return_operation_ids:[...applied,String(row.id)].slice(-100)};
+          state.products=state.products.map(value=>String(value.id)===productId?updated:value);await put('products',updated);
+        }
       }else if(row.entityType==='expense'){
         if(!(state.expenses||[]).some(x=>String(x.id)===String(row.id)))state.expenses=[{id:row.id,...row.payload,created_at:row.createdAt,local_pending:true},...(state.expenses||[])];
       }
@@ -3761,7 +3821,7 @@ async function createSale(){
           await put('products',p);
         }
       }
-      if(customerId)updateLocalDebt(customerId,Math.max(0,localSale.total-localSale.paid));
+      if(customerId)updateLocalDebt(customerId,Math.max(0,localSale.total-localSale.paid),op.id);
       if(customerId)await replaceCacheRows('debtors',state.debtors||[]);
     }
     const saleTotal=payload.items.reduce((sum,item)=>sum+Number(item.price||0)*Number(item.quantity||0),0)-Number(payload.discount||0);
@@ -3796,8 +3856,11 @@ async function addCustomer(){
 async function payDebt(){
   const customerId=$('paymentCustomer').value, amount=Number($('paymentAmount').value||0);
   if(!customerId||amount<=0)return setStatus('اختر العميل وأدخل مبلغًا صحيحًا.','error');
-  await enqueue('customer_payment',{customerId,payment:{id:uid(),amount,note:$('paymentNote').value.trim()||null}});
-  updateLocalDebt(customerId,-amount);
+  const payment={id:uid(),amount,note:$('paymentNote').value.trim()||null,customer_id:customerId,created_at:new Date().toISOString(),local_pending:true};
+  const paymentOperation=await enqueue('customer_payment',{customerId,payment});
+  updateLocalDebt(customerId,-amount,paymentOperation.id);
+  state.customerPayments=[payment,...(state.customerPayments||[]).filter(row=>String(row.id)!==String(payment.id))];
+  await put('customerPayments',payment);
   await replaceCacheRows('debtors',state.debtors||[]);
   $('paymentAmount').value='';$('paymentNote').value='';
   setStatus('تم تسجيل الدفع محليًا. ستتم المزامنة تلقائيًا.','ok',{action:true});
