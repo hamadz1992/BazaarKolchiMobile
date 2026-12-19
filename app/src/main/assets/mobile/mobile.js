@@ -3219,21 +3219,25 @@ function inventoryProductsSnapshot(){
     return true;
   }).map(p=>({...p,__stock:inventoryStockOf(p),__minimum:inventoryMinimumOf(p),__status:inventoryStatusOf(p)}));
 }
+async function inventoryCacheRowsMobile(){
+  // IndexedDB is the durable local copy populated by authenticated bootstrap.
+  // Never replace a populated in-memory catalogue with an empty cache result.
+  const cached=await all('products').catch(()=>[]);
+  if(Array.isArray(cached)&&cached.length)state.products=cached;
+  if(!Array.isArray(state.products))state.products=[];
+  return inventoryProductsSnapshot();
+}
 async function loadInventoryProductsMobile(silent=false){
   if(!can('products.view'))return setStatus('ليس لديك صلاحية عرض المنتجات.','warn');
   try{
-    const rows=await api('/products',{preserveConnection:true,timeoutMs:20000});
-    if(!Array.isArray(rows))throw new Error('استجابة قائمة المنتجات غير صالحة.');
-    const pending=(state.products||[]).filter(p=>String(p?.id||'').startsWith('local-'));
-    state.products=[...rows.filter(p=>p&&p.active!==false),...pending];
-    await replaceCacheRows('products',state.products);
+    const products=await inventoryCacheRowsMobile();
     inventoryLastRefreshAt=new Date().toISOString();
     renderInventory();renderStats();renderHomeExtras();
-    if(!silent)setStatus(`تم تحديث المخزون من الخادم (${rows.length} سلعة).`,'ok',{action:true});
+    if(!silent)setStatus(`تم تحميل ${products.length} سلعة من النسخة المحفوظة على الهاتف.`,'ok',{action:true});
     return true;
   }catch(error){
     renderInventory();
-    if(!silent)setStatus(`تعذر تحديث المخزون من الخادم؛ المعروض بيانات الجهاز المحفوظة. ${error?.message||''}`,'warn',{autoHide:false});
+    if(!silent)setStatus(`تعذر قراءة مخزون الهاتف المحفوظ. ${error?.message||''}`,'error',{autoHide:false});
     return false;
   }
 }
@@ -3268,18 +3272,16 @@ function renderInventory(){
   }).join('')||`<p class="empty">${inventoryFilter==='low'?'لا توجد سلع منخفضة المخزون حسب الحد الأدنى المحدد.':inventoryFilter==='out'?'لا توجد سلع نافدة.':inventoryFilter==='favorites'?'لا توجد سلع مفضلة.':'لا توجد منتجات مطابقة.'}</p>`;
   const bulk=$('bulkDeleteProductsBtn');if(bulk){bulk.disabled=selectedInventoryProducts.size===0;bulk.textContent=String(selectedInventoryProducts.size);bulk.setAttribute('aria-label',`حذف ${selectedInventoryProducts.size} سلعة محددة`);bulk.title=`حذف ${selectedInventoryProducts.size} سلعة محددة`;}
   const selectedSummary=$('selectedProductsSummary');if(selectedSummary)selectedSummary.textContent=selectedInventoryProducts.size?`تم تحديد ${selectedInventoryProducts.size} سلعة. سيتم حذف المحدد من جميع الفلاتر بعد التأكيد.`:'لم يتم تحديد منتجات.';
-  const selectVisible=$('selectVisibleProductsBtn');if(selectVisible){const selectable=rows.filter(p=>!String(p.id).startsWith('local-'));const allVisibleSelected=selectable.length>0&&selectable.every(p=>selectedInventoryProducts.has(String(p.id)));selectVisible.disabled=!selectable.length;selectVisible.textContent=allVisibleSelected?'إلغاء التحديد':'تحديد';}
+  const selectVisible=$('selectVisibleProductsBtn');if(selectVisible){const selectable=rows.filter(p=>!String(p.id).startsWith('local-'));const allVisibleSelected=selectable.length>0&&selectable.every(p=>selectedInventoryProducts.has(String(p.id)));selectVisible.disabled=!selectable.length;selectVisible.textContent=allVisibleSelected?'إلغاء التحديد':'تحديد';selectVisible.onclick=event=>{event.preventDefault();event.stopPropagation();selectVisibleInventoryProductsMobile();};}
+  el.querySelectorAll('[data-select-product]').forEach(button=>{button.onclick=event=>{event.preventDefault();event.stopPropagation();const id=String(button.getAttribute('data-select-product')||'');if(!id)return;if(selectedInventoryProducts.has(id))selectedInventoryProducts.delete(id);else selectedInventoryProducts.add(id);renderInventory();};});
 }
 function exportProductsMobile(){
   if(!can('products.view'))return setStatus('ليس لديك صلاحية تصدير المنتجات.','warn');
   void (async()=>{
     try{
-      let rows=[],exportSource='برنامج الكمبيوتر';
-      if(bazaarConnected()){
-        try{rows=await api('/products',{preserveConnection:true,timeoutMs:20000});}
-        catch{rows=state.products||[];exportSource='البيانات المحفوظة على الهاتف وقد لا تكون محدثة';}
-      }else{rows=state.products||[];exportSource='البيانات المحفوظة على الهاتف وقد لا تكون محدثة';}
-      if(!Array.isArray(rows)||!rows.filter(p=>p&&p.active!==false).length)return setStatus('لا توجد منتجات لتصديرها.','warn');
+      const rows=await inventoryCacheRowsMobile();
+      const exportSource='النسخة المحفوظة على الهاتف';
+      if(!Array.isArray(rows)||!rows.length)return setStatus('لا توجد منتجات محفوظة لتصديرها. نفّذ المزامنة أولاً.','warn');
       const headers=['اسم السلعة','الباركود الرئيسي','الباركودات الإضافية','التصنيف','الوحدة','سعر الشراء','سعر البيع','المخزون الحالي','الحد الأدنى','الحالة','قيمة المخزون بسعر الشراء'];
       const safeText=value=>{const text=String(value??'');return /^[\s]*[=+@\-]/.test(text)?`'${text}`:text;};
       const cell=value=>`"${String(value??'').replace(/"/g,'""')}"`;
@@ -3300,20 +3302,8 @@ function exportStockAlertsMobile(kind){
   if(!can('products.view'))return setStatus('ليس لديك صلاحية تصدير المنتجات.','warn');
   void (async()=>{
     try{
-      let source='البيانات المحفوظة على الهاتف وقد لا تكون محدثة';
-      if(bazaarConnected()){
-        try{
-          const rows=await api('/products',{preserveConnection:true,timeoutMs:20000});
-          if(!Array.isArray(rows))throw new Error('استجابة قائمة المنتجات غير صالحة.');
-          const pending=(state.products||[]).filter(p=>String(p?.id||'').startsWith('local-'));
-          state.products=[...rows.filter(p=>p&&p.active!==false),...pending];
-          await replaceCacheRows('products',state.products);
-          inventoryLastRefreshAt=new Date().toISOString();
-          source='بيانات الخادم';
-          renderInventory();renderStats();renderHomeExtras();
-        }catch(error){console.warn('[BAZAAR-STOCK-EXPORT] Refresh failed; using cached products:',error?.message||error);}
-      }
-      const products=inventoryProductsSnapshot().filter(p=>p.__status===kind);
+      const source='النسخة المحفوظة على الهاتف';
+      const products=(await inventoryCacheRowsMobile()).filter(p=>p.__status===kind);
       if(!products.length){const message=kind==='low'?'لا توجد سلع منخفضة المخزون لتصديرها.':'لا توجد سلع نافدة حسب بيانات المخزون الحالية.';setStatus(message,'warn',{autoHide:false});alert(message);return;}
       const headers=['اسم السلعة','الباركود الرئيسي','الباركودات الإضافية','التصنيف','الوحدة','الكمية الحالية','الحد الأدنى','الحالة'];
       const safeText=value=>{const text=String(value??'');return /^[\s]*[=+@\-]/.test(text)?"'"+text:text;};
@@ -3333,11 +3323,14 @@ function exportStockAlertsMobile(kind){
 }
 function selectVisibleInventoryProductsMobile(){
   const q=($('inventorySearch')?.value||'').trim().toLocaleLowerCase('ar');
-  const products=inventoryProductsSnapshot();
+  const products=inventoryProductsSnapshot(),favIds=favoriteIds();
   const visible=products.filter(p=>{
+    const id=String(p.id);
     const codes=[p.barcode,...(Array.isArray(p.barcodes)?p.barcodes:[])].filter(Boolean).join(' ');
     const matches=!q||`${p.name||''} ${codes} ${p.category||''} ${p.unit||''}`.toLocaleLowerCase('ar').includes(q);
-    return matches&&(inventoryFilter==='all'||p.__status===inventoryFilter)&&!String(p.id).startsWith('local-');
+    const filterMatches=inventoryFilter==='all'||
+      (inventoryFilter==='favorites'?favIds.has(id):p.__status===inventoryFilter);
+    return matches&&filterMatches&&!id.startsWith('local-');
   });
   const allSelected=visible.length>0&&visible.every(p=>selectedInventoryProducts.has(String(p.id)));
   for(const p of visible){const id=String(p.id);if(allSelected)selectedInventoryProducts.delete(id);else selectedInventoryProducts.add(id);}
@@ -4255,38 +4248,215 @@ function renderExcelPreviewMobile(preview){
     }
   }
 }
+function excelZipU16Mobile(view,offset){return view.getUint16(offset,true);}
+function excelZipU32Mobile(view,offset){return view.getUint32(offset,true);}
+async function readXlsxEntriesMobile(file){
+  const buffer=await file.arrayBuffer(),view=new DataView(buffer),bytes=new Uint8Array(buffer);
+  let end=-1;
+  for(let i=Math.max(0,bytes.length-65557);i<=bytes.length-22;i++){
+    if(excelZipU32Mobile(view,i)===0x06054b50)end=i;
+  }
+  if(end<0)throw new Error('ملف Excel غير صالح أو تالف.');
+  const entries=excelZipU16Mobile(view,end+10),directoryOffset=excelZipU32Mobile(view,end+16);
+  const files=new Map();let offset=directoryOffset;
+  for(let i=0;i<entries;i++){
+    if(excelZipU32Mobile(view,offset)!==0x02014b50)throw new Error('بنية ملف Excel غير مدعومة.');
+    const flags=excelZipU16Mobile(view,offset+8),method=excelZipU16Mobile(view,offset+10);
+    const compressedSize=excelZipU32Mobile(view,offset+20),nameLength=excelZipU16Mobile(view,offset+28);
+    const extraLength=excelZipU16Mobile(view,offset+30),commentLength=excelZipU16Mobile(view,offset+32);
+    const localOffset=excelZipU32Mobile(view,offset+42);
+    const name=new TextDecoder().decode(bytes.slice(offset+46,offset+46+nameLength));
+    offset+=46+nameLength+extraLength+commentLength;
+    if(!['xl/workbook.xml','xl/_rels/workbook.xml.rels','xl/sharedStrings.xml'].includes(name)&&!/^xl\/worksheets\/sheet\d+\.xml$/.test(name))continue;
+    if(flags&1)throw new Error('لا يمكن قراءة ملف Excel محمي بكلمة مرور.');
+    if(excelZipU32Mobile(view,localOffset)!==0x04034b50)throw new Error('تعذر قراءة أحد أجزاء ملف Excel.');
+    const dataOffset=localOffset+30+excelZipU16Mobile(view,localOffset+26)+excelZipU16Mobile(view,localOffset+28);
+    const compressed=bytes.slice(dataOffset,dataOffset+compressedSize);
+    let data;
+    if(method===0)data=compressed;
+    else if(method===8){
+      if(typeof DecompressionStream==='undefined')throw new Error('إصدار WebView لا يدعم قراءة ملفات Excel المضغوطة.');
+      const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      data=new Uint8Array(await new Response(stream).arrayBuffer());
+    }else throw new Error('طريقة ضغط ملف Excel غير مدعومة.');
+    files.set(name,new TextDecoder().decode(data));
+  }
+  if(!files.has('xl/workbook.xml')||!files.has('xl/_rels/workbook.xml.rels'))throw new Error('الملف لا يحتوي على ورقة Excel قابلة للقراءة.');
+  return files;
+}
+function excelXmlDocMobile(source){
+  const doc=new DOMParser().parseFromString(source,'application/xml');
+  if(doc.getElementsByTagName('parsererror').length)throw new Error('تعذر تحليل محتوى ملف Excel.');
+  return doc;
+}
+function excelColumnIndexMobile(reference){
+  const letters=String(reference||'').match(/^[A-Z]+/i)?.[0]?.toUpperCase()||'A';
+  let value=0;for(const ch of letters)value=value*26+ch.charCodeAt(0)-64;
+  return value-1;
+}
+async function readXlsxRowsMobile(file){
+  const files=await readXlsxEntriesMobile(file);
+  const workbook=excelXmlDocMobile(files.get('xl/workbook.xml'));
+  const relationships=excelXmlDocMobile(files.get('xl/_rels/workbook.xml.rels'));
+  const sheet=workbook.getElementsByTagNameNS('*','sheet')[0];
+  if(!sheet)throw new Error('ملف Excel لا يحتوي على ورقة بيانات.');
+  const relationId=sheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||sheet.getAttribute('r:id');
+  const relation=[...relationships.getElementsByTagNameNS('*','Relationship')].find(item=>item.getAttribute('Id')===relationId);
+  if(!relation)throw new Error('تعذر تحديد ورقة البيانات داخل ملف Excel.');
+  let target=String(relation.getAttribute('Target')||'');
+  if(target.startsWith('/'))target=target.slice(1);else if(!target.startsWith('xl/'))target='xl/'+target;
+  const sheetXml=files.get(target);
+  if(!sheetXml)throw new Error('ورقة البيانات المطلوبة غير موجودة داخل الملف.');
+  const shared=[];
+  if(files.has('xl/sharedStrings.xml')){
+    const sharedDoc=excelXmlDocMobile(files.get('xl/sharedStrings.xml'));
+    for(const item of sharedDoc.getElementsByTagNameNS('*','si')){
+      shared.push([...item.getElementsByTagNameNS('*','t')].map(node=>node.textContent||'').join(''));
+    }
+  }
+  const doc=excelXmlDocMobile(sheetXml),rows=[];
+  for(const rowNode of doc.getElementsByTagNameNS('*','row')){
+    const row=[];
+    for(const cellNode of rowNode.getElementsByTagNameNS('*','c')){
+      const index=excelColumnIndexMobile(cellNode.getAttribute('r'));
+      const type=cellNode.getAttribute('t');
+      let value='';
+      if(type==='inlineStr')value=[...cellNode.getElementsByTagNameNS('*','t')].map(node=>node.textContent||'').join('');
+      else{
+        const node=cellNode.getElementsByTagNameNS('*','v')[0];
+        value=node?.textContent||'';
+        if(type==='s')value=shared[Number(value)]??'';
+        else if(type==='b')value=value==='1'?'TRUE':'FALSE';
+      }
+      row[index]=String(value??'');
+    }
+    rows.push(row.map(value=>value??''));
+  }
+  return rows;
+}
+function normalizeImportHeaderMobile(value){
+  return String(value??'').normalize('NFKD').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').toLocaleLowerCase('ar').replace(/[^\p{L}\p{N}]/gu,'');
+}
+function parseImportNumberMobile(value,label,row,errors){
+  if(value===undefined||value===null||String(value).trim()==='')return 0;
+  const normalized=String(value).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٬،]/g,'.').replace(/,/g,'.').trim();
+  const number=Number(normalized);
+  if(!Number.isFinite(number)||number<0)errors.push(`${label} غير صالح`);
+  return Number.isFinite(number)&&number>=0?number:0;
+}
+async function buildExcelImportPreviewMobile(file){
+  const rows=await readXlsxRowsMobile(file);
+  if(!rows.length)throw new Error('ملف Excel فارغ.');
+  const aliases={
+    name:['اسمالسلعة','اسمالسلعه','اسم المنتج','اسمالمنتج','السلعة','السلعه','المنتج','name','productname','product'],
+    barcode:['الباركودالرئيسي','الباركود','barcode','mainbarcode','code'],
+    additional:['الباركوداتالاضافية','باركوداتاضافية','additionalbarcodes','barcodes'],
+    category:['التصنيف','الصنف','category'],
+    unit:['الوحدة','unit'],
+    purchase:['سعرالشراء','سعرالتكلفة','purchaseprice','cost'],
+    price:['سعرالبيع','السعر','saleprice','price'],
+    stock:['المخزونالحالي','المخزون','الكمية','stock','currentstock'],
+    minimum:['الحدالادنى','minimumstock','minstock']
+  };
+  const headerAt=rows.slice(0,12).reduce((best,row,index)=>{
+    const normalized=row.map(normalizeImportHeaderMobile);
+    const score=Object.values(aliases).filter(values=>normalized.some(cell=>values.some(alias=>normalizeImportHeaderMobile(alias)===cell))).length;
+    return score>(best.score??0)?{index,score}:best;
+  },{index:-1,score:0});
+  if(headerAt.index<0||headerAt.score<3)throw new Error('لم أتعرف على عناوين الأعمدة. استخدم ملف تصدير السلع من التطبيق ثم عدّل بياناته.');
+  const headers=rows[headerAt.index].map(normalizeImportHeaderMobile),columns={};
+  for(const [key,values] of Object.entries(aliases))columns[key]=headers.findIndex(cell=>values.some(alias=>normalizeImportHeaderMobile(alias)===cell));
+  if(columns.name<0)throw new Error('عمود اسم السلعة مطلوب في ملف Excel.');
+  await loadCatalogs().catch(()=>{});
+  const dataRows=rows.slice(headerAt.index+1).filter(row=>row.some(value=>String(value??'').trim()!==''));
+  const seenBarcodes=new Set(),items=[],errors=[],preview=[];
+  const matchName=(list,value)=>{const normalized=normalizeImportHeaderMobile(value);return normalized?(list||[]).find(item=>normalizeImportHeaderMobile(item.name)===normalized):null;};
+  for(let index=0;index<dataRows.length;index++){
+    const row=dataRows[index],line=headerAt.index+index+2,rowErrors=[];
+    const value=key=>columns[key]>=0?String(row[columns[key]]??'').trim():'';
+    const name=value('name'),barcode=value('barcode');
+    if(!name)rowErrors.push('اسم السلعة مطلوب');
+    if(barcode&&seenBarcodes.has(barcode))rowErrors.push('الباركود مكرر داخل الملف');
+    if(barcode)seenBarcodes.add(barcode);
+    const purchase=parseImportNumberMobile(value('purchase'),'سعر الشراء',line,rowErrors);
+    const price=parseImportNumberMobile(value('price'),'سعر البيع',line,rowErrors);
+    const stock=parseImportNumberMobile(value('stock'),'المخزون',line,rowErrors);
+    const minimum=parseImportNumberMobile(value('minimum'),'الحد الأدنى',line,rowErrors);
+    const additional=value('additional').split(/[\n,;؛]+/).map(code=>code.trim()).filter(Boolean);
+    const allCodes=[...new Set([barcode,...additional].filter(Boolean))];
+    let existing=null;
+    if(allCodes.length){
+      const matches=(state.products||[]).filter(product=>[product.barcode,...(Array.isArray(product.barcodes)?product.barcodes:[])].filter(Boolean).some(code=>allCodes.includes(String(code))));
+      if(matches.length>1)rowErrors.push('الباركود يطابق أكثر من سلعة موجودة');
+      else existing=matches[0]||null;
+    }
+    const category=columns.category>=0?matchName(state.categories,value('category')):null;
+    const unit=columns.unit>=0?matchName(state.units,value('unit')):null;
+    if(rowErrors.length)errors.push({row:line,errors:rowErrors});
+    const item={row:line,name,barcode:barcode||null,additionalBarcodes:additional,category:value('category'),unit:value('unit'),purchase,price,stock,minimum,categoryId:category?.id||null,unitId:unit?.id||null,existingId:existing?.id||null,existingName:existing?.name||'',hasStock:columns.stock>=0,hasMinimum:columns.minimum>=0,hasPurchase:columns.purchase>=0,hasPrice:columns.price>=0,hasCategory:columns.category>=0,hasUnit:columns.unit>=0,valid:rowErrors.length===0};
+    items.push(item);
+    if(preview.length<20)preview.push(item);
+  }
+  return {rows:dataRows.length,validRows:items.filter(item=>item.valid).length,errorCount:errors.length,errors,preview,items};
+}
 async function chooseExcel(file){
   if(!file)return;
   selectedExcelBase64='';latestExcelPreview=null;
   $('excelPreview').textContent='';$('excelPreviewDetails')?.replaceChildren();
   if(!/\.xlsx$/i.test(file.name))return setStatus('اختر ملف Excel بصيغة XLSX.','error');
   try{
-    setStatus('جارٍ قراءة ملف Excel…');
-    selectedExcelBase64=await fileToBase64(file);
-    $('excelFileName').textContent=file.name;
-    const preview=await api('/import/xlsx/preview',{method:'POST',body:JSON.stringify({base64:selectedExcelBase64})});
+    setStatus('جارٍ قراءة ملف Excel على الهاتف…');
+    const preview=await buildExcelImportPreviewMobile(file);
     latestExcelPreview=preview;
+    $('excelFileName').textContent=file.name;
     $('excelPreview').textContent=`المعاينة: ${preview.rows} صف · ${preview.validRows} صالح · ${preview.errorCount} أخطاء`;
     renderExcelPreviewMobile(preview);
-    // مطابقة لسلوك الكمبيوتر: لا يبدأ الاستيراد الجزئي إذا احتوى الملف على أخطاء.
-    // The same import button remains available to choose another file or import a valid preview.
-    if(preview.errorCount) setStatus(`المعاينة اكتملت: ${preview.errorCount} صف به أخطاء. نزّل تقرير الأخطاء وصحح الملف قبل الاستيراد.`,'warn');
+    if(preview.errorCount)setStatus(`المعاينة اكتملت: ${preview.errorCount} صف به أخطاء. نزّل تقرير الأخطاء وصحح الملف قبل الاستيراد.`,'warn');
     else setStatus(`المعاينة جاهزة: ${preview.validRows} صف صالح ويمكن استيرادها.`,'ok');
-  }catch(e){selectedExcelBase64='';latestExcelPreview=null;setStatus(e.message,'error')}
+  }catch(error){selectedExcelBase64='';latestExcelPreview=null;setStatus(error?.message||'تعذر قراءة ملف Excel.','error')}
 }
 async function importExcel(){
-  if(!selectedExcelBase64||!latestExcelPreview){$('excelFile').click();return;}
-  if(Number(latestExcelPreview.errorCount||0)>0)return setStatus('لا يمكن الاستيراد قبل تصحيح أخطاء الملف وإعادة المعاينة.','error');
-  if(!confirm('استيراد ملف Excel الآن؟ سيتم تحديث السلع المطابقة للباركود وإضافة السلع الجديدة.'))return;
+  const preview=latestExcelPreview;
+  if(!preview){$('excelFile').click();return;}
+  if(Number(preview.errorCount||0)>0)return setStatus('لا يمكن الاستيراد قبل تصحيح أخطاء الملف وإعادة المعاينة.','error');
+  if(!preview.items?.length)return setStatus('لا توجد صفوف صالحة للاستيراد.','warn');
+  const creates=preview.items.filter(item=>!item.existingId).length,updates=preview.items.length-creates;
+  if(creates&&!can('products.create'))return setStatus('لا تملك صلاحية إضافة السلع.','warn');
+  if(updates&&!can('products.update'))return setStatus('لا تملك صلاحية تعديل السلع.','warn');
+  if(!confirm(`استيراد ${preview.items.length} سلعة؟ سيتم تحديث ${updates} مطابقة للباركود وإضافة ${creates} جديدة.`))return;
   try{
-    $('excelImportBtn').disabled=true;setStatus('جارٍ استيراد Excel…');
-    const result=await api('/import/xlsx',{method:'POST',body:JSON.stringify({base64:selectedExcelBase64})});
-    $('excelPreview').textContent=`تم الاستيراد: ${result.created} جديدة · ${result.updated} محدثة · ${result.skipped} متجاوزة`;
+    $('excelImportBtn').disabled=true;setStatus('جارٍ تجهيز عمليات استيراد السلع…');
+    let created=0,updated=0;
+    for(const item of preview.items){
+      const existing=item.existingId?(state.products||[]).find(product=>String(product.id)===String(item.existingId)):null;
+      const categoryId=item.hasCategory?item.categoryId:(existing?.category_id||null);
+      const unitId=item.hasUnit?item.unitId:(existing?.unit_id||null);
+      const purchasePrice=item.hasPurchase?item.purchase:Number(existing?.purchase_price||0);
+      const salePrice=item.hasPrice?item.price:Number(existing?.sale_price||0);
+      const stock=item.hasStock?item.stock:Number(existing?.current_stock||0);
+      const minimumStock=item.hasMinimum?item.minimum:Number(existing?.minimum_stock||0);
+      const barcode=item.barcode||existing?.barcode||null;
+      const barcodes=[...new Set([barcode,...(item.additionalBarcodes||[]),...(existing?.barcodes||[])].filter(Boolean).map(String))];
+      const payload={id:String(existing?.id||uid()),name:item.name,barcode,barcodes,categoryId,unitId,purchasePrice,salePrice,stock,minimumStock,active:true,keepStock:false};
+      if(existing){
+        await enqueue('product_update',payload);
+        const updatedProduct={...existing,...payload,current_stock:stock,purchase_price:purchasePrice,sale_price:salePrice,minimum_stock:minimumStock,category_id:categoryId,unit_id:unitId,local_pending:true,relay_pending:true,updated_at:new Date().toISOString()};
+        state.products=state.products.map(product=>String(product.id)===String(existing.id)?updatedProduct:product);
+        await put('products',updatedProduct);updated++;
+      }else{
+        if(stock>0)payload.openingStockMovementId=uid();
+        await enqueue('product',payload);
+        const product={...payload,current_stock:stock,purchase_price:purchasePrice,sale_price:salePrice,minimum_stock:minimumStock,category_id:categoryId,unit_id:unitId,category:item.category,unit:item.unit,local_pending:true,relay_pending:true};
+        state.products=[product,...state.products];await put('products',product);created++;
+      }
+    }
+    await syncQueue(true);
+    $('excelPreview').textContent=`تم تجهيز الاستيراد: ${created} جديدة · ${updated} محدثة · محفوظة في طابور المزامنة.`;
     $('excelPreviewDetails')?.replaceChildren();
-    setStatus('تم الاستيراد بنجاح','ok',{action:true});
-    selectedExcelBase64='';latestExcelPreview=null;$('excelFile').value='';$('excelImportBtn').disabled=false;
-    await bootstrap(true,true);renderAll();
-  }catch(e){$('excelImportBtn').disabled=false;setStatus(e.message,'error')}
+    setStatus(`تم حفظ ${created+updated} عملية استيراد محلياً وستتم مزامنتها تلقائياً.`,'ok',{action:true});
+    latestExcelPreview=null;selectedExcelBase64='';$('excelFile').value='';$('excelImportBtn').disabled=false;
+    renderAll();
+  }catch(error){$('excelImportBtn').disabled=false;setStatus(error?.message||'تعذر استيراد السلع.','error')}
 }
 
 let salesManagementPeriod='all';
