@@ -88,6 +88,13 @@ test('relay pull scopes cursors to account permissions and replays from a coordi
   assert.match(activity, /if \(scopeChanged\)[\s\S]*?KEY_INBOX/);
 });
 
+test('native inbox import never applies events before the current permission scope is checked', () => {
+  const importer = source.slice(source.indexOf('async function importNativeRelayInbox(){'), source.indexOf('async function markRelayOperationPending'));
+  assert.doesNotMatch(importer, /applyPendingRelayInbox/);
+  assert.match(source, /await importNativeRelayInbox\(\);[\s\S]*?const response=await fetch\(auth\.relayUrl/);
+  assert.match(source, /const applied=await applyPendingRelayInbox\(200\)/);
+});
+
 test('relay cursor persistence retains the store identity for subsequent pull validation', () => {
   assert.match(source, /meta\.put\(\{id:RELAY_CURSOR_META_ID,sequence:relaySnapshot\.sequence,storeId:String\(relaySnapshot\.storeId\)/);
   assert.match(source, /window\.AndroidAuth\?\.saveRelayCursor\?\.\(String\(relaySnapshot\.storeId\),Number\(relaySnapshot\.sequence\)\)/);
