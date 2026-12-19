@@ -4392,8 +4392,11 @@ async function buildExcelImportPreviewMobile(file){
     }
     const category=columns.category>=0?matchName(state.categories,value('category')):null;
     const unit=columns.unit>=0?matchName(state.units,value('unit')):null;
+    if(value('category')&&!category)rowErrors.push('التصنيف غير موجود في قائمة الأصناف');
+    if(value('unit')&&!unit)rowErrors.push('الوحدة غير موجودة في قائمة الوحدات');
+    for(const code of additional){if(seenBarcodes.has(code))rowErrors.push('باركود إضافي مكرر داخل الملف');seenBarcodes.add(code);}
     if(rowErrors.length)errors.push({row:line,errors:rowErrors});
-    const item={row:line,name,barcode:barcode||null,additionalBarcodes:additional,category:value('category'),unit:value('unit'),purchase,price,stock,minimum,categoryId:category?.id||null,unitId:unit?.id||null,existingId:existing?.id||null,existingName:existing?.name||'',hasStock:columns.stock>=0,hasMinimum:columns.minimum>=0,hasPurchase:columns.purchase>=0,hasPrice:columns.price>=0,hasCategory:columns.category>=0,hasUnit:columns.unit>=0,valid:rowErrors.length===0};
+    const item={row:line,name,barcode:barcode||null,additionalBarcodes:additional,category:value('category'),unit:value('unit'),purchase,price,stock,minimum,categoryId:category?.id||null,unitId:unit?.id||null,existingId:existing?.id||null,existingName:existing?.name||'',hasStock:columns.stock>=0,hasMinimum:columns.minimum>=0,hasPurchase:columns.purchase>=0,hasPrice:columns.price>=0,hasCategory:columns.category>=0&&Boolean(value('category')),hasUnit:columns.unit>=0&&Boolean(value('unit')),valid:rowErrors.length===0};
     items.push(item);
     if(preview.length<20)preview.push(item);
   }
@@ -4437,7 +4440,7 @@ async function importExcel(){
       const minimumStock=item.hasMinimum?item.minimum:Number(existing?.minimum_stock||0);
       const barcode=item.barcode||existing?.barcode||null;
       const barcodes=[...new Set([barcode,...(item.additionalBarcodes||[]),...(existing?.barcodes||[])].filter(Boolean).map(String))];
-      const payload={id:String(existing?.id||uid()),name:item.name,barcode,barcodes,categoryId,unitId,purchasePrice,salePrice,stock,minimumStock,active:true,keepStock:false};
+      const payload={id:String(existing?.id||uid()),name:item.name,barcode,barcodes,categoryId,unitId,purchasePrice,salePrice,stock,minimumStock,active:true,keepStock:Boolean(existing&&!item.hasStock)};
       if(existing){
         await enqueue('product_update',payload);
         const updatedProduct={...existing,...payload,current_stock:stock,purchase_price:purchasePrice,sale_price:salePrice,minimum_stock:minimumStock,category_id:categoryId,unit_id:unitId,local_pending:true,relay_pending:true,updated_at:new Date().toISOString()};
