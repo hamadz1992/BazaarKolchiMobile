@@ -4806,6 +4806,8 @@ function handlePrintLogoMobile(file){
 async function approveCloudInstallationRekey(){
  const input=$('cloudRekeyCode'),status=$('cloudRekeyStatus'),button=$('approveCloudRekeyBtn');
  const code=String(input?.value||'').replace(/\D/g,'');
+ const ownerConfirm=$('cloudRekeyOwnerConfirm');
+ if(!ownerConfirm?.checked){if(status)status.textContent='أكد أولاً أنك بدأت الطلب من جهاز Windows الذي تملكه.';return;}
  if(code.length!==8){if(status)status.textContent='أدخل الرمز المكوّن من 8 أرقام.';return;}
  if(connectionMode()!=='cloud'){if(status)status.textContent='يجب أن يكون الهاتف متصلاً بالسحابة للموافقة.';return;}
  if(button)button.disabled=true;
@@ -4813,6 +4815,7 @@ async function approveCloudInstallationRekey(){
  try{
   await api('/mobile/installation-rekey/approve',{method:'POST',body:JSON.stringify({code}),preserveConnection:true,timeoutMs:20000});
   if(input)input.value='';
+  if(ownerConfirm)ownerConfirm.checked=false;
   if(status)status.textContent='تم اعتماد تثبيت Windows. ستعود مزامنة الكمبيوتر بعد إعادة المحاولة.';
   setStatus('تمت الموافقة على إعادة اعتماد Windows.','ok',{action:true});
  }catch(error){
