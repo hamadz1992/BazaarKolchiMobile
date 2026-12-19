@@ -241,6 +241,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     synchronized(QUEUE_LOCK) {
                         val currentScope = prefs.getString(KEY_CURSOR_SCOPE, "").orEmpty()
                         val currentCursor = prefs.getLong(KEY_CURSOR, 0L)
+                        if (currentScope != cursorScope && currentScope != responseScope) return@withContext Result.retry()
                         if (currentScope.isNotBlank() && currentScope != responseScope && !scopeChanged) return@withContext Result.retry()
                         val resetLocalScope = currentScope != responseScope && scopeChanged
                         val existing = if (resetLocalScope) JSONArray() else readProtectedArray(applicationContext, prefs, KEY_INBOX)
