@@ -337,8 +337,8 @@
     </section>
 
     <section id="permissionsScreen" class="screen" hidden>
-      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الصلاحيات</h2><p class="subtle">نفس صلاحيات الأدوار الموجودة في برنامج سطح المكتب</p></div><button id="refreshPermissionsBtn" class="iconBtn" type="button">↻</button></div>
-      <div class="card"><div class="permissionRoleTabs" id="permissionRoleTabs"><button class="active" data-permission-role="مدير" type="button">مدير</button><button data-permission-role="موظف" type="button">موظف</button><button data-permission-role="بائع" type="button">بائع</button></div><div class="permissionSummary"><span id="permissionRoleLabel">صلاحيات دور: مدير</span><b id="permissionCount">0 / 0</b></div><div id="permissionsList" class="permissionList"></div><button id="savePermissionsBtn" class="primary bigBtn" type="button">حفظ الصلاحيات</button></div>
+      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الصلاحيات</h2><p class="subtle">صلاحيات مستقلة لكل مستخدم حسب حساب الدخول</p></div><button id="refreshPermissionsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card"><div class="formStack"><label for="permissionUserSelect">المستخدم</label><select id="permissionUserSelect"></select></div><div class="permissionSummary"><span id="permissionRoleLabel">صلاحيات دور: مدير</span><b id="permissionCount">0 / 0</b></div><div id="permissionsList" class="permissionList"></div><button id="savePermissionsBtn" class="primary bigBtn" type="button">حفظ الصلاحيات</button></div>
     </section>
 
     <section id="expensesScreen" class="screen" hidden>
