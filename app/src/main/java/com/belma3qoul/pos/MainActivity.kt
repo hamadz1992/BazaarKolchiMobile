@@ -819,7 +819,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun getToken(): String = RelayCredentialStore.accessToken(this@MainActivity)
+        fun getToken(): String {
+            if (!isTrustedOfflineCryptoCall()) return ""
+            return RelayCredentialStore.accessToken(this@MainActivity)
+        }
 
         @JavascriptInterface
         fun recordDiagnosticError(type: String, message: String, section: String, operation: String) {
@@ -899,6 +902,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun saveRelayCredentials(token: String, relayUrl: String, expiresAt: String, refreshToken: String, storeId: String, deviceId: String, userId: String) {
+            if (!isTrustedOfflineCryptoCall()) return
             if (token.isBlank() || token.length > 8192 || expiresAt.isBlank() || refreshToken.isBlank() || refreshToken.length > 128) return
             if (!RelayCredentialStore.isAllowedRelayUrl(relayUrl)) return
             val credentialSaved = RelayCredentialStore.save(this@MainActivity, token, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId)
@@ -917,6 +921,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getRelayCredentials(): String {
+            if (!isTrustedOfflineCryptoCall()) return ""
             val credentials = RelayCredentialStore.read(this@MainActivity) ?: return ""
             credentials.remove("refreshToken")
             return credentials.toString()

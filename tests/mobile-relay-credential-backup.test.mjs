@@ -21,7 +21,7 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.match(credentialStore, /AndroidKeyStore/);
   assert.match(credentialStore, /fun accessToken\(context: Context\): String =\s*read\(context\)\?\.optString\("token"\)\.orEmpty\(\)/);
   assert.doesNotMatch(credentialStore, /putString\("token", token\)/);
-  assert.match(activity, /fun getToken\(\): String = RelayCredentialStore\.accessToken\(this@MainActivity\)/);
+  assert.match(activity, /fun getToken\(\): String \{\s*if \(!isTrustedOfflineCryptoCall\(\)\) return \"\"\s*return RelayCredentialStore\.accessToken\(this@MainActivity\)\s*\}/);
   assert.match(activity, /onCreate\(savedInstanceState: Bundle\?\)[\s\S]*?getSharedPreferences\("auth", MODE_PRIVATE\)\.edit\(\)\.remove\("token"\)/);
   assert.doesNotMatch(activity, /getSharedPreferences\("auth", MODE_PRIVATE\)\.edit\(\)\.putString\("token"/);
   assert.match(credentialStore, /AES\/GCM\/NoPadding/);
@@ -71,7 +71,7 @@ test('Android WebView reads bearer tokens from native storage without persisting
   assert.match(mobile, /localStorage\.removeItem\(TOKEN_KEY\)/);
   assert.doesNotMatch(mobile, /localStorage\.setItem\(TOKEN_KEY,\s*nativeToken\)/);
   assert.doesNotMatch(activity, /localStorage\.setItem\('bazaar_api_token'/);
-  assert.match(activity, /fun getToken\(\): String = RelayCredentialStore\.accessToken\(this@MainActivity\)/);
+  assert.match(activity, /fun getToken\(\): String \{\s*if \(!isTrustedOfflineCryptoCall\(\)\) return \"\"\s*return RelayCredentialStore\.accessToken\(this@MainActivity\)\s*\}/);
   assert.match(activity, /MIXED_CONTENT_NEVER_ALLOW/);
   assert.match(activity, /onReceivedSslError\([\s\S]*?handler\?\.cancel\(\)/);
 });
@@ -200,4 +200,17 @@ test('stale concurrent relay responses cannot erase a refreshed or newly logged-
 test('startup reads the device re-approval flag from relay-worker preferences', async () => {
   const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
   assert.match(activity, /getSharedPreferences\(RelaySyncWorker\.PREFS, MODE_PRIVATE\)[\s\S]{0,180}getBoolean\(RelaySyncWorker\.KEY_DEVICE_REAUTH_REQUIRED, false\)/);
+});
+
+test('sensitive WebView bridge functions reject calls from untrusted origins', async () => {
+  const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
+  const guarded = (name) => {
+    const start = activity.indexOf(`fun ${name}(`);
+    assert.ok(start >= 0, `${name} must exist`);
+    const body = activity.slice(start, start + 400);
+    assert.match(body, /if \(!isTrustedOfflineCryptoCall\(\)\) return/, `${name} must check the trusted origin first`);
+  };
+  guarded('getToken');
+  guarded('saveRelayCredentials');
+  guarded('getRelayCredentials');
 });
