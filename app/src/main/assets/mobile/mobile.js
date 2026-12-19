@@ -1906,7 +1906,7 @@ async function pullRelayInbox(){
 // are validated. Each cache mutation and inbox status transition commits in one
 // IndexedDB transaction. Missing dependencies or unsafe financial/stock deltas
 // remain conflicted until an operator reconciles the source records.
-const RELAY_APPLIER_STORES=['relayInbox','products','customers','expenses','sales','inventoryMovements','customerPayments','returns','debtors','catalog'];
+const RELAY_APPLIER_STORES=['relayInbox','products','customers','expenses','sales','inventoryMovements','customerPayments','returns','debtors','catalog','suppliers','supplierDebts','supplierPayments'];
 let relayApplyBusy=false;
 
 function relayEventPatch(event){
@@ -2048,6 +2048,29 @@ function relayEventPatch(event){
         !Number.isFinite(Number(item.refundTotal??item.refund_total??0))||Number(item.refundTotal??item.refund_total??0)<0)))
       return {error:'Product return contains an incomplete return or item snapshot.'};
     return {kind:'returns',returns:patches};
+  }
+  if(type==='supplier.created'){
+    const row=payload.supplier;
+    if(!row?.id||String(row.id)!==String(event?.entity_id||'')||!String(row.name||'').trim())
+      return {error:'Supplier event is missing its stable ID or name.'};
+    return {kind:'supplier-create',store:'suppliers',row:{
+      ...row,id:String(row.id),name:String(row.name).trim(),phone:row.phone||null,
+      active:row.active!==false,created_at:row.created_at||event.created_at||null,
+      updated_at:row.updated_at||event.created_at||null
+    }};
+  }
+  if(type==='supplier.debt.created'||type==='supplier.payment.created'){
+    const isDebt=type==='supplier.debt.created';
+    const source=isDebt?payload.debt:payload.payment;
+    const supplierId=String(payload.supplierId||'');
+    const amount=Number(source?.amount);
+    if(!source?.id||String(source.id)!==String(event?.entity_id||'')||!supplierId||
+       !Number.isFinite(amount)||amount<=0)
+      return {error:'Supplier ledger event has invalid IDs or amount.'};
+    return {kind:'supplier-entry',store:isDebt?'supplierDebts':'supplierPayments',
+      supplierId,row:{...source,id:String(source.id),supplier_id:supplierId,amount,
+        note:source.note||null,status:source.status||'active',
+        created_at:source.created_at||event.created_at||null}};
   }
   if(type.startsWith('customer_payment.')){
     const payment=payload.payment,customerId=payload.customerId;
@@ -2218,6 +2241,49 @@ async function applyOneRelayInboxEvent(event){
         };
         customerReq.onsuccess=()=>{customerRow=customerReq.result||null;settle();};
         paymentReq.onsuccess=()=>{oldPayment=paymentReq.result||null;settle();};
+        return;
+      }
+      if(patch.kind==='supplier-create'||patch.kind==='supplier-entry'){
+        const row=patch.row;
+        const existingReq=target.get(row.id);
+        existingReq.onsuccess=()=>{
+          const existing=existingReq.result||null;
+          const finishApplied=note=>{
+            inbox.put({...current,applyStatus:'applied',applyError:null,appliedAt:new Date().toISOString(),...(note?{applyNote:note}:{})});
+            outcome='applied';
+          };
+          if(patch.kind==='supplier-create'){
+            if(existing){
+              if(String(existing.name||'').trim()!==row.name||
+                 String(existing.phone||'')!==String(row.phone||'')){
+                inbox.put({...current,applyStatus:'conflict',applyError:'Supplier ID already exists with different identity data.',appliedAt:new Date().toISOString()});
+                outcome='conflict';return;
+              }
+              finishApplied('Supplier already exists with matching data.');return;
+            }
+            target.put(row);
+            finishApplied();return;
+          }
+          const supplierReq=tx.objectStore('suppliers').get(patch.supplierId);
+          supplierReq.onsuccess=()=>{
+            const supplier=supplierReq.result||null;
+            if(!supplier||supplier.active===false){
+              inbox.put({...current,applyStatus:'conflict',applyError:'Supplier ledger event references a supplier not present locally.',appliedAt:new Date().toISOString()});
+              outcome='conflict';return;
+            }
+            if(existing){
+              if(String(existing.supplier_id)!==patch.supplierId||
+                 Number(existing.amount)!==row.amount||
+                 String(existing.note||'')!==String(row.note||'')){
+                inbox.put({...current,applyStatus:'conflict',applyError:'Supplier ledger ID already exists with different financial data.',appliedAt:new Date().toISOString()});
+                outcome='conflict';return;
+              }
+              finishApplied('Supplier ledger entry already exists with matching data.');return;
+            }
+            target.put(row);
+            finishApplied();
+          };
+        };
         return;
       }
       if(patch.kind==='sale-cancel'){
@@ -2820,6 +2886,9 @@ async function applyPendingRelayInbox(limit=100){
       state.expenses=await all('expenses');
       state.sales=await all('sales');
       state.debtors=await all('debtors');
+      state.suppliers=await all('suppliers');
+      state.supplierDebts=await all('supplierDebts');
+      state.supplierPayments=await all('supplierPayments');
     }
     // A relay event may repeat what the snapshot already holds; re-download to reconcile.
     if(applied>0)lastSnapshotKey='';
