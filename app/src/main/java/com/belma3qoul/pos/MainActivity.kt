@@ -567,11 +567,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         setContentView(R.layout.login_screen)
-        findViewById<TextView>(R.id.login_version).text =
-            "الإصدار ${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE}"
-
-        val storeName = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.store_name_input)
-        storeName.setText(getSharedPreferences("cloud_store_identity", MODE_PRIVATE).getString("store_name", ""))
         val user = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.username_input)
         val pass = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
         val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.login_button)
@@ -651,11 +646,16 @@ class MainActivity : AppCompatActivity() {
         pairManual.setOnClickListener { askPairCodeManually() }
 
         btn.setOnClickListener {
-            val storeKey = storeName.text?.toString()?.trim() ?: ""
+            val storeKey = getSharedPreferences("cloud_store_identity", MODE_PRIVATE)
+                .getString("store_name", "").orEmpty().trim()
             val username = user.text?.toString()?.trim() ?: ""
             val password = pass.text?.toString() ?: ""
-            if (storeKey.length !in 2..120 || username.isBlank() || !Regex("^\\d{4,15}$").matches(password)) {
-                showStatus("أدخل اسم المحل الثابت واسم المستخدم وكلمة المرور الرقمية")
+            if (storeKey.length !in 2..120) {
+                showStatus("اربط الهاتف بالكمبيوتر عبر رمز QR أولاً لحفظ هوية المحل.")
+                return@setOnClickListener
+            }
+            if (username.isBlank() || !Regex("^\\d{4,15}$").matches(password)) {
+                showStatus("أدخل اسم المستخدم وكلمة المرور الرقمية")
                 return@setOnClickListener
             }
 
