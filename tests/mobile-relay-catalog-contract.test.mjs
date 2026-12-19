@@ -385,7 +385,7 @@ test('removed mobile backup, printing and barcode-label services stay absent whi
   assert.doesNotMatch(source, /\/backup|backupScreen|printScreen|printHtmlAsPdf|printInvoiceMobile|barcodeLabelsScreen|renderBarcodeLabelsMobile|copySelectedBarcode/);
   assert.match(source, /openBarcodeScanner/);
   assert.match(source, /productBarcodeScanBtn/);
-  assert.doesNotMatch(activity, /printHtmlAsPdf|activePdfPrint|android\\.print/);
+  assert.doesNotMatch(activity, /printHtmlAsPdf|activePdfPrint|android\.print/);
 });
 
 test('background refresh asks only for a newer snapshot', () => {
