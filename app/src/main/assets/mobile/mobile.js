@@ -1862,12 +1862,20 @@ async function pullRelayInbox(){
       const response=await fetch(auth.relayUrl,{
         method:'POST',cache:'no-store',
         headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},
-        body:JSON.stringify({action:'pull',after:cursor,limit:100})
+        body:JSON.stringify({action:'pull',after:cursor,limit:100,cursorScope:String(cursorRow?.cursorScope||'')})
       });
       const result=await response.json().catch(()=>null);
       if(!response.ok)throw new Error(result?.error||`Relay pull failed (${response.status}).`);
       if(!Array.isArray(result?.events)||!Number.isSafeInteger(result?.nextCursor)||
-          Number(result.nextCursor)<cursor)throw new Error('Relay returned an invalid event batch.');
+          !/^[0-9a-f]{64}$/i.test(String(result?.cursorScope||''))||
+          !Number.isSafeInteger(result?.cursorBaseSequence)||result.cursorBaseSequence<0||
+          typeof result?.scopeChanged!=='boolean')throw new Error('Relay returned an invalid event batch.');
+      if(result.scopeChanged){
+        cursor=Number(result.cursorBaseSequence);
+        await clear('relayInbox');
+        try{window.AndroidAuth?.saveRelayCursorScope?.(String(auth.storeId),cursor,String(result.cursorScope))}catch{}
+      }
+      if(Number(result.nextCursor)<cursor)throw new Error('Relay returned an invalid event cursor.');
       const events=result.events;
       let maxSequence=cursor;
       for(const event of events){
@@ -1888,8 +1896,8 @@ async function pullRelayInbox(){
       const nextCursor=Number(result.nextCursor);
       if(events.length&&maxSequence>nextCursor)throw new Error('Relay cursor precedes an event sequence.');
       if(events.length===100&&nextCursor<=cursor)throw new Error('Relay cursor did not advance.');
-      await put('meta',{id:RELAY_CURSOR_META_ID,sequence:nextCursor,storeId:String(auth.storeId),updatedAt:new Date().toISOString()});
-      try{window.AndroidAuth?.saveRelayCursor?.(String(auth.storeId),Number(nextCursor))}catch{}
+      await put('meta',{id:RELAY_CURSOR_META_ID,sequence:nextCursor,storeId:String(auth.storeId),cursorScope:String(result.cursorScope),updatedAt:new Date().toISOString()});
+      try{window.AndroidAuth?.saveRelayCursorScope?.(String(auth.storeId),Number(nextCursor),String(result.cursorScope))}catch{}
       cursor=nextCursor;
       if(events.length<100)break;
     }
