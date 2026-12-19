@@ -988,6 +988,28 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun saveRelayCursorScope(storeId: String, sequence: Long, scope: String) {
+            if (storeId.isBlank() || sequence < 0 || !scope.matches(Regex("^[0-9a-f]{64}$"))) return
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            val existingStore = prefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
+            if (existingStore.isNotBlank() && existingStore != storeId) return
+            synchronized(RelaySyncWorker.QUEUE_LOCK) {
+                val previousScope = prefs.getString(RelaySyncWorker.KEY_CURSOR_SCOPE, "").orEmpty()
+                val scopeChanged = previousScope != scope
+                val current = prefs.getLong(RelaySyncWorker.KEY_CURSOR, 0L)
+                val nextCursor = if (scopeChanged) sequence else maxOf(current, sequence)
+                val editor = prefs.edit().putLong(RelaySyncWorker.KEY_CURSOR, nextCursor)
+                    .putString(RelaySyncWorker.KEY_CURSOR_SCOPE, scope)
+                    .putBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, true)
+                if (scopeChanged) {
+                    val emptyInbox = RelaySyncWorker.protectedArrayValue(this@MainActivity, RelaySyncWorker.KEY_INBOX, org.json.JSONArray()) ?: return
+                    editor.putString(RelaySyncWorker.KEY_INBOX, emptyInbox)
+                }
+                editor.commit()
+            }
+        }
+
+        @JavascriptInterface
         fun takeRelayInbox(): String {
             val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
             synchronized(RelaySyncWorker.QUEUE_LOCK) {
