@@ -4723,7 +4723,7 @@ function renderPermissionsMobile(){
   if($('permissionsList'))$('permissionsList').innerHTML=permissionRows.map(p=>`<label class="permissionMobileRow"><span><b>${esc(p.description||p.code)}</b><small>${esc(p.code)}</small></span><input type="checkbox" data-permission-code="${esc(p.code)}" ${current.has(p.code)?'checked':''} ${!canManageUserPermissions()?'disabled':''}></label>`).join('')||'<p class="empty">لا توجد صلاحيات.</p>';
   const save=$('savePermissionsBtn');if(save)save.hidden=!canManageUserPermissions();
 }
-function canManageUserPermissions(){return (Array.isArray(state.user?.roles)&&state.user.roles.includes('مدير'))||state.user?.isStoreOwner===true;}
+function canManageUserPermissions(){const own=permissionUsers.find(u=>String(u.id)===String(state.user?.id||''));return (Array.isArray(own?.roles)&&own.roles.includes('مدير'))||own?.isStoreOwner===true;}
 async function savePermissionsMobile(){
   try{
     if(!canManageUserPermissions())throw new Error('لا تملك صلاحية إدارة المستخدمين.');
