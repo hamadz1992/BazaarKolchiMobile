@@ -58,7 +58,6 @@ body.nonHomeView .topbar{display:none!important}
 .invoiceScreen,.invoiceDetailScreen{min-height:100dvh;padding:0 14px 18px}.invoiceHeader,.invoiceDetailTop{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 16px;border-bottom:1px solid var(--line);margin-bottom:4px}.invoiceHeader h2,.invoiceDetailTop h2{margin:0;font-size:26px}.plainBack{border:0;background:transparent;min-width:42px;width:42px;padding:0;font-size:36px;line-height:1}.invoiceCountLabel{color:var(--muted);font-size:14px}.invoiceList{display:grid}.invoiceRow{display:grid;grid-template-columns:58px 1fr auto;align-items:center;gap:10px;min-height:102px;padding:13px 4px;border-bottom:1px solid var(--line)}.invoiceRow .viewInvoice{width:58px;height:58px;min-height:58px;border-radius:16px;background:#fff;font-size:25px}.invoiceMeta strong{display:block;font-size:17px}.invoiceMeta small{display:block;color:var(--muted);margin-top:5px}.invoiceAmount{font-size:18px;font-weight:900;white-space:nowrap}.invoicePaper{background:#fff;border:1px solid var(--line);border-radius:6px;padding:18px 16px;margin-top:12px;box-shadow:0 1px 3px rgba(15,23,42,.04)}.invoiceBrand{text-align:center;border-bottom:1px dashed #111;padding-bottom:12px}.invoiceBrand h1{font-size:24px;margin:0 0 4px;font-weight:900;color:#111}.invoiceBrand p{margin:0;color:#111;font-size:13px;font-weight:700}.invoiceInfo{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px;padding:13px 0;border-bottom:1px dashed #111;font-size:13px}.invoiceInfoRow{display:flex;justify-content:space-between;gap:10px}.invoiceInfoRow span{color:#222}.invoiceInfoRow b{font-size:14px;color:#111}.invoiceTable{width:100%;border-collapse:separate;border-spacing:0;margin:14px 0;font-size:12px;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden}.invoiceTable th,.invoiceTable td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line)}.invoiceTable th{background:#f5f7f9;font-weight:800}.invoiceTable th:first-child{border-radius:9px 0 0 9px}.invoiceTotals{border-top:1px dashed #aab2ba;padding-top:8px}.invoiceTotalRow{display:flex;justify-content:space-between;padding:5px 0}.invoiceTotalRow strong{font-size:16px}.invoiceThanks{text-align:center;padding:12px 0;color:#4b5563;font-size:12px}.invoiceBarcode{min-height:88px;margin:12px auto 4px;padding-top:10px;border-top:1px dashed #cbd3dc;display:flex;align-items:center;justify-content:center;background:#fff}.invoiceBarcodeSvg{display:block;width:96%;height:82px;max-width:560px;shape-rendering:crispEdges;background:#fff}.invoiceBarcodeSvg .barcodeBg{fill:#fff}.invoiceBarcodeSvg .barcodeBar{fill:#000}.invoiceActions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.invoiceActions .bigBtn{min-height:56px}
 .scannerModal{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:100;display:grid;place-items:center;padding:18px}.scannerModal[hidden]{display:none}.scannerPanel{width:min(100%,480px);background:#fff;border-radius:22px;padding:14px}.scannerHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.scannerHead strong{font-size:18px}.scannerHead button{border:0;font-size:28px;background:transparent}.scannerPanel video{display:block;width:100%;aspect-ratio:1/1;border-radius:16px;background:#111;object-fit:cover}
 @media(min-width:700px){.saleScreen,.invoiceScreen,.invoiceDetailScreen{padding:18px 20px}.posCheckout{position:sticky;bottom:18px}.invoicePaper{max-width:760px;margin-inline:auto}.invoiceActions{max-width:760px;margin-inline:auto}}
-@media print{body *{visibility:hidden!important}.invoicePaper,.invoicePaper *{visibility:visible!important}.invoicePaper{position:absolute;inset:0;width:100%;margin:0;border:0;box-shadow:none}.invoiceActions,.topbar,.bottomNav{display:none!important}}
 .paymentModal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:90;display:grid;place-items:end center;padding:12px}.paymentModal[hidden]{display:none}.paymentPanel{width:min(100%,620px);background:#fff;border-radius:24px;padding:16px;box-shadow:0 18px 50px rgba(15,23,42,.25)}
 
 /* POS search results: compact single-line product / price / availability */
@@ -221,15 +220,14 @@ textarea{min-height:88px;resize:vertical;font:inherit;border:1px solid #dce2e7;b
 .cartTabs{display:flex;gap:7px;overflow:auto;padding:8px 0;scrollbar-width:none}.cartTabs::-webkit-scrollbar{display:none}.cartTab{flex:1;min-width:82px;border:1px solid #dce3e8;background:#fff;border-radius:12px;padding:9px 8px;font:inherit;font-weight:800;color:#29445c}.cartTab.active{background:#17324d;color:#fff;border-color:#17324d}.cartTab b{display:block;font-size:11px;opacity:.8;margin-top:2px}.reportCustomRange{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.reportCustomRange label{font-size:12px;font-weight:700;color:#65727d}.reportCustomRange input{display:block;width:100%;margin-top:4px}.stagnantMobileRow{align-items:center}.stagnantMobileRow .smallAction{margin-inline-start:8px}.checkRow{display:flex;align-items:center;gap:8px;margin:12px 0;font-weight:700}.checkRow input{width:auto}
 
 /* v7 desktop parity: favorites, permissions, barcode labels */
-.favoriteStrip{padding:10px 12px;margin-bottom:10px}.favoriteStripHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.favoriteStripHead span{font-weight:800}.favoriteStripHead small{font-size:11px;color:var(--muted,#64748b)}.favoriteProducts{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}.favoriteProductChip{min-width:132px;border:1px solid #dbe4ef;background:#fff;border-radius:14px;padding:9px 10px;text-align:right;display:flex;flex-direction:column;gap:3px}.favoriteProductChip span{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.favoriteProductChip b{font-size:12px;color:#0f766e}.productResultRow{display:grid;grid-template-columns:1fr 42px;gap:6px;align-items:stretch}.favoriteToggle{border:1px solid #dbe4ef;border-radius:12px;background:#fff;color:#94a3b8;font-size:20px}.favoriteToggle.active{color:#f59e0b;background:#fff8e6;border-color:#f8cf72}.cartRemoveBtn{border:0;background:#fff1f2;color:#be123c;border-radius:10px;width:34px;height:34px;font-size:20px}.permissionRoleTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.permissionRoleTabs button{border:1px solid #dbe4ef;background:#f8fafc;border-radius:12px;padding:10px;font-weight:800}.permissionRoleTabs button.active{background:#0b1f3a;color:#fff;border-color:#0b1f3a}.permissionSummary{display:flex;justify-content:space-between;align-items:center;margin:8px 2px 12px}.permissionSummary span{font-weight:800}.permissionSummary b{font-size:12px;color:#64748b}.permissionList{display:flex;flex-direction:column;gap:7px;max-height:55vh;overflow:auto;margin-bottom:12px}.permissionMobileRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:12px;background:#fff}.permissionMobileRow span{display:flex;flex-direction:column;gap:2px}.permissionMobileRow small{font-size:10px;color:#64748b;direction:ltr;text-align:right}.permissionMobileRow input{width:20px;height:20px}.barcodeLabelCard{text-align:center}.barcodeLabelPreview{display:flex;justify-content:center;min-height:210px;align-items:center}.printLabel{width:min(100%,340px);background:#fff;border:1px dashed #94a3b8;border-radius:16px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:7px}.printLabel>strong{font-size:18px}.printLabel>em{font-style:normal;font-size:22px;font-weight:900;color:#0b1f3a}.printLabel>small{color:#64748b}.printLabel .productBarcodeSvg{width:100%;max-height:110px}.barcodeProductChoice.selected{outline:2px solid #1d4ed8;background:#eff6ff}.compactList .row{margin-bottom:6px}
+.favoriteStrip{padding:10px 12px;margin-bottom:10px}.favoriteStripHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.favoriteStripHead span{font-weight:800}.favoriteStripHead small{font-size:11px;color:var(--muted,#64748b)}.favoriteProducts{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}.favoriteProductChip{min-width:132px;border:1px solid #dbe4ef;background:#fff;border-radius:14px;padding:9px 10px;text-align:right;display:flex;flex-direction:column;gap:3px}.favoriteProductChip span{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.favoriteProductChip b{font-size:12px;color:#0f766e}.productResultRow{display:grid;grid-template-columns:1fr 42px;gap:6px;align-items:stretch}.favoriteToggle{border:1px solid #dbe4ef;border-radius:12px;background:#fff;color:#94a3b8;font-size:20px}.favoriteToggle.active{color:#f59e0b;background:#fff8e6;border-color:#f8cf72}.cartRemoveBtn{border:0;background:#fff1f2;color:#be123c;border-radius:10px;width:34px;height:34px;font-size:20px}.permissionRoleTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.permissionRoleTabs button{border:1px solid #dbe4ef;background:#f8fafc;border-radius:12px;padding:10px;font-weight:800}.permissionRoleTabs button.active{background:#0b1f3a;color:#fff;border-color:#0b1f3a}.permissionSummary{display:flex;justify-content:space-between;align-items:center;margin:8px 2px 12px}.permissionSummary span{font-weight:800}.permissionSummary b{font-size:12px;color:#64748b}.permissionList{display:flex;flex-direction:column;gap:7px;max-height:55vh;overflow:auto;margin-bottom:12px}.permissionMobileRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:12px;background:#fff}.permissionMobileRow span{display:flex;flex-direction:column;gap:2px}.permissionMobileRow small{font-size:10px;color:#64748b;direction:ltr;text-align:right}.permissionMobileRow input{width:20px;height:20px}.compactList .row{margin-bottom:6px}
 
 .invoiceDetailActions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}.invoiceDetailActions .smallAction{flex:1;min-width:72px}.dangerText{color:#b42318!important}.expenseMobileRow{grid-template-columns:1fr auto auto;align-items:center}
 
 .inventoryFilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:10px 0;direction:rtl}.inventoryFilters .invoiceFilter{min-width:0;width:100%;min-height:56px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;white-space:nowrap;overflow:hidden;text-overflow:clip}.inventoryFilterLabel{display:block;font-size:11px;line-height:1.2}.inventoryFilterCount{display:block;font-size:16px;line-height:1.1;font-weight:800}.warnText{color:#b7791f}.dangerText{color:#c53030}
 
 /* v11 desktop-parity utility screens */
-.printLabel{max-width:360px;margin:12px auto;padding:18px;text-align:center;background:#fff;border:1px dashed #cbd5e1;border-radius:16px;display:grid;gap:8px}.printLabel strong{font-size:18px}.printLabel em{font-style:normal;font-weight:800}.moreDrawerItem[hidden]{display:none!important}
-@media print{body *{visibility:hidden!important}.invoiceDetailCard,.invoiceDetailCard *,.printLabel,.printLabel *{visibility:visible!important}.invoiceDetailCard,.printLabel{position:absolute;left:0;top:0;width:100%;box-shadow:none!important}}
+.moreDrawerItem[hidden]{display:none!important}
 
 /* ===== Modern dashboard v14: single-screen desktop-style home ===== */
 html,body{overflow-x:hidden;overflow-y:auto}
@@ -772,27 +770,26 @@ body.nonHomeView .invoiceActions .bigBtn{min-height:44px!important}
 #productBarcodesExtra{width:100%;min-height:64px;resize:vertical}
 
 
-/* Phase 16: multiple automatic backup times and supplier balance filtering */
-.backupTimesList{display:grid;gap:8px}
-.backupTimeMobileRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;padding:9px;border:1px solid var(--line,#dce3eb);border-radius:12px;background:var(--surface-soft,#f8fafc)}
-.backupTimeMobileRow label{display:grid;gap:5px;font-size:12px;font-weight:700;color:var(--muted,#65758b)}
-.backupTimeMobileRow input{width:100%;min-width:0}
-.backupTimeMobileRow button{min-height:40px}
-.backupTimeMobileRow button:disabled{opacity:.45}
+/* Supplier balance filtering */
+
+
+
+
+
+
 #supplierSummary{line-height:1.9;padding:5px 0 10px;overflow-wrap:anywhere}
 #exportSuppliersBtn{width:100%;margin:8px 0}
 #supplierBalanceFilter{min-width:0}
 
-/* Phase 17 — mobile receipt customization */
-.printOptionsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;margin:12px 0}
-.printOptionsGrid .checkRow{margin:4px 0;min-width:0;font-size:12px}
-.printOptionsGrid .checkRow input{flex:none;width:19px;height:19px}
-.printLogoPreview{min-height:76px;display:grid;place-items:center;border:1px dashed var(--line);border-radius:14px;background:#fbfcfd;padding:8px}
-.printLogoPreview img{display:block;max-width:150px;max-height:70px;object-fit:contain}
+
+
+
+
+
+
 .invoiceShopLogo{display:block;max-width:110px;max-height:72px;object-fit:contain;margin:0 auto 8px}
 .invoiceBrand>small{display:block;font-size:11px;margin-top:4px;color:#222;white-space:pre-line}
 .invoiceBarcode>small{display:block;text-align:center;width:100%;font-size:10px;margin-bottom:3px}
-@media print{.invoiceDetailActions{display:none!important}.invoiceShopLogo{max-width:92px;max-height:60px}}
 
 
 /* Phase 18 — detailed zakat overview, eligibility and report actions */
@@ -812,7 +809,6 @@ body.nonHomeView .invoiceActions .bigBtn{min-height:44px!important}
 .zakatMobileResult strong{display:block;margin:8px 0;font-size:24px;color:#17643a}
 .zakatMobileResult p{margin:0;font-size:10px;color:#52705d}
 #zakatActions button{width:100%;min-width:0}
-@media print{body.printZakatMode *{visibility:hidden!important}body.printZakatMode #zakatScreen,body.printZakatMode #zakatScreen *{visibility:visible!important}body.printZakatMode #zakatScreen{position:absolute!important;inset:0!important;width:100%!important;height:auto!important;overflow:visible!important;background:#fff!important}body.printZakatMode #zakatScreen .sectionBar button,body.printZakatMode #zakatActions,body.printZakatMode #zakatScreen input,body.printZakatMode #zakatScreen .primary{display:none!important}body.printZakatMode #zakatScreen .card{break-inside:avoid;box-shadow:none!important;border:1px solid #ddd!important}}
 
 /* Phase 19: mobile user administration filters and pagination */
 .usersMobileSummary{font-size:12px;font-weight:800;color:var(--muted,#64748b);margin:0 0 10px;padding:9px 11px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:11px}
@@ -847,25 +843,6 @@ body.nonHomeView .invoiceActions .bigBtn{min-height:44px!important}
 .stocktakeMobileRow>span{min-width:0;flex:1}
 .stocktakeMobileRow small{display:block;white-space:normal;line-height:1.65;margin-top:5px}
 .stocktakeMobileRow>strong{white-space:nowrap;font-size:17px}
-@media print{
-  body.printStocktakeMode *{visibility:hidden!important}
-  body.printStocktakeMode #stocktakeScreen,
-  body.printStocktakeMode #stocktakeScreen *{visibility:visible!important}
-  body.printStocktakeMode #stocktakeScreen{display:block!important;position:absolute!important;inset:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;background:#fff!important;color:#111!important}
-  body.printStocktakeMode #stocktakeScreen .sectionBar button,
-  body.printStocktakeMode #stocktakeScreen .formStack>label,
-  body.printStocktakeMode #stocktakeScreen .formStack .grid2,
-  body.printStocktakeMode #stocktakeScreen #printStocktakeBtn,
-  body.printStocktakeMode #stocktakeScreen #stocktakeSearch{display:none!important}
-  body.printStocktakeMode #stocktakeScreen .card{border:0!important;box-shadow:none!important;padding:8px 0!important;margin:0!important}
-  body.printStocktakeMode #stocktakeScreen .sectionBar{margin-bottom:12px!important}
-  body.printStocktakeMode #stocktakeScreen #stocktakeRangeLabel,
-  body.printStocktakeMode #stocktakeScreen #stocktakeTotals{display:block!important;color:#111!important;font-size:12px!important;margin:6px 0!important}
-  body.printStocktakeMode #stocktakeScreen .stocktakeMobileRow{break-inside:avoid;border-bottom:1px solid #ddd!important;padding:8px 0!important}
-  body.printStocktakeMode #stocktakeScreen .stocktakeMobileRow small{color:#333!important}
-  body.printStocktakeMode .topbar,
-  body.printStocktakeMode .bottomNav{display:none!important}
-}
 
 /* Phase 23: product export and clear inventory status */
 .productExportBtn{width:100%;margin-top:9px}
@@ -913,18 +890,6 @@ body.nonHomeView .invoiceActions .bigBtn{min-height:44px!important}
 .desktopInvoiceFooter>div{overflow-wrap:anywhere}
 .desktopInvoiceThanks{display:flex;align-items:center;gap:7px;justify-content:center;font-size:11px;font-weight:900;margin-top:5px}
 .desktopInvoiceThanks:before,.desktopInvoiceThanks:after{content:"";height:1px;background:#111;flex:1}
-@media print{
-  @page{size:80mm auto;margin:0}
-  html,body{margin:0!important;padding:0!important;width:80mm!important;min-width:0!important;background:#fff!important;color:#111!important}
-  body.printInvoiceMode *{visibility:hidden!important}
-  body.printInvoiceMode #invoiceDetailScreen,body.printInvoiceMode #invoiceDetailScreen *{visibility:visible!important}
-  body.printInvoiceMode #invoiceDetailScreen{display:block!important;position:absolute!important;inset:0!important;width:80mm!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important}
-  body.printInvoiceMode #invoiceDetailScreen .invoiceDetailTop,body.printInvoiceMode #invoiceDetailScreen .invoiceActions,body.printInvoiceMode #invoiceDetailScreen .invoiceDetailActions{display:none!important}
-  body.printInvoiceMode #invoiceDetailCard{position:static!important;display:block!important;width:80mm!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;overflow:visible!important}
-  body.printInvoiceMode #invoiceDetailCard .desktopReceipt80{width:74mm!important;max-width:74mm!important;margin:0 auto!important;padding:2mm 0!important;box-shadow:none!important}
-  body.printInvoiceMode .desktopInvoiceTable thead{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  body.printInvoiceMode .desktopInvoiceTotals,body.printInvoiceMode .desktopInvoiceBarcodeWrap,body.printInvoiceMode .desktopInvoiceFooter{break-inside:avoid;page-break-inside:avoid}
-}
 
 /* Invoice lifecycle status: visible in preview and on printed receipts. */
 .desktopInvoiceStatus{display:flex;flex-direction:column;gap:3px;margin:5px 0;padding:6px 7px;border:1px solid #9ca3af;border-radius:5px;text-align:center;font-size:11px;line-height:1.5;break-inside:avoid}
@@ -934,7 +899,6 @@ body.nonHomeView .invoiceActions .bigBtn{min-height:44px!important}
 .desktopInvoiceStatus.partially_returned{border-color:#b54708;color:#93370d;background:#fffbeb}
 .desktopInvoiceStatus.completed{border-color:#15803d;color:#166534}
 .saleStatusText.cancelled{color:#b42318}.saleStatusText.returned,.saleStatusText.partially_returned{color:#b54708}.saleStatusText.completed{color:#15803d}
-@media print{.desktopInvoiceStatus{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 
 /* Phase 27: favorites controls on POS results and readable, paged stock history */
 .posSearchResults .productRow{display:grid;grid-template-columns:minmax(0,1fr) 42px;gap:6px;padding:0 8px 0 0;align-items:stretch}
@@ -1065,11 +1029,11 @@ body{background:#f7f3eb;padding-bottom:calc(78px + var(--safe))}
 #homeScreen .moduleCopy{min-width:0;display:flex;flex:1;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px}
 #homeScreen .homeModuleCard b{font-size:12px;line-height:1.3;font-weight:900;white-space:normal;max-width:100%;overflow:visible}
 #homeScreen .homeModuleCard small{font-size:8px;line-height:1.2;color:#7d8793;white-space:normal;max-width:100%;text-align:right}
-#homeScreen .homeModuleCard.backupWide{grid-column:1/-1;min-height:70px;justify-content:center}
-#homeScreen .homeModuleCard.backupWide .moduleIcon{width:58px;font-size:31px}
-#homeScreen .homeModuleCard.backupWide .moduleCopy{flex:0 1 auto;align-items:center}
-#homeScreen .homeModuleCard.backupWide b{font-size:17px}
-#homeScreen .homeModuleCard.backupWide small{font-size:10px}
+
+
+
+
+
 .bottomNav{position:fixed!important;left:50%!important;bottom:0!important;transform:translateX(-50%)!important;width:min(100%,780px)!important;height:76px!important;min-height:76px!important;z-index:60!important;display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));padding:7px 8px calc(7px + var(--safe))!important;border:1px solid #e5b642!important;border-bottom:0!important;border-radius:23px 23px 0 0!important;background:linear-gradient(110deg,#06274b,#031b37)!important;box-shadow:0 -5px 18px rgba(5,25,48,.2)!important}
 .bottomNav button{min-height:58px!important;border:0!important;border-radius:13px!important;background:transparent!important;color:#fff!important}
 .bottomNav button span{font-size:22px!important}

@@ -64,9 +64,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import android.net.wifi.WifiManager
-import android.print.PrintAttributes
-import android.print.PrintManager
-import android.print.PrintJob
 
 class MainActivity : AppCompatActivity() {
     private val deviceReauthReceiver = object : BroadcastReceiver() {
@@ -90,8 +87,6 @@ class MainActivity : AppCompatActivity() {
     private var nativeBarcodeScanner: NativeBarcodeScanner? = null
     private var pendingNativeNotification: Pair<String, String>? = null
     private var pendingExportBytes: ByteArray? = null
-    private var activePdfPrintWebView: WebView? = null
-    private var activePdfPrintJob: PrintJob? = null
 
     companion object {
         private const val PREFS = "connection"
@@ -1162,59 +1157,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun printHtmlAsPdf(fileName: String, html: String): Boolean {
-            if (html.length > 2_000_000) return false
-            val safeJobName = fileName.substringAfterLast('/').substringAfterLast('\\')
-                .replace(Regex("[^\\p{L}\\p{N}._ -]"), "_")
-                .substringBeforeLast('.')
-                .take(80)
-                .ifBlank { "Bazaar Report" }
-            runOnUiThread {
-                try {
-                    val previousJob = activePdfPrintJob
-                    if (previousJob != null && !previousJob.isCompleted && !previousJob.isCancelled && !previousJob.isFailed) {
-                        notifyWebFileAction("__nativePdfReady", false, "هناك عملية PDF مفتوحة بالفعل. أكملها أو ألغها أولاً.")
-                        return@runOnUiThread
-                    }
-                    activePdfPrintWebView?.apply {
-                        stopLoading()
-                        destroy()
-                    }
-                    activePdfPrintWebView = null
-                    activePdfPrintJob = null
-
-                    val printView = WebView(this@MainActivity)
-                    activePdfPrintWebView = printView
-                    printView.settings.javaScriptEnabled = false
-                    printView.settings.domStorageEnabled = false
-                    printView.settings.allowFileAccess = false
-                    printView.settings.allowContentAccess = false
-                    printView.webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView, url: String) {
-                            try {
-                                val printManager = getSystemService(Context.PRINT_SERVICE) as PrintManager
-                                val adapter = view.createPrintDocumentAdapter(safeJobName)
-                                val attributes = PrintAttributes.Builder()
-                                    .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-                                    .setResolution(PrintAttributes.Resolution("bazaar_pdf_300", "300 dpi", 300, 300))
-                                    .setMinMargins(PrintAttributes.Margins(250, 250, 250, 250))
-                                    .build()
-                                activePdfPrintJob = printManager.print(safeJobName, adapter, attributes)
-                                notifyWebFileAction("__nativePdfReady", true, "اختر «Save as PDF / حفظ كملف PDF» من قائمة الطباعة، ثم حدد مجلد الحفظ.")
-                            } catch (error: Exception) {
-                                notifyWebFileAction("__nativePdfReady", false, error.message ?: "تعذر فتح حفظ PDF")
-                            }
-                        }
-                    }
-                    printView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
-                } catch (error: Exception) {
-                    notifyWebFileAction("__nativePdfReady", false, error.message ?: "تعذر تجهيز ملف PDF")
-                }
-            }
-            return true
-        }
-
-        @JavascriptInterface
         fun shareFile(fileName: String, mimeType: String, base64Data: String): Boolean {
             return try {
                 if (base64Data.length > 28_000_000) return false
@@ -1683,11 +1625,6 @@ class MainActivity : AppCompatActivity() {
         nativeBarcodeScanner = null
         pendingCameraRequest?.deny()
         pendingCameraRequest = null
-        activePdfPrintWebView?.apply {
-            stopLoading()
-            destroy()
-        }
-        activePdfPrintWebView = null
         if (::webView.isInitialized && !webViewRetired) {
             webView.webChromeClient = null
             webView.stopLoading()

@@ -92,7 +92,7 @@
     <section id="invoiceDetailScreen" class="screen invoiceDetailScreen" hidden>
       <div class="invoiceDetailTop"><button id="invoiceDetailBackBtn" class="plainBack" type="button">‹</button><h2>تفاصيل الفاتورة</h2></div>
       <div id="invoiceDetailCard" class="invoicePaper"></div>
-      <div class="invoiceActions"><button id="printInvoiceBtn" class="primary bigBtn" type="button">🖨️ طباعة</button><button id="saveInvoicePdfBtn" class="bigBtn" type="button">حفظ PDF</button><button id="continueSaleBtn" class="bigBtn" type="button">متابعة بدون طباعة</button></div>
+      
     </section>
 
 
@@ -242,37 +242,6 @@
         <div id="inventoryHistoryList" class="list"></div><div id="inventoryHistoryPagination" class="inventoryHistoryPagination"></div>
       </div>
     </section>
-    <section id="printScreen" class="screen" hidden>
-      <div class="sectionBar"><div><span class="eyebrow">الأدوات</span><h2>الطباعة</h2><p class="subtle">طباعة الفواتير وملصقات الباركود من الهاتف.</p></div></div>
-      <div class="card"><div class="sectionTitle"><span class="sectionIcon">🖨</span><h3>الفواتير</h3></div><p class="subtle">افتح الفاتورة من المبيعات ثم اضغط طباعة، أو اطبع آخر فاتورة.</p><button id="printLatestInvoiceBtn" class="primary bigBtn" type="button">طباعة آخر فاتورة</button></div>
-      <div class="card"><div class="sectionTitle"><span class="sectionIcon">⚙</span><h3>تخصيص وصل البيع</h3></div>
-        <div class="formStack">
-          <label>اسم المحل<input id="printShopNameMobile" maxlength="120" placeholder="اسم المحل"></label>
-          <label>الوصف أسفل الاسم<input id="printShopSubtitleMobile" maxlength="120" placeholder="نقطة بيع"></label>
-          <label>العنوان<textarea id="printAddressMobile" rows="2" maxlength="500" placeholder="عنوان المحل"></textarea></label>
-          <label>الهاتف<input id="printPhoneMobile" maxlength="40" placeholder="رقم الهاتف"></label>
-          <label>نص أسفل الوصل<textarea id="printFooterMobile" rows="2" maxlength="500" placeholder="شكراً لتسوقكم معنا"></textarea></label>
-          <label>شعار المحل<input id="printLogoMobile" type="file" accept="image/png,image/jpeg,image/webp"></label>
-          <div id="printLogoPreviewMobile" class="printLogoPreview"><span class="subtle">لم يتم اختيار شعار.</span></div>
-          <button id="removePrintLogoMobile" class="secondaryAction" type="button">حذف الشعار الحالي</button>
-          <label>النص بجانب باركود الفاتورة<input id="printBarcodeTextMobile" maxlength="80" placeholder="رقم الفاتورة"></label>
-        </div>
-        <div class="printOptionsGrid">
-          <label class="checkRow"><input id="printShowLogoMobile" type="checkbox"> إظهار الشعار</label>
-          <label class="checkRow"><input id="printShowInvoiceMobile" type="checkbox"> رقم الفاتورة</label>
-          <label class="checkRow"><input id="printShowDateMobile" type="checkbox"> التاريخ</label>
-          <label class="checkRow"><input id="printShowItemsMobile" type="checkbox"> تفاصيل السلع</label>
-          <label class="checkRow"><input id="printShowDiscountMobile" type="checkbox"> الخصم</label>
-          <label class="checkRow"><input id="printShowPaidMobile" type="checkbox"> المدفوع</label>
-          <label class="checkRow"><input id="printShowChangeMobile" type="checkbox"> المتبقي</label>
-          <label class="checkRow"><input id="printBarcodeEnabledMobile" type="checkbox"> باركود الفاتورة</label>
-        </div>
-        <div class="grid2"><button id="savePrintSettingsMobile" class="primary bigBtn" type="button">حفظ إعدادات الوصل</button><button id="resetPrintSettingsMobile" class="secondaryAction" type="button">استعادة الافتراضي</button></div>
-        <p id="printSettingsStatusMobile" class="subtle" aria-live="polite"></p>
-        <p class="subtle">تُحفظ هذه الإعدادات في إعدادات المتجر المشتركة، وتؤثر على الوصل المطبوع من الهاتف. اختيار الطابعة وعدد النسخ يتم من نافذة الطباعة في Android.</p>
-      </div>
-      <div class="card"><div class="sectionTitle"><span class="sectionIcon">▥</span><h3>ملصقات الباركود</h3></div><p class="subtle">معاينة وطباعة ملصق السلعة.</p><button id="openBarcodeLabelsPrintBtn" class="primary bigBtn" type="button">فتح ملصقات الباركود</button></div>
-    </section>
     <section id="inventoryMovementsScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">المخزون</span><h2>حركات المخزون</h2><p class="subtle">آخر الحركات المسجلة في برنامج سطح المكتب</p></div><button id="refreshMovementsBtn" class="iconBtn" type="button">↻</button></div>
       <div class="card"><div class="sectionTitle"><span class="sectionIcon">↕</span><h3>آخر الحركات</h3></div><div class="grid2"><input id="inventoryMovementsSearch" type="search" placeholder="ابحث بالسلعة أو الباركود أو الملاحظة"><button id="exportInventoryMovementsBtn" class="secondaryAction" type="button">تصدير الحركات Excel</button></div><div class="grid2"><label class="fieldLabel">من تاريخ<input id="inventoryMovementsFrom" type="date"></label><label class="fieldLabel">إلى تاريخ<input id="inventoryMovementsTo" type="date"></label></div><p class="subtle">اترك التاريخين فارغين لعرض كل الحركات، أو حدّد فترة لعرض وتصدير حركاتها فقط.</p><p id="inventoryMovementsCount" class="subtle"></p><div id="inventoryMovementsList" class="list"></div><p class="subtle">يمكن تعديل مخزون أي سلعة من شاشة المخزون عبر زر «حركة».</p></div>
@@ -298,12 +267,6 @@
       </div>
     </section>
 
-    <section id="barcodeLabelsScreen" class="screen" hidden>
-      <div class="sectionBar"><div><span class="eyebrow">السلع</span><h2>الباركود والملصقات</h2><p class="subtle">معاينة باركود السلعة مثل برنامج سطح المكتب</p></div><button id="refreshBarcodeLabelsBtn" class="iconBtn" type="button">↻</button></div>
-      <div class="card"><input id="barcodeLabelSearch" placeholder="ابحث باسم السلعة أو الباركود"><div id="barcodeLabelProducts" class="list compactList"></div></div>
-      <div class="card barcodeLabelCard"><div class="sectionTitle"><span class="sectionIcon">▥</span><h3>معاينة الملصق</h3></div><div id="barcodeLabelPreview" class="barcodeLabelPreview"><p class="empty">اختر سلعة لمعاينة الباركود.</p></div><button id="copyBarcodeBtn" class="bigBtn" type="button">نسخ رقم الباركود</button></div>
-    </section>
-
     <section id="connectionScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الاتصال</h2><p class="subtle">اتصال الهاتف بالسحابة عبر Supabase</p></div><button id="refreshConnectionBtn" class="iconBtn" type="button">↻</button></div>
       <div class="card">
@@ -314,7 +277,7 @@
     </section>
 
     <section id="settingsScreen" class="screen" hidden>
-      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الإعدادات</h2><p class="subtle">إعدادات المحل والفواتير والمخزون الراكد</p></div><button id="refreshSettingsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الإعدادات</h2><p class="subtle">إعدادات المحل والمخزون الراكد</p></div><button id="refreshSettingsBtn" class="iconBtn" type="button">↻</button></div>
       <div class="card">
         <div class="sectionTitle"><span class="sectionIcon">👁️</span><h3>تخصيص واجهة الهاتف</h3></div>
         <p class="subtle">يمكنك إظهار أو إخفاء الأقسام التالية على هذا الهاتف فقط. لن تتغير إعدادات Windows أو البيانات.</p>
@@ -329,20 +292,20 @@
           <label class="checkRow"><input id="showMovementsModule" type="checkbox"> إظهار حركات المخزون</label>
           <label class="checkRow"><input id="showInventoryHistoryModule" type="checkbox"> إظهار سجل المخزون</label>
           <label class="checkRow"><input id="showCatalogModule" type="checkbox"> إظهار الأصناف والوحدات</label>
-          <label class="checkRow"><input id="showBarcodeLabelsModule" type="checkbox"> إظهار الباركود</label>
-          <label class="checkRow"><input id="showPrintModule" type="checkbox"> إظهار الطباعة</label>
+          
+          
           <label class="checkRow"><input id="showSettingsModule" type="checkbox"> إظهار الإعدادات</label>
           <label class="checkRow"><input id="showUsersModule" type="checkbox"> إظهار المستخدمين</label>
           <label class="checkRow"><input id="showPermissionsModule" type="checkbox"> إظهار الصلاحيات</label>
           <label class="checkRow"><input id="showZakatModule" type="checkbox"> إظهار الزكاة</label>
           <label class="checkRow"><input id="showStocktakeModule" type="checkbox"> إظهار الجرد</label>
           <label class="checkRow"><input id="showSuppliersModule" type="checkbox"> إظهار الموردين</label>
-          <label class="checkRow"><input id="showBackupModule" type="checkbox"> إظهار النسخ الاحتياطي</label>
+          
         </div>
         <button id="resetMobileModulesBtn" class="secondaryAction bigBtn" type="button">استعادة إظهار جميع الأقسام</button>
         <p id="mobileModulesStatus" class="subtle" aria-live="polite"></p>
       </div>
-      <div class="card"><h3>بيانات المحل</h3><div class="formStack"><input id="settingsShopName" placeholder="اسم المحل"><input id="settingsPhone" placeholder="الهاتف"><input id="settingsAddress" placeholder="العنوان"><input id="settingsCurrency" placeholder="العملة"><textarea id="settingsInvoiceFooter" placeholder="أسفل الفاتورة"></textarea><button id="saveSettingsBtn" class="primary bigBtn" type="button">حفظ إعدادات المحل</button></div></div>
+      <div class="card"><h3>بيانات المحل</h3><div class="formStack"><input id="settingsShopName" placeholder="اسم المحل"><input id="settingsPhone" placeholder="الهاتف"><input id="settingsAddress" placeholder="العنوان"><input id="settingsCurrency" placeholder="العملة"><button id="saveSettingsBtn" class="primary bigBtn" type="button">حفظ إعدادات المحل</button></div></div>
       <div class="card"><h3>المخزون الراكد</h3><div class="grid2"><input id="stagnantDays" type="number" min="30" placeholder="الأيام"><input id="stagnantProfit" type="number" min="0" placeholder="أقل ربح %"></div><div class="grid2"><input id="stagnantDiscount1" type="number" min="0" placeholder="خصم 1 %"><input id="stagnantDiscount2" type="number" min="0" placeholder="خصم 2 %"></div><input id="stagnantDiscount3" type="number" min="0" placeholder="خصم 3 %"><button id="saveStagnantBtn" class="primary bigBtn" type="button">حفظ إعدادات المخزون الراكد</button></div>
       <div class="card">
         <h3>إعادة اعتماد Windows</h3>
@@ -378,11 +341,6 @@
       <div class="card"><div class="permissionRoleTabs" id="permissionRoleTabs"><button class="active" data-permission-role="مدير" type="button">مدير</button><button data-permission-role="موظف" type="button">موظف</button><button data-permission-role="بائع" type="button">بائع</button></div><div class="permissionSummary"><span id="permissionRoleLabel">صلاحيات دور: مدير</span><b id="permissionCount">0 / 0</b></div><div id="permissionsList" class="permissionList"></div><button id="savePermissionsBtn" class="primary bigBtn" type="button">حفظ الصلاحيات</button></div>
     </section>
 
-    <section id="backupScreen" class="screen" hidden>
-      <div class="sectionBar"><div><span class="eyebrow">الحماية</span><h2>النسخ الاحتياطي</h2><p class="subtle">نسخ قاعدة البيانات على الكمبيوتر المتصل ببرنامج Bazaar</p></div><button id="refreshBackupBtn" class="iconBtn" type="button">↻</button></div>
-      <div class="card"><p class="subtle">النسخة الاحتياطية تُنشأ داخل مجلد النسخ على الكمبيوتر الذي يشغّل برنامج Bazaar. لا يتم رفع ملف إلى خدمة تخزين خارجية، ولا تُحفظ هذه النسخة تلقائياً على الهاتف.</p><button id="createBackupBtn" class="primary bigBtn" type="button">إنشاء نسخة على الكمبيوتر</button><p id="backupDirectory" class="subtle"></p><div id="backupList" class="list"></div></div><div class="card"><h3>النسخ التلقائي</h3><div class="formStack"><select id="backupFrequency"><option value="daily">يومي</option><option value="weekly">أسبوعي</option><option value="monthly">شهري</option></select><div id="backupTimesList" class="backupTimesList"></div><button id="addBackupTimeBtn" class="secondaryAction" type="button">＋ إضافة وقت آخر</button></div><label class="checkRow"><input id="backupAutoEnabled" type="checkbox"> تفعيل النسخ التلقائي</label><button id="saveBackupScheduleBtn" class="primary bigBtn" type="button">حفظ الجدولة</button><p id="backupScheduleStatus" class="subtle"></p></div>
-    </section>
-
     <section id="expensesScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">المالية</span><h2>المصاريف</h2><p class="subtle">تسجيل ومراجعة مصاريف المتجر</p></div></div>
       <div class="card moduleCard moduleExpenses"><div class="sectionTitle"><span class="sectionIcon">−</span><h3>إضافة مصروف</h3></div><div class="formStack"><input id="expenseDescription" placeholder="وصف المصروف"><select id="expenseCategory"><option value="عام">عام</option><option value="شراء">شراء</option><option value="نقل">نقل</option><option value="كهرباء">كهرباء</option><option value="إيجار">إيجار</option><option value="رواتب">رواتب</option><option value="أخرى">أخرى</option></select><input id="expenseAmount" type="number" step="1" inputmode="decimal" placeholder="المبلغ"><button id="expenseBtn" class="primary" type="button">حفظ المصروف</button></div></div>
@@ -401,7 +359,7 @@
 
     <section id="zakatScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">الحسابات</span><h2>حساب الزكاة</h2></div><button class="iconBtn" data-refresh-zakat type="button">↻</button></div>
-      <div class="card"><div id="zakatSummary" class="list">جارٍ تحميل بيانات الزكاة…</div><div id="zakatActions" class="grid2" style="margin-top:12px"><button id="exportZakatBtn" class="secondaryAction" type="button">تصدير تقرير Excel</button><button id="printZakatBtn" class="secondaryAction" type="button">طباعة / حفظ PDF</button></div></div>
+      <div class="card"><div id="zakatSummary" class="list">جارٍ تحميل بيانات الزكاة…</div><div id="zakatActions" class="grid2" style="margin-top:12px"><button id="exportZakatBtn" class="secondaryAction" type="button">تصدير تقرير Excel</button></div></div>
       <div class="card"><h3>إعدادات الزكاة</h3><div class="formStack"><label>النصاب بالدينار <input id="zakatNisab" type="number" min="0" step="0.01"></label><label>النسبة ٪ <input id="zakatRate" type="number" min="0" max="100" step="0.01"></label><label>مدة الحول بالأيام <input id="zakatHawl" type="number" min="1" step="1"></label><label>تاريخ بداية الحول <input id="zakatStart" type="date"></label><button id="saveZakatBtn" class="primary" type="button">حفظ الإعدادات</button></div></div>
     </section>
     <section id="stocktakeScreen" class="screen" hidden>
@@ -411,7 +369,6 @@
         <div id="stocktakeCustomDates" class="grid2" hidden><label>من تاريخ <input id="stocktakeFrom" type="date"></label><label>إلى تاريخ <input id="stocktakeTo" type="date"></label></div>
         <div id="stocktakeRangeLabel" class="subtle"></div>
         <div class="grid2"><button id="loadStocktakeBtn" class="primary" type="button">عرض الجرد</button><button id="exportStocktakeBtn" class="secondaryAction" type="button">تصدير Excel</button></div>
-        <button id="printStocktakeBtn" class="secondaryAction" type="button">طباعة / حفظ PDF</button>
         <div id="stocktakeTotals" class="subtle"></div>
       </div>
       <div class="card"><input id="stocktakeSearch" type="search" placeholder="بحث باسم السلعة أو الباركود"><div id="stocktakeList" class="list"></div></div>
@@ -435,15 +392,12 @@
         <button class="homeModuleCard" data-tab="inventoryMovementsScreen" type="button"><span class="moduleIcon">↕️</span><span class="moduleCopy"><b>حركات المخزون</b><small>الإدخال والإخراج</small></span></button>
         <button class="homeModuleCard" data-tab="inventoryHistoryScreen" type="button"><span class="moduleIcon">📁</span><span class="moduleCopy"><b>سجل المخزون</b><small>السجل التفصيلي</small></span></button>
         <button class="homeModuleCard" data-tab="catalogScreen" type="button"><span class="moduleIcon">🏷️</span><span class="moduleCopy"><b>الأصناف والوحدات</b><small>التصنيفات والوحدات</small></span></button>
-        <button class="homeModuleCard" data-tab="barcodeLabelsScreen" type="button"><span class="moduleIcon">▥</span><span class="moduleCopy"><b>الباركود</b><small>الملصقات والبحث</small></span></button>
-        <button class="homeModuleCard" data-tab="printScreen" type="button"><span class="moduleIcon">🖨️</span><span class="moduleCopy"><b>الطباعة</b><small>الفواتير والملصقات</small></span></button>
         <button class="homeModuleCard" data-tab="settingsScreen" type="button"><span class="moduleIcon">⚙️</span><span class="moduleCopy"><b>الإعدادات</b><small>المحل والفواتير</small></span></button>
         <button class="homeModuleCard" data-tab="usersScreen" type="button"><span class="moduleIcon">👤</span><span class="moduleCopy"><b>المستخدمون</b><small>حسابات المستخدمين</small></span></button>
         <button class="homeModuleCard" data-tab="permissionsScreen" type="button"><span class="moduleIcon">✓</span><span class="moduleCopy"><b>الصلاحيات</b><small>الأدوار والصلاحيات</small></span></button>
         <button class="homeModuleCard" data-tab="zakatScreen" type="button"><span class="moduleIcon">☪️</span><span class="moduleCopy"><b>الزكاة</b><small>النصاب والحول والحساب</small></span></button>
         <button class="homeModuleCard" data-tab="stocktakeScreen" type="button"><span class="moduleIcon">📋</span><span class="moduleCopy"><b>الجرد</b><small>قيمة وكميات المخزون</small></span></button>
         <button class="homeModuleCard" data-tab="suppliersScreen" type="button"><span class="moduleIcon">🚚</span><span class="moduleCopy"><b>الموردون</b><small>الديون والتسديدات</small></span></button>
-        <button class="homeModuleCard backupWide" data-tab="backupScreen" type="button"><span class="moduleIcon">☁️</span><span class="moduleCopy"><b>النسخ الاحتياطي</b><small>حماية البيانات</small></span></button>
       </div>
     </section>
   <div class="tawakkaltFooter">توكلت على الله</div>

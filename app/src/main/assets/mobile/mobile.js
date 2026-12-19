@@ -143,15 +143,12 @@ const MOBILE_MODULES=Object.freeze([
   ['movements','inventoryMovementsScreen','showMovementsModule'],
   ['inventoryHistory','inventoryHistoryScreen','showInventoryHistoryModule'],
   ['catalog','catalogScreen','showCatalogModule'],
-  ['barcodeLabels','barcodeLabelsScreen','showBarcodeLabelsModule'],
-  ['print','printScreen','showPrintModule'],
   ['settings','settingsScreen','showSettingsModule'],
   ['users','usersScreen','showUsersModule'],
   ['permissions','permissionsScreen','showPermissionsModule'],
   ['zakat','zakatScreen','showZakatModule'],
   ['stocktake','stocktakeScreen','showStocktakeModule'],
   ['suppliers','suppliersScreen','showSuppliersModule'],
-  ['backup','backupScreen','showBackupModule']
 ]);
 const MOBILE_MODULE_DEFAULTS=Object.freeze(Object.fromEntries(MOBILE_MODULES.map(([key])=>[key,true])));
 function mobileModuleVisibility(){
@@ -337,13 +334,12 @@ let fileActionsDialog=null;
 function ensureFileActionsDialog(){
   if(fileActionsDialog)return fileActionsDialog;
   const overlay=document.createElement('div');overlay.className='fileActionsOverlay';overlay.hidden=true;
-  overlay.innerHTML=`<section class="fileActionsDialog" role="dialog" aria-modal="true" aria-labelledby="fileActionsTitle"><h3 id="fileActionsTitle">ماذا تريد أن تفعل بالملف؟</h3><p id="fileActionsName" class="subtle"></p><div class="fileActionsButtons"><button type="button" class="primary" data-file-action="save">حفظ كملف Excel</button><button type="button" class="secondaryAction" data-file-action="pdf">حفظ كملف PDF</button><button type="button" class="secondaryAction" data-file-action="share">مشاركة ملف</button><button type="button" class="smallAction" data-file-action="cancel">إلغاء</button></div></section>`;
+  overlay.innerHTML=`<section class="fileActionsDialog" role="dialog" aria-modal="true" aria-labelledby="fileActionsTitle"><h3 id="fileActionsTitle">ماذا تريد أن تفعل بالملف؟</h3><p id="fileActionsName" class="subtle"></p><div class="fileActionsButtons"><button type="button" class="primary" data-file-action="save">حفظ كملف Excel</button><button type="button" class="secondaryAction" data-file-action="share">مشاركة ملف</button><button type="button" class="smallAction" data-file-action="cancel">إلغاء</button></div></section>`;
   overlay.addEventListener('click',event=>{
     if(event.target===overlay){pendingMobileExport=null;overlay.hidden=true;return;}
     const action=event.target.closest('[data-file-action]')?.dataset.fileAction;
     if(action==='save')void savePendingMobileExport();
     else if(action==='share')void sharePendingMobileExport();
-    else if(action==='pdf')void savePendingMobilePdf();
     else if(action==='cancel'){pendingMobileExport=null;overlay.hidden=true;}
   });
   document.body.append(overlay);fileActionsDialog=overlay;return overlay;
@@ -439,54 +435,6 @@ function deliverFileMobile(blob,fileName){
   const name=dialog.querySelector('#fileActionsName');if(name)name.textContent=pendingMobileExport.fileName;
   dialog.hidden=false;
 }
-function buildPdfHtmlMobile(item,rows){
-  const title=String(item?.fileName||'تقرير Bazaar').replace(/\.(xlsx|csv)$/i,'');
-  const maxCols=Math.max(1,...rows.map(row=>row.length));
-  const headerIndex=Math.max(0,rows.findIndex(row=>row.length===maxCols));
-  const preamble=rows.slice(0,headerIndex).filter(row=>row.some(value=>String(value??'').trim()));
-  const headers=rows[headerIndex]||Array.from({length:maxCols},(_,i)=>`عمود ${i+1}`);
-  const body=rows.slice(headerIndex+1);
-  const head=Array.from({length:maxCols},(_,i)=>`<th>${xlsxXmlEscapeMobile(headers[i]||`عمود ${i+1}`)}</th>`).join('');
-  const preambleHtml=preamble.map(row=>`<p class="reportMetaLine">${row.filter(v=>String(v??'').trim()).map(v=>xlsxXmlEscapeMobile(v)).join(' · ')}</p>`).join('');
-  const bodyHtml=body.map(row=>{
-    const nonEmpty=row.filter(value=>String(value??'').trim());
-    if(!nonEmpty.length)return '';
-    if(row.length<maxCols&&nonEmpty.length===1)return `<tr class="sectionRow"><td colspan="${maxCols}">${xlsxXmlEscapeMobile(nonEmpty[0])}</td></tr>`;
-    return `<tr>${Array.from({length:maxCols},(_,i)=>`<td>${xlsxXmlEscapeMobile(row[i]??'')}</td>`).join('')}</tr>`;
-  }).join('');
-  const generated=new Date().toLocaleString('ar-DZ');
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xlsxXmlEscapeMobile(title)}</title><style>
-    @page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}html,body{direction:rtl;font-family:Arial,"Noto Naskh Arabic",sans-serif;color:#17212b;background:#fff;margin:0;padding:0}h1{font-size:19px;margin:0 0 6px;text-align:center}.meta{font-size:10px;color:#536273;text-align:center;margin:0 0 10px}.reportMetaLine{font-size:10px;margin:3px 0;padding:3px 5px;background:#f8fafc;border-right:2px solid #9aa9b8}table{width:100%;border-collapse:collapse;table-layout:auto;font-size:9px;direction:rtl;margin-top:10px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{border:1px solid #d7dee7;padding:5px 6px;text-align:right;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf0f6;color:#17212b;font-weight:700}tbody tr:nth-child(even){background:#f8fafc}.sectionRow td{background:#edf2f7;font-weight:700;text-align:right}.footer{font-size:9px;color:#667085;text-align:center;margin-top:12px}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-    </style></head><body><h1>${xlsxXmlEscapeMobile(title)}</h1><p class="meta">تاريخ إنشاء التقرير: ${xlsxXmlEscapeMobile(generated)} · عدد الصفوف: ${body.length}</p>${preambleHtml}<table><thead><tr>${head}</tr></thead><tbody>${bodyHtml}</tbody></table><p class="footer">BazaarKolchiBelMa3qoul</p></body></html>`;
-}
-async function savePendingMobilePdf(){
-  const item=pendingMobileExport;if(!item)return;
-  const source=item.csvBlob||(item.blob?.type?.includes('csv')?item.blob:null);
-  if(!source)return setStatus('لا تتوفر بيانات التقرير اللازمة لإنشاء PDF. أعد تصدير التقرير ثم حاول مرة أخرى.','warn');
-  let printWindow=null;
-  try{
-    if(!window.AndroidAuth?.printHtmlAsPdf){
-      printWindow=window.open('','_blank');
-      if(!printWindow)throw new Error('اسمح بفتح نافذة الطباعة ثم أعد المحاولة.');
-    }
-    if(source.size>20*1024*1024)throw new Error('حجم التقرير كبير جداً لإنشاء PDF. قلّص الفترة أو عدد النتائج ثم أعد التصدير.');
-    const rows=csvParseMobile(await source.text());
-    if(!rows.length)throw new Error('لا توجد بيانات لإنشاء PDF.');
-    const html=buildPdfHtmlMobile(item,rows);
-    if(html.length>2_000_000)throw new Error('حجم تقرير PDF كبير جداً. قلّص عدد النتائج ثم أعد التصدير.');
-    if(window.AndroidAuth?.printHtmlAsPdf){
-      const accepted=window.AndroidAuth.printHtmlAsPdf(item.fileName||'تقرير',html);
-      if(!accepted)throw new Error('تعذر فتح نافذة حفظ PDF.');
-      ensureFileActionsDialog().hidden=true;pendingMobileExport=null;
-      setStatus('تم فتح نافذة PDF. اختر «Save as PDF / حفظ كملف PDF» ثم حدد مجلد الحفظ.','ok',{action:true});
-    }else{
-      printWindow.onload=()=>setTimeout(()=>{try{printWindow.focus();printWindow.print();}catch{}},250);
-      printWindow.document.open();printWindow.document.write(html);printWindow.document.close();
-      ensureFileActionsDialog().hidden=true;pendingMobileExport=null;
-      setStatus('اختر «حفظ كملف PDF» من نافذة الطباعة.','ok',{action:true});
-    }
-  }catch(error){if(printWindow&&!printWindow.closed)printWindow.close();setStatus(error?.message||'تعذر إنشاء ملف PDF.','error');}
-}
 function blobToBase64Mobile(blob){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();reader.onload=()=>{const value=String(reader.result||'');const comma=value.indexOf(',');resolve(comma>=0?value.slice(comma+1):'');};reader.onerror=()=>reject(reader.error||new Error('تعذرت قراءة الملف'));reader.readAsDataURL(blob);
@@ -545,7 +493,6 @@ async function sharePendingMobileExport(){
 }
 window.__nativeFileSaved=(success,message)=>setStatus(message|| (success?'تم حفظ الملف على الهاتف.':'لم يتم حفظ الملف.'),success?'ok':'warn',{action:!!success,autoHide:!success});
 window.__nativeFileShared=(success,message)=>setStatus(message|| (success?'تم فتح قائمة مشاركة الملف.':'تعذرت مشاركة الملف.'),success?'ok':'error',{action:!!success});
-window.__nativePdfReady=(success,message)=>setStatus(message|| (success?'تم فتح نافذة حفظ PDF.':'تعذر تجهيز PDF.'),success?'ok':'error',{action:!!success});
 const IN_APP_NOTIFICATIONS_KEY='bazaar_in_app_notifications_v1';
 function readInAppNotifications(){
   try{const rows=JSON.parse(localStorage.getItem(IN_APP_NOTIFICATIONS_KEY)||'[]');return Array.isArray(rows)?rows:[]}catch{return []}
@@ -3528,44 +3475,6 @@ function renderSales(){
 function openInvoiceList(){
   showScreen('todayInvoicesScreen');renderSales();
 }
-function code128Svg(value){
-  // Invoice barcode only: real Code 128-B, numeric payload, scanner-friendly.
-  // This is intentionally separate from product barcodes.
-  const clean=String(value??'').replace(/\D/g,'');
-  if(!clean)return '';
-  const patterns=[
-    '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
-    '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
-    '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
-    '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
-    '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
-    '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
-    '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
-    '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
-    '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
-    '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
-    '114131','311141','411131','211412','211214','211232','2331112'
-  ];
-  // Code 128-B ASCII values: space=0 ... underscore=95. Digits are ASCII 48..57.
-  const codes=[104,...clean.split('').map(ch=>48<=ch.charCodeAt(0)&&ch.charCodeAt(0)<=57?ch.charCodeAt(0)-32:0)];
-  let checksum=codes[0];
-  for(let i=1;i<codes.length;i++)checksum+=codes[i]*i;
-  checksum%=103;
-  codes.push(checksum,106);
-  const module=2.5, quiet=24, barHeight=96, top=4;
-  let x=quiet, bars='';
-  for(const code of codes){
-    const pat=patterns[code];
-    let black=true;
-    for(const n of pat){
-      const w=Number(n)*module;
-      if(black)bars+=`<rect class="barcodeBar" x="${x}" y="${top}" width="${w}" height="${barHeight}"/>`;
-      x+=w; black=!black;
-    }
-  }
-  const width=x+quiet, height=barHeight+top*2;
-  return `<svg class="invoiceBarcodeSvg" viewBox="0 0 ${width} ${height}" role="img" aria-label="باركود الفاتورة ${esc(clean)}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges"><rect class="barcodeBg" x="0" y="0" width="${width}" height="${height}"/>${bars}</svg>`;
-}
 function formatInvoiceNumberMobile(value){
   const digits=String(value??'').replace(/\D/g,'');
   return digits?digits.slice(-6).padStart(6,'0'):String(value??'');
@@ -3578,50 +3487,13 @@ function countDistinctInvoiceProductsMobile(items){
   }
   return keys.size;
 }
-function invoiceMoneyMobile(value){
-  return `<bdi class="desktopInvoiceMoney" dir="rtl">${money(value)}دج</bdi>`;
-}
-function buildMobileInvoiceBarcode(value){
-  const clean=String(value??'').replace(/\D/g,'');
-  if(!clean)return '';
-  // Match the desktop Code 128-C encoder: two digits per symbol.
-  const patterns=['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','2331112'];
-  const digits=clean.length%2?`0${clean}`:clean;
-  const values=[];for(let i=0;i<digits.length;i+=2)values.push(Number(digits.slice(i,i+2)));
-  let checksum=105;values.forEach((v,i)=>{checksum+=v*(i+1)});
-  const codes=[105,...values,checksum%103,106],quiet=12,module=2,xStart=quiet*module;
-  let x=xStart,bars='';
-  for(const code of codes){let black=true;for(const n of patterns[code]){const w=Number(n)*module;if(black)bars+=`<rect x="${x}" y="2" width="${w}" height="78"/>`;x+=w;black=!black;}}
-  const width=x+quiet*module;
-  return `<svg class="desktopInvoiceBarcode" viewBox="0 0 ${width} 82" preserveAspectRatio="none" role="img" aria-label="باركود الفاتورة" shape-rendering="crispEdges"><rect width="${width}" height="82" fill="#fff"/>${bars}</svg>`;
-}
+function invoiceMoneyMobile(value){return `<bdi class="desktopInvoiceMoney" dir="rtl">${money(value)}دج</bdi>`;}
 function saleStatusMetaMobile(sale){
   const status=String(sale?.status||'').trim().toLowerCase();
   if(status==='cancelled')return {key:'cancelled',label:'ملغاة',note:'هذه الفاتورة ملغاة ولا تمثل مبيعاً صافياً.',canEdit:false,canCancel:false,canReturn:false};
   if(status==='returned')return {key:'returned',label:'مرتجعة بالكامل',note:'تم إرجاع الفاتورة بالكامل. المبالغ المطبوعة هي بيانات الفاتورة الأصلية.',canEdit:false,canCancel:false,canReturn:false};
   if(status==='partially_returned')return {key:'partially_returned',label:'مرتجع جزئي',note:'تم تسجيل مرتجع جزئي. لا يمكن إلغاء الفاتورة بعد تسجيل مرتجع؛ يمكنك إرجاع الكمية المتبقية فقط.',canEdit:false,canCancel:false,canReturn:true};
   return {key:'completed',label:'مكتملة',note:'',canEdit:true,canCancel:true,canReturn:true};
-}
-function saveInvoicePdfMobile(){
-  const card=$('invoiceDetailCard'),receipt=card?.querySelector('.desktopReceipt80');
-  if(!receipt)return setStatus('افتح تفاصيل الفاتورة أولاً قبل حفظها PDF.','warn');
-  const css=`@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;direction:rtl;font-family:Tahoma,Arial,sans-serif}.desktopReceipt80{width:74mm;max-width:74mm;margin:0 auto;padding:2mm 0;background:#fff;color:#111;direction:rtl;text-align:right;font-size:12px}.desktopReceipt80 *{box-sizing:border-box;min-width:0}.desktopInvoiceHeader{text-align:center;padding:0 1mm 2mm}.desktopInvoiceBrandRow{display:flex;align-items:center;justify-content:center;gap:5px}.desktopInvoiceLogo{width:28px;height:28px;object-fit:contain}.desktopInvoiceShop{font-size:21px;font-weight:900}.desktopInvoiceSubtitle,.desktopInvoiceContact{font-size:11px;font-weight:700;margin-top:2px}.desktopInvoiceDash{border-top:1px dashed #111;margin:6px 0}.desktopInvoiceTitle{text-align:center;font-weight:900;font-size:18px;padding:2px 0;margin:5px auto}.desktopInvoiceMeta{font-size:11px;line-height:1.7}.desktopInvoiceMeta>div,.desktopInvoiceTotals>div{display:flex;justify-content:space-between;gap:5px}.desktopInvoiceTable{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;margin-top:5px}.desktopInvoiceTable th,.desktopInvoiceTable td{border:1px solid #111;padding:6px 3px;text-align:center;overflow-wrap:anywhere}.desktopInvoiceTable th:first-child,.desktopInvoiceTable td:first-child{text-align:right}.desktopInvoiceCount{font-size:11px;font-weight:800;margin:5px 0}.desktopInvoiceTotals{margin-top:4px}.desktopInvoiceTotals>div{margin:3px 0;font-size:11px;font-weight:700}.desktopInvoiceTotals .desktopInvoiceGrand{border-bottom:1px dashed #111;padding:6px 0;font-size:14px;font-weight:900}.desktopInvoiceBarcodeWrap{text-align:center;margin-top:7px}.desktopInvoiceBarcode{display:block;width:65mm;max-width:100%;height:38px;margin:0 auto}.desktopInvoiceFooter{text-align:center;font-size:11px;font-weight:800;line-height:1.6;margin-top:7px}.desktopInvoiceThanks{margin-top:5px;font-weight:900;text-align:center}.desktopInvoiceStatus{margin:5px 0;padding:5px;border:1px solid #111;text-align:center;font-weight:900}`;
-  const html=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>فاتورة Bazaar</title><style>${css}</style></head><body>${receipt.outerHTML}</body></html>`;
-  if(window.AndroidAuth?.printHtmlAsPdf){
-    const accepted=window.AndroidAuth.printHtmlAsPdf('فاتورة-Bazaar',html);
-    if(!accepted)return setStatus('تعذر فتح نافذة حفظ الفاتورة PDF.','error');
-    setStatus('اختر «Save as PDF / حفظ كملف PDF» ثم حدد مجلد الحفظ.','ok',{action:true});
-  }else{
-    const w=window.open('','_blank');if(!w)return setStatus('اسمح بفتح نافذة الطباعة ثم أعد المحاولة.','warn');
-    w.onload=()=>setTimeout(()=>{try{w.focus();w.print();}catch{}},250);w.document.open();w.document.write(html);w.document.close();
-  }
-}
-function printInvoiceMobile(){
-  document.body.classList.add('printInvoiceMode');
-  const done=()=>document.body.classList.remove('printInvoiceMode');
-  window.addEventListener('afterprint',done,{once:true});
-  setTimeout(()=>{try{window.print()}catch(e){done();setStatus('الطباعة غير مدعومة في هذا الجهاز.','warn')}},80);
-  setTimeout(done,5000);
 }
 async function openInvoiceDetail(id){
   let s=state.sales.find(x=>String(x.id)===String(id));
@@ -3650,20 +3522,13 @@ async function openInvoiceDetail(id){
   const createdAt=s.created_at||s.createdAt||new Date().toISOString();
   const date=new Date(createdAt);
   const dateText=Number.isNaN(date.getTime())?'':`${date.toLocaleDateString('ar-DZ')} ${date.toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'})}`;
-  const ps={...MOBILE_PRINT_DEFAULTS,...mobilePrintSettings};
   const productCount=countDistinctInvoiceProductsMobile(items);
-  const rows=items.map((item,index)=>{
+  const rows=items.map(item=>{
     const qty=Number(item.quantity)||1;
     const price=Number(item.price??item.unit_price)||0;
     return `<tr><td class="desktopInvoiceProduct">${esc(item.name||'سلعة')}</td><td>${qty}</td><td>${money(price)}</td><td>${money(price*qty)}</td></tr>`;
   }).join('');
-  const logo=ps.showLogo?(mobilePrintLogo?`<img class="desktopInvoiceLogo" src="${esc(mobilePrintLogo)}" alt="شعار المحل">`:'<span class="desktopInvoiceLogoFallback">▰</span>'):'';
-  const shopName=mobilePrintStore.shopName||ps.shopName||'كل شيء بالمعقول';
-  const address=mobilePrintStore.address||ps.address||'';
-  const phone=mobilePrintStore.phone||ps.phone||'';
-  const customer= !isDefaultCustomer ? `<div><span>العميل:</span><b>${esc(customerName)}</b></div>`:'';
-  const customerPhone=s.customer_phone||s.customerPhone||'';
-  const meta=`<div><span>رقم الفاتورة:</span><b>${esc(invoiceNo)}</b></div>${ps.showDate?`<div><span>التاريخ:</span><b>${esc(dateText)}</b></div>`:''}${customer}${customerPhone?`<div><span>الهاتف:</span><b>${esc(customerPhone)}</b></div>`:''}`;
+  const meta=`<div><span>رقم الفاتورة:</span><b>${esc(invoiceNo)}</b></div><div><span>التاريخ:</span><b>${esc(dateText)}</b></div>${!isDefaultCustomer?`<div><span>العميل:</span><b>${esc(customerName)}</b></div>`:''}${customerPhone?`<div><span>الهاتف:</span><b>${esc(customerPhone)}</b></div>`:''}`;
   const totals=isDefaultCustomer
     ? `<div class="desktopInvoiceGrand"><span>المجموع النهائي:</span>${invoiceMoneyMobile(total)}</div>`
     : `<div><span>المجموع الفرعي:</span>${invoiceMoneyMobile(subtotal)}</div>
@@ -3672,19 +3537,14 @@ async function openInvoiceDetail(id){
        <div class="desktopInvoiceGrand"><span>المجموع النهائي:</span>${invoiceMoneyMobile(total)}</div>
        <div><span>الدين السابق:</span>${invoiceMoneyMobile(previousDebt)}</div>
        <div class="desktopInvoiceDebtNew"><span>الدين الجديد:</span>${invoiceMoneyMobile(totalDebt|| (previousDebt+remaining))}</div>`;
-  const footerLines=String(ps.footer||'').split('\n').map(line=>`<div>${esc(line)}</div>`).join('');
   card.innerHTML=`<div class="desktopReceipt80" dir="rtl">
-    <header class="desktopInvoiceHeader"><div class="desktopInvoiceBrandRow">${logo}<div><div class="desktopInvoiceShop">${esc(shopName)}</div><div class="desktopInvoiceSubtitle">${esc(ps.shopSubtitle||'نقطة بيع')}</div></div></div>
-      ${address?`<div class="desktopInvoiceContact">${esc(address).replace(/\n/g,'<br>')}</div>`:''}${phone?`<div class="desktopInvoiceContact">☎ ${esc(phone)}</div>`:''}
-    </header>
+    <header class="desktopInvoiceHeader"><div class="desktopInvoiceShop">فاتورة Bazaar</div></header>
     <div class="desktopInvoiceDash"></div><div class="desktopInvoiceTitle">${invoiceTitle}</div>
     ${invoiceStatusHtml}
-    ${meta?`<section class="desktopInvoiceMeta">${meta}</section>`:''}
-    ${ps.showItems?`<div class="desktopInvoiceDash"></div><table class="desktopInvoiceTable"><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>`:''}
+    <section class="desktopInvoiceMeta">${meta}</section>
+    <div class="desktopInvoiceDash"></div><table class="desktopInvoiceTable"><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="desktopInvoiceCount">عدد المنتجات: ${productCount}</div><div class="desktopInvoiceDash"></div>
     <section class="desktopInvoiceTotals">${totals}</section>
-    ${ps.barcodeEnabled?`<div class="desktopInvoiceBarcodeWrap">${buildMobileInvoiceBarcode(invoiceNo)}</div>`:''}
-    <footer class="desktopInvoiceFooter">${footerLines}<div class="desktopInvoiceThanks"><span>شكراً على زيارتكم</span></div></footer>
   </div>
   <div class="invoiceDetailActions">${saleStatus.canEdit?`<button class="smallAction" data-detail-edit-sale="${esc(s.id)}" type="button">تعديل</button>`:''}${saleStatus.canReturn?`<button class="smallAction" data-detail-return-sale="${esc(s.id)}" type="button">مرتجع</button>`:''}${saleStatus.canCancel?`<button class="smallAction dangerText" data-detail-cancel-sale="${esc(s.id)}" type="button">إلغاء</button>`:''}<button class="smallAction" data-share-invoice="${esc(s.id)}" type="button">مشاركة</button></div>`;
   showScreen('invoiceDetailScreen');
@@ -3710,7 +3570,6 @@ async function refreshActiveScreenMobile(){
     case 'zakatScreen': await loadZakatMobile(); break;
     case 'stocktakeScreen': await loadStocktakeMobile(); break;
     case 'suppliersScreen': await loadSuppliersMobile(); break;
-    case 'barcodeLabelsScreen': renderBarcodeLabelsMobile(); break;
   }
 }
 
@@ -3730,11 +3589,8 @@ function showScreen(id,push=true){
   if(id==='customersScreen')void loadCustomerDirectoryMobile();
   if(id==='catalogScreen')void loadCatalogMobile();
   if(id==='settingsScreen')void loadSettingsMobile();
-  if(id==='printScreen')void loadPrintSettingsMobile();
   if(id==='usersScreen')void loadUsersMobile();
   if(id==='permissionsScreen')void loadPermissionsMobile();
-  if(id==='barcodeLabelsScreen')renderBarcodeLabelsMobile();
-  if(id==='backupScreen'){void loadBackupMobile();void loadBackupScheduleMobile();}
   if(id==='connectionScreen')renderConnectionModes();
   if(id==='zakatScreen')void loadZakatMobile();
   if(id==='stocktakeScreen'){renderStocktakeRange();void loadStocktakeMobile();}
@@ -4740,69 +4596,6 @@ async function loadCatalogMobile(){
   }catch(e){setStatus(e.message,'warn')}
 }
 async function catalogAction(path,method,body,msg){try{await api(path,{method,body:body?JSON.stringify(body):undefined});setStatus(msg,'ok',{action:true});await loadCatalogMobile();await loadCatalogs()}catch(e){setStatus(e.message,'error')}}
-function renderPrintLogoPreviewMobile(){
- const el=$('printLogoPreviewMobile');if(!el)return;
- el.innerHTML=mobilePrintLogo?`<img src="${esc(mobilePrintLogo)}" alt="شعار المحل">`:'<span class="subtle">لم يتم اختيار شعار.</span>';
-}
-function fillPrintSettingsFormMobile(){
- const p={...MOBILE_PRINT_DEFAULTS,...mobilePrintSettings};
- const values={printShopNameMobile:mobilePrintStore.shopName||p.shopName,printShopSubtitleMobile:p.shopSubtitle||'',printAddressMobile:mobilePrintStore.address||p.address,printPhoneMobile:mobilePrintStore.phone||p.phone,printFooterMobile:p.footer??mobilePrintStore.invoiceFooter??'',printBarcodeTextMobile:p.barcodeText||''};
- Object.entries(values).forEach(([id,value])=>{if($(id))$(id).value=value||''});
- const checks={printShowLogoMobile:p.showLogo,printShowInvoiceMobile:p.showInvoice,printShowDateMobile:p.showDate,printShowItemsMobile:p.showItems,printShowDiscountMobile:p.showDiscount,printShowPaidMobile:p.showPaid,printShowChangeMobile:p.showChange,printBarcodeEnabledMobile:p.barcodeEnabled};
- Object.entries(checks).forEach(([id,value])=>{if($(id))$(id).checked=value!==false});
- renderPrintLogoPreviewMobile();
-}
-async function loadPrintSettingsMobile(){
- const status=$('printSettingsStatusMobile');if(status)status.textContent='جاري تحميل إعدادات الوصل…';
- try{
-  const x=await api('/settings',{preserveConnection:true});
-  mobilePrintStore={shopName:x?.store?.store_name||'',phone:x?.store?.phone||'',address:x?.store?.address||'',currency:x?.store?.currency||'DZD',invoiceFooter:x?.store?.invoice_footer||''};
-  mobilePrintSettings={...MOBILE_PRINT_DEFAULTS,...(x?.print||{})};
-  const candidate=String(mobilePrintSettings.logo||'');
-  mobilePrintLogo=/^data:image\/(png|jpeg|webp);base64,/i.test(candidate)?candidate:'';
-  fillPrintSettingsFormMobile();
-  if(status)status.textContent='تم تحميل إعدادات الطباعة المشتركة.';
- }catch(e){if(status)status.textContent=`تعذر تحميل الإعدادات: ${e.message||'تحقق من الاتصال'}`;}
-}
-async function savePrintSettingsMobile(){
- const status=$('printSettingsStatusMobile');
- try{
-  const numberOfSettings={
-   ...mobilePrintSettings,
-   shopName:$('printShopNameMobile').value.trim(),
-   shopSubtitle:$('printShopSubtitleMobile').value.trim(),
-   barcodeText:$('printBarcodeTextMobile').value.trim(),
-   address:$('printAddressMobile').value.trim(),
-   phone:$('printPhoneMobile').value.trim(),
-   footer:$('printFooterMobile').value,
-   showLogo:$('printShowLogoMobile').checked,
-   showInvoice:$('printShowInvoiceMobile').checked,
-   showDate:$('printShowDateMobile').checked,
-   showItems:$('printShowItemsMobile').checked,
-   showDiscount:$('printShowDiscountMobile').checked,
-   showPaid:$('printShowPaidMobile').checked,
-   showChange:$('printShowChangeMobile').checked,
-   barcodeEnabled:$('printBarcodeEnabledMobile').checked,
-   logo:mobilePrintLogo
-  };
-  await api('/settings',{method:'PUT',body:JSON.stringify({shopName:numberOfSettings.shopName,phone:numberOfSettings.phone,address:numberOfSettings.address,currency:mobilePrintStore.currency||'DZD',invoiceFooter:mobilePrintStore.invoiceFooter||'',printSettings:numberOfSettings})});
-  mobilePrintSettings=numberOfSettings;mobilePrintStore={...mobilePrintStore,shopName:numberOfSettings.shopName,phone:numberOfSettings.phone,address:numberOfSettings.address};
-  if(status)status.textContent='تم حفظ إعدادات الوصل في إعدادات المتجر المشتركة.';
-  setStatus('تم حفظ إعدادات الطباعة.','ok',{action:true});
- }catch(e){if(status)status.textContent=`تعذر حفظ إعدادات الوصل: ${e.message||'خطأ غير معروف'}`;setStatus(e.message||'تعذر حفظ إعدادات الطباعة','error');}
-}
-function resetPrintSettingsFormMobile(){
- mobilePrintSettings={...MOBILE_PRINT_DEFAULTS};mobilePrintLogo='';
- mobilePrintStore={...mobilePrintStore,shopName:MOBILE_PRINT_DEFAULTS.shopName,phone:'',address:''};
- fillPrintSettingsFormMobile();
- if($('printSettingsStatusMobile'))$('printSettingsStatusMobile').textContent='تمت استعادة القيم الافتراضية في النموذج. اضغط حفظ لتطبيقها.';
-}
-function handlePrintLogoMobile(file){
- if(!file)return;
- if(!/^image\/(png|jpeg|webp)$/i.test(file.type||''))return setStatus('اختر صورة PNG أو JPG أو WEBP.','warn');
- if(file.size>1024*1024)return setStatus('حجم الشعار يجب ألا يتجاوز 1 ميغابايت.','warn');
- const reader=new FileReader();reader.onload=()=>{const value=String(reader.result||'');if(!/^data:image\/(png|jpeg|webp);base64,/i.test(value))return setStatus('تعذر قراءة صورة الشعار.','error');mobilePrintLogo=value;renderPrintLogoPreviewMobile();setStatus('تم تحميل الشعار. اضغط حفظ لتثبيته.','ok')};reader.onerror=()=>setStatus('تعذرت قراءة صورة الشعار.','error');reader.readAsDataURL(file);
-}
 async function approveCloudInstallationRekey(){
  const input=$('cloudRekeyCode'),status=$('cloudRekeyStatus'),button=$('approveCloudRekeyBtn');
  const code=String(input?.value||'').replace(/\D/g,'');
@@ -4823,10 +4616,11 @@ async function approveCloudInstallationRekey(){
  }finally{if(button)button.disabled=false;}
 }
 
-async function loadSettingsMobile(){try{let x=null;if(bazaarConnected()){x=await api('/settings',{preserveConnection:true});await put('settings',{id:'settings',value:x});}else{x=(await loadCachedAuxiliary()).settings;}const s=x?.store||{};const st=x?.stagnant||{};$('settingsShopName').value=s.store_name||'';$('settingsPhone').value=s.phone||'';$('settingsAddress').value=s.address||'';$('settingsCurrency').value=s.currency==='DZD'?'دج':(s.currency||'دج');$('settingsInvoiceFooter').value=s.invoice_footer||'';$('stagnantDays').value=st.days??30;$('stagnantProfit').value=st.minProfitPercent??5;$('stagnantDiscount1').value=st.discountFirst??10;$('stagnantDiscount2').value=st.discountSecond??15;$('stagnantDiscount3').value=st.discountThird??20;}catch(e){$('settingsStatus').textContent='لا توجد إعدادات محلية محفوظة.'}}
+let mobileStoreInvoiceFooter='';
+async function loadSettingsMobile(){try{let x=null;if(bazaarConnected()){x=await api('/settings',{preserveConnection:true});await put('settings',{id:'settings',value:x});}else{x=(await loadCachedAuxiliary()).settings;}const s=x?.store||{};const st=x?.stagnant||{};$('settingsShopName').value=s.store_name||'';$('settingsPhone').value=s.phone||'';$('settingsAddress').value=s.address||'';$('settingsCurrency').value=s.currency==='DZD'?'دج':(s.currency||'دج');mobileStoreInvoiceFooter=String(s.invoice_footer||'');$('stagnantDays').value=st.days??30;$('stagnantProfit').value=st.minProfitPercent??5;$('stagnantDiscount1').value=st.discountFirst??10;$('stagnantDiscount2').value=st.discountSecond??15;$('stagnantDiscount3').value=st.discountThird??20;}catch(e){$('settingsStatus').textContent='لا توجد إعدادات محلية محفوظة.'}}
 async function saveSettingsMobile(){
  try{
-  const store={shopName:$('settingsShopName').value.trim(),phone:$('settingsPhone').value.trim(),address:$('settingsAddress').value.trim(),currency:$('settingsCurrency').value.trim()||'دج',invoiceFooter:$('settingsInvoiceFooter').value.trim()};
+  const store={shopName:$('settingsShopName').value.trim(),phone:$('settingsPhone').value.trim(),address:$('settingsAddress').value.trim(),currency:$('settingsCurrency').value.trim()||'دج',invoiceFooter:mobileStoreInvoiceFooter};
   if(connectionMode()==='cloud'){
    await enqueue('settings_update',{section:'store',store});
    await syncQueue(true);
@@ -4835,7 +4629,7 @@ async function saveSettingsMobile(){
    return;
   }
   await api('/settings',{method:'PUT',body:JSON.stringify(store)});
-  $('settingsStatus').textContent='تم حفظ إعدادات المحل والفواتير.';
+  $('settingsStatus').textContent='تم حفظ إعدادات المحل.';
   await loadShopHeader();setStatus('تم الحفظ','ok',{action:true});
  }catch(e){$('settingsStatus').textContent=e.message}
 }
@@ -4910,33 +4704,8 @@ async function loadPermissionsMobile(){
 }
 function renderPermissionsMobile(){const current=permissionMap[permissionRole]||{};if($('permissionRoleLabel'))$('permissionRoleLabel').textContent=`صلاحيات دور: ${permissionRole}`;if($('permissionCount'))$('permissionCount').textContent=`${permissionRows.filter(p=>current[p.code]).length} / ${permissionRows.length}`;document.querySelectorAll('[data-permission-role]').forEach(b=>b.classList.toggle('active',b.dataset.permissionRole===permissionRole));if($('permissionsList'))$('permissionsList').innerHTML=permissionRows.map(p=>`<label class="permissionMobileRow"><span><b>${esc(p.description||p.code)}</b><small>${esc(p.code)}</small></span><input type="checkbox" data-permission-code="${esc(p.code)}" ${current[p.code]?'checked':''}></label>`).join('')||'<p class="empty">لا توجد صلاحيات.</p>';}
 async function savePermissionsMobile(){try{const current=permissionMap[permissionRole]||{};const codes=Object.keys(current).filter(k=>current[k]);await api(`/roles/${encodeURIComponent(permissionRole)}/permissions`,{method:'POST',body:JSON.stringify({permissions:codes})});setStatus('تم حفظ الصلاحيات','ok',{action:true});await bootstrap(true,true);applyPermissionVisibility()}catch(e){setStatus(e.message,'error')}}
-function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',barcodes:'products.view',settings:'settings.manage',users:'permissions.manage',permissions:'permissions.manage',backup:'backup.manage',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');hide('createBackupBtn','backup.manage');}
-let selectedBarcodeProductId=null;
-function renderBarcodeLabelsMobile(){const q=($('barcodeLabelSearch')?.value||'').trim().toLowerCase();const rows=(state.products||[]).filter(p=>!q||`${p.name} ${p.barcode||''}`.toLowerCase().includes(q)).slice(0,100);if(!selectedBarcodeProductId&&rows[0])selectedBarcodeProductId=rows[0].id;const list=$('barcodeLabelProducts');if(list)list.innerHTML=rows.map(p=>`<button class="row barcodeProductChoice ${String(p.id)===String(selectedBarcodeProductId)?'selected':''}" data-barcode-product="${esc(p.id)}" type="button"><span><b>${esc(p.name)}</b><small>${esc(p.barcode||'بدون باركود')}</small></span><strong>${money(p.sale_price)} دج</strong></button>`).join('')||'<p class="empty">لا توجد سلع مطابقة.</p>';renderBarcodeLabelPreview();}
-function productBarcodeSvg(value){const clean=String(value||'').replace(/\D/g,'');if(!clean)return '<div class="barcodeInvalid">لا يوجد باركود رقمي</div>';return code128Svg(clean).replace(/invoiceBarcodeSvg/g,'productBarcodeSvg');}
-function renderBarcodeLabelPreview(){const p=(state.products||[]).find(x=>String(x.id)===String(selectedBarcodeProductId));const el=$('barcodeLabelPreview');if(!el)return;if(!p){el.innerHTML='<p class="empty">اختر سلعة.</p>';return;}el.innerHTML=`<div class="printLabel"><small>بزار كل شيء بالمعقول</small><strong>${esc(p.name)}</strong>${productBarcodeSvg(p.barcode)}<b>${esc(p.barcode||'')}</b><em>${money(p.sale_price)} دج</em></div>`;}
-async function copySelectedBarcode(){const p=(state.products||[]).find(x=>String(x.id)===String(selectedBarcodeProductId));if(!p)return;try{await navigator.clipboard.writeText(String(p.barcode||''));setStatus('تم نسخ الباركود','ok',{action:true})}catch{setStatus(String(p.barcode||''),'ok',{autoHide:false})}}
-
-async function loadBackupMobile(){try{const x=await api('/backup');$('backupDirectory').textContent=`مجلد النسخ: ${x.directory||'—'}`;$('backupList').innerHTML=(x.files||[]).map(f=>`<div class="row"><span><b>${esc(f.name)}</b><small>${fmtDate(f.modifiedAt)} · ${Math.round(Number(f.size||0)/1024)} KB</small></span><button class="smallAction" data-restore-backup="${esc(f.name)}">استعادة</button></div>`).join('')||'<p class="empty">لا توجد نسخ احتياطية.</p>'}catch(e){setStatus(e.message,'warn')}}
-async function createBackupMobile(){try{$('createBackupBtn').disabled=true;setStatus('جارٍ إنشاء النسخة الاحتياطية…');await api('/backup/create',{method:'POST'});setStatus('تم إنشاء النسخة الاحتياطية على الكمبيوتر المتصل ببرنامج Bazaar.','ok',{action:true});await loadBackupMobile()}catch(e){setStatus(e.message,'error')}finally{$('createBackupBtn').disabled=false}}
-let mobileBackupTimes=['02:00'];
-function renderBackupTimesMobile(){
- const el=$('backupTimesList');if(!el)return;
- el.innerHTML=mobileBackupTimes.map((time,index)=>`<div class="backupTimeMobileRow"><label>وقت النسخ ${index+1}<input type="time" data-backup-time-index="${index}" value="${esc(time)}"></label><button type="button" class="smallAction dangerText" data-remove-backup-time="${index}" ${mobileBackupTimes.length<=1?'disabled':''}>حذف</button></div>`).join('');
-}
-async function loadBackupScheduleMobile(){try{const x=await api('/backup/schedule');$('backupAutoEnabled').checked=!!x?.enabled;$('backupFrequency').value=x?.frequency||'daily';mobileBackupTimes=Array.isArray(x?.times)&&x.times.length?x.times.slice():['02:00'];renderBackupTimesMobile();}catch(e){if($('backupScheduleStatus'))$('backupScheduleStatus').textContent=e.message}}
-async function saveBackupScheduleMobile(){
- const clean=[...new Set(mobileBackupTimes.map(v=>String(v||'').trim()).filter(v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v)))].sort();
- if(!clean.length)return setStatus('أضف وقتاً صحيحاً واحداً على الأقل للنسخ الاحتياطي.','error');
- try{const saved=await api('/backup/schedule',{method:'PUT',body:JSON.stringify({enabled:$('backupAutoEnabled').checked,frequency:$('backupFrequency').value,times:clean})});mobileBackupTimes=Array.isArray(saved?.times)&&saved.times.length?saved.times:clean;renderBackupTimesMobile();if($('backupScheduleStatus'))$('backupScheduleStatus').textContent=`تم حفظ الجدولة: ${mobileBackupTimes.join('، ')}`;setStatus('تم حفظ أوقات النسخ الاحتياطي.','ok',{action:true})}catch(e){if($('backupScheduleStatus'))$('backupScheduleStatus').textContent=e.message;setStatus(e.message,'error')}
-}
-async function restoreBackupMobile(name){if(!confirm(`استعادة النسخة ${name}؟ سيتم استبدال بيانات قاعدة PostgreSQL الحالية.`))return;try{await api('/backup/restore',{method:'POST',body:JSON.stringify({filename:name})});setStatus('تمت الاستعادة. أعد فتح التطبيق لإعادة تحميل البيانات.','ok',{autoHide:false});await loadBackupMobile()}catch(e){setStatus(e.message,'error')}}
-
+function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',settings:'settings.manage',users:'permissions.manage',permissions:'permissions.manage',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');}
 let activeSupplierId=null;
-const MOBILE_PRINT_DEFAULTS={paper:'80mm',copies:1,showLogo:true,showInvoice:true,showDate:true,showEmployee:true,showItems:true,showDiscount:true,showPaid:true,showChange:true,autoPrint:true,shopName:'كل شيء بالمعقول',shopSubtitle:'نقطة بيع',address:'',phone:'',barcodeEnabled:true,barcodeText:'رقم الفاتورة',footer:'شكراً لتسوقكم معنا\nنتمنى لكم يوماً سعيداً'};
-let mobilePrintSettings={...MOBILE_PRINT_DEFAULTS};
-let mobilePrintStore={shopName:'',phone:'',address:'',currency:'DZD',invoiceFooter:''};
-let mobilePrintLogo='';
 const fmtMoney=v=>`${money(Number(v||0))} دج`;
 function zakatDateLabel(value){
  if(!value)return 'غير محدد';
@@ -4973,9 +4742,8 @@ function renderZakatMobile(){
   <div class="row"><span>صافي الوعاء</span><b>${fmtMoney(v.netBase)}</b></div>
   <p class="zakatMobileNote">يعتمد التقييم على المخزون الحالي بسعر البيع والديون المسجلة في النظام. راجع قابلية تحصيل ديون العملاء واستحقاق ديون الموردين قبل اعتماد الحساب الشرعي النهائي.</p>
   ${canCalculate?`<button id="toggleZakatCalculationBtn" class="primary" type="button">${showResult?'إخفاء نتيجة الحساب':'حساب الزكاة'}</button>${showResult?`<div class="zakatMobileResult"><small>مبلغ الزكاة المستحق وفق النسبة المحددة (${esc(st.rate??2.5)}%)</small><strong>${fmtMoney(c.zakatAmount)}</strong><p>الحساب مبني على صافي الوعاء بتاريخ ${esc(zakatDateLabel(sc.today))}.</p></div>`:''}`:`<div class="zakatMobileLocked">لن يتاح حساب الزكاة حتى اكتمال الحول وتحقق النصاب.</div>`}`;
- const exportBtn=$('exportZakatBtn'),printBtn=$('printZakatBtn');
+ const exportBtn=$('exportZakatBtn');
  if(exportBtn)exportBtn.disabled=false;
- if(printBtn)printBtn.disabled=false;
 }
 async function loadZakatMobile(){
  const el=$('zakatSummary');if(!el)return;
@@ -5003,14 +4771,6 @@ function exportZakatMobile(){
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
  deliverFileMobile(blob,`تقرير-الزكاة-${sc.today||'اليوم'}.csv`);
  setStatus('تم تجهيز تقرير الزكاة بصيغة Excel XLSX.','ok',{action:true});
-}
-function printZakatMobile(){
- if(!window.mobileZakatOverview)return setStatus('حمّل بيانات الزكاة أولاً.','warn');
- document.body.classList.add('printZakatMode');
- const done=()=>document.body.classList.remove('printZakatMode');
- window.addEventListener('afterprint',done,{once:true});
- setTimeout(()=>{try{window.print()}catch(e){done();setStatus('الطباعة غير مدعومة في هذا الجهاز.','warn')}},80);
- setTimeout(done,3000);
 }
 function stocktakeTodayIso(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function stocktakeShiftIso(value,days){const d=new Date(`${value}T12:00:00`);d.setDate(d.getDate()+days);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
@@ -5051,11 +4811,6 @@ function exportStocktakeMobile(){
  const lines=[['تقرير جرد المخزون'],['نوع الجرد',range.label],['من تاريخ',range.from],['إلى تاريخ',range.to],['تاريخ احتساب الكميات',window.mobileStocktakeAsOf||range.to],['عدد السلع',rows.length],['مجموع الكميات',totalQty],['قيمة المخزون بسعر الشراء',totalBuy],['قيمة المخزون بسعر البيع',totalSell],['سلع دون سعر شراء',unpriced],[],['الرقم','اسم السلعة','الوحدة','الباركود','الكمية','سعر الشراء','سعر البيع','قيمة الشراء','قيمة البيع']].map(row=>row.map(quote).join(';'));
  rows.forEach((x,i)=>{const p=stocktakeProductMeta(x),qty=Number(x.quantity??0),buy=Number(x.purchasePrice??x.purchase_price??0),sell=Number(x.salePrice??x.sale_price??0);lines.push([i+1,x.name||x.product_name,x.unit||p.unit_symbol||p.unit||'',p.barcode||'',qty,buy>0?buy:'غير محدد',sell,buy>0?qty*buy:'غير محدد',qty*sell].map(quote).join(';'))});
  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});deliverFileMobile(blob,`جرد-المخزون-${range.to||stocktakeTodayIso()}.csv`);setStatus('تم تجهيز تقرير الجرد بصيغة Excel XLSX.','ok',{action:true});
-}
-function printStocktakeMobile(){
- if(!(window.mobileStocktakeRows||[]).length)return setStatus('حمّل بيانات الجرد أولاً.','warn');
- document.body.classList.add('printStocktakeMode');const done=()=>document.body.classList.remove('printStocktakeMode');
- window.addEventListener('afterprint',done,{once:true});setTimeout(()=>{try{window.print()}catch(e){done();setStatus('الطباعة غير مدعومة في هذا الجهاز.','warn')}},80);setTimeout(done,3000);
 }
 function getFilteredSuppliersMobile(){
  const q=($('supplierSearch')?.value||'').trim().toLowerCase(),filter=$('supplierBalanceFilter')?.value||'all';
@@ -5203,16 +4958,12 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='saveZakatBtn'){void saveZakatMobile();return;}
   if(b.id==='exportZakatBtn'){exportZakatMobile();return;}
-  if(b.id==='printZakatBtn'){printZakatMobile();return;}
   if(b.id==='toggleZakatCalculationBtn'){window.mobileZakatCalculationVisible=!(window.mobileZakatCalculationVisible===true);renderZakatMobile();return;}
-  if(b.id==='addBackupTimeBtn'){mobileBackupTimes.push('02:00');renderBackupTimesMobile();return;}
-  if(b.dataset.removeBackupTime!==undefined){if(mobileBackupTimes.length>1){mobileBackupTimes.splice(Number(b.dataset.removeBackupTime),1);renderBackupTimesMobile()}return;}
   if(b.id==='exportSuppliersBtn'){exportSuppliersMobile();return;}
   if(b.id==='exportUsersBtn'){exportUsersMobile();return;}
   if(b.dataset.usersPage){mobileUsersPage+=b.dataset.usersPage==='next'?1:-1;renderUsersMobile();return;}
   if(b.id==='loadStocktakeBtn'){void loadStocktakeMobile();return;}
   if(b.id==='exportStocktakeBtn'){exportStocktakeMobile();return;}
-  if(b.id==='printStocktakeBtn'){printStocktakeMobile();return;}
   if(b.id==='addSupplierBtn'){void addSupplierMobile();return;}
   if(b.id==='supplierDebtBtn'){void supplierTransactionMobile('debts');return;}
   if(b.id==='supplierPaymentBtn'){void supplierTransactionMobile('payments');return;}
@@ -5233,7 +4984,6 @@ document.addEventListener('click',e=>{
   if(b.id==='exportInventoryHistoryBtn'){exportInventoryHistoryMobile();return;}
   if(b.dataset.historyPage){inventoryHistoryPageMobile+=b.dataset.historyPage==='next'?1:-1;renderInventoryHistoryMobile();return;}
   if(b.dataset.removeCart!=null){removeCartItem(b.dataset.removeCart);return;}
-  if(b.dataset.barcodeProduct){selectedBarcodeProductId=b.dataset.barcodeProduct;renderBarcodeLabelsMobile();return;}
   if(b.dataset.permissionRole){permissionRole=b.dataset.permissionRole;renderPermissionsMobile();return;}
   if(b.classList.contains('favoriteProductChip')&&b.dataset.id){addToCart(b.dataset.id);const modal=$('favoritesModal');if(modal){modal.hidden=true;modal.setAttribute('aria-hidden','true');$('toggleFavoriteProductsBtn')?.setAttribute('aria-expanded','false')}return;}
   if(b.hasAttribute('data-select-product')){e.preventDefault();const id=String(b.getAttribute('data-select-product')??'');if(!id)return;if(selectedInventoryProducts.has(id))selectedInventoryProducts.delete(id);else selectedInventoryProducts.add(id);renderInventory();return;}
@@ -5268,7 +5018,6 @@ document.addEventListener('click',e=>{
   if(b.dataset.deleteUnit){if(confirm('حذف الوحدة؟'))void catalogAction(`/catalog/units/${b.dataset.deleteUnit}`,'DELETE',null,'تم حذف الوحدة');return;}
   if(b.dataset.editUser){void editUserMobile(b.dataset.editUser);return;}
   if(b.dataset.toggleUser){void toggleUserMobile(b.dataset.toggleUser);return;}
-  if(b.dataset.restoreBackup){void restoreBackupMobile(b.dataset.restoreBackup);return;}
   if(b.dataset.supplierId){void openSupplierLedgerMobile(b.dataset.supplierId);return;}
   if(b.hasAttribute('data-refresh-zakat')){void loadZakatMobile();return;}
   if(b.hasAttribute('data-refresh-stocktake')){void loadStocktakeMobile();return;}
@@ -5685,12 +5434,6 @@ async function initMobile(){
     if($('refreshInventoryHistoryBtn'))$('refreshInventoryHistoryBtn').onclick=()=>void loadInventoryHistoryMobile();
     if($('inventoryHistorySearch'))$('inventoryHistorySearch').oninput=()=>{inventoryHistoryPageMobile=1;renderInventoryHistoryMobile()};
     ['inventoryHistoryFrom','inventoryHistoryTo','inventoryHistoryType'].forEach(id=>{if($(id))$(id).onchange=()=>{inventoryHistoryPageMobile=1;renderInventoryHistoryMobile()}});
-    if($('printLatestInvoiceBtn'))$('printLatestInvoiceBtn').onclick=()=>{const last=(state.sales||[])[0]; if(last){void openInvoiceDetail(last.id).then(()=>setTimeout(printInvoiceMobile,250))}else setStatus('لا توجد فاتورة للطباعة.','warn')};
-    if($('openBarcodeLabelsPrintBtn'))$('openBarcodeLabelsPrintBtn').onclick=()=>showScreen('barcodeLabelsScreen');
-    if($('savePrintSettingsMobile'))$('savePrintSettingsMobile').onclick=savePrintSettingsMobile;
-    if($('resetPrintSettingsMobile'))$('resetPrintSettingsMobile').onclick=resetPrintSettingsFormMobile;
-    if($('printLogoMobile'))$('printLogoMobile').onchange=e=>handlePrintLogoMobile(e.target.files?.[0]);
-    if($('removePrintLogoMobile'))$('removePrintLogoMobile').onclick=()=>{mobilePrintLogo='';if($('printLogoMobile'))$('printLogoMobile').value='';renderPrintLogoPreviewMobile();setStatus('تم حذف الشعار من النموذج. اضغط حفظ لتثبيت التغيير.','ok')};
     $('productSearch').oninput=()=>renderProducts();
     $('inventorySearch').oninput=renderInventory;
     document.querySelectorAll('[data-inventory-filter]').forEach(b=>b.onclick=()=>{inventoryFilter=b.dataset.inventoryFilter||'all';renderInventory()});
@@ -5741,8 +5484,6 @@ async function initMobile(){
     $('invoiceBackBtn').onclick=()=>showScreen('saleScreen');
     $('invoiceDetailBackBtn').onclick=()=>showScreen('todayInvoicesScreen');
     $('continueSaleBtn').onclick=()=>showScreen('saleScreen');
-    $('printInvoiceBtn').onclick=printInvoiceMobile;
-    if($('saveInvoicePdfBtn'))$('saveInvoicePdfBtn').onclick=saveInvoicePdfMobile;
     $('closeScannerBtn').onclick=closeScanner;
     $('productSearch').addEventListener('keydown',async e=>{
       if(e.key!=='Enter')return;
@@ -5821,18 +5562,12 @@ async function initMobile(){
     if($('refreshUsersBtn'))$('refreshUsersBtn').onclick=loadUsersMobile;
     if($('refreshPermissionsBtn'))$('refreshPermissionsBtn').onclick=loadPermissionsMobile;
     if($('savePermissionsBtn'))$('savePermissionsBtn').onclick=savePermissionsMobile;
-    if($('refreshBarcodeLabelsBtn'))$('refreshBarcodeLabelsBtn').onclick=renderBarcodeLabelsMobile;
-    if($('barcodeLabelSearch'))$('barcodeLabelSearch').oninput=renderBarcodeLabelsMobile;
-    if($('copyBarcodeBtn'))$('copyBarcodeBtn').onclick=copySelectedBarcode;
     if($('usersSearch'))$('usersSearch').oninput=()=>{mobileUsersPage=1;renderUsersMobile()};
     if($('usersRoleFilter'))$('usersRoleFilter').onchange=()=>{mobileUsersPage=1;renderUsersMobile()};
     if($('usersStatusFilter'))$('usersStatusFilter').onchange=()=>{mobileUsersPage=1;renderUsersMobile()};
     if($('userPassword'))$('userPassword').oninput=e=>{e.target.value=String(e.target.value||'').replace(/[^0-9]/g,'').slice(0,6)};
     if($('saveUserBtn'))$('saveUserBtn').onclick=saveUserMobile;
     if($('cancelUserEditBtn'))$('cancelUserEditBtn').onclick=()=>{editingUserId=null;$('userName').value='';$('userUsername').value='';$('userPassword').value='';$('saveUserBtn').textContent='إضافة مستخدم';$('cancelUserEditBtn').hidden=true};
-    if($('refreshBackupBtn'))$('refreshBackupBtn').onclick=loadBackupMobile;
-    if($('createBackupBtn'))$('createBackupBtn').onclick=createBackupMobile;
-    if($('saveBackupScheduleBtn'))$('saveBackupScheduleBtn').onclick=saveBackupScheduleMobile;
 
     if($('logoutBtn')) $('logoutBtn').onclick=async()=>{
       if(window.AndroidAuth?.logout){
@@ -5993,15 +5728,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         else if(action==='movements'){showScreen('inventoryMovementsScreen');void loadInventoryMovementsMobile();}
         else if(action==='history'){showScreen('inventoryHistoryScreen');void loadInventoryHistoryMobile();}
         else if(action==='excel'){showScreen('inventoryScreen');$('excelFile')?.click();}
-        else if(action==='print')showScreen('printScreen');
         else if(action==='inventory') showScreen('inventoryScreen');
         else if(action==='customers') showScreen('customersScreen');
         else if(action==='catalog') showScreen('catalogScreen');
-        else if(action==='barcodes') showScreen('barcodeLabelsScreen');
         else if(action==='settings') showScreen('settingsScreen');
         else if(action==='users') showScreen('usersScreen');
         else if(action==='permissions') showScreen('permissionsScreen');
-        else if(action==='backup') showScreen('backupScreen');
       }
       return;
     }
@@ -6050,7 +5782,6 @@ document.addEventListener('input',e=>{if(e.target.id==='stocktakeSearch')renderS
 document.addEventListener('change',e=>{
  if(e.target?.id==='stocktakePeriod'){renderStocktakeRange();}
  if(e.target?.id==='stocktakeFrom'||e.target?.id==='stocktakeTo'){renderStocktakeRange();}
- if(e.target?.matches('[data-backup-time-index]'))mobileBackupTimes[Number(e.target.dataset.backupTimeIndex)]=e.target.value;
  if(e.target?.id==='supplierBalanceFilter')renderSuppliersMobile();
 });
 

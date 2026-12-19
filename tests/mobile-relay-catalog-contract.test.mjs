@@ -373,13 +373,22 @@ test('Android module visibility preferences are device-local and hide only selec
   assert.match(source, /document\.querySelectorAll\('\[data-tab="'\+screenId\+'"\]'\)/);
   assert.match(source, /movementButton\.closest\('\.moduleCard'\)/);
   assert.match(source, /initMobileModuleVisibilityControls\(\)/);
-  assert.match(html, /id="showBackupModule"/);
   assert.match(html, /id="showMovementsModule"/);
-  assert.match(html, /id="showPrintModule"/);
   assert.match(html, /id="resetMobileModulesBtn"/);
-  assert.match(html, /id="backupScreen"/);
   assert.match(html, /id="inventoryMovementsScreen"/);
-  assert.match(html, /id="printScreen"/);
+});
+
+test('removed mobile backup, printing and barcode-label services stay absent while scanner remains available', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /id="(?:backupScreen|printScreen|barcodeLabelsScreen|showBackupModule|showPrintModule|showBarcodeLabelsModule|settingsInvoiceFooter)"/);
+  assert.doesNotMatch(source, /\/backup|backupScreen|printScreen|printHtmlAsPdf|printInvoiceMobile|barcodeLabelsScreen|renderBarcodeLabelsMobile|copySelectedBarcode|savePendingMobilePdf|settingsInvoiceFooter|MOBILE_PRINT_DEFAULTS|mobilePrintSettings/);
+  assert.match(source, /mobileStoreInvoiceFooter/);
+  assert.doesNotMatch(css, /@media print|backupTimesList|printInvoiceMode|printStocktakeMode|printZakatMode|barcodeLabelPreview|printLabel/);
+  assert.match(source, /openBarcodeScanner/);
+  assert.match(source, /productBarcodeScanBtn/);
+  assert.doesNotMatch(activity, /printHtmlAsPdf|activePdfPrint|android\.print/);
 });
 
 test('background refresh asks only for a newer snapshot', () => {
