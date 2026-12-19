@@ -4720,7 +4720,7 @@ function renderPermissionsMobile(){
   }
   if($('permissionRoleLabel'))$('permissionRoleLabel').textContent=user?`صلاحيات المستخدم: ${user.name||user.username}`:'لا يوجد مستخدم';
   if($('permissionCount'))$('permissionCount').textContent=`${permissionRows.filter(p=>current.has(p.code)).length} / ${permissionRows.length}`;
-  if($('permissionsList'))$('permissionsList').innerHTML=permissionRows.map(p=>`<label class="permissionMobileRow"><span><b>${esc(p.description||p.code)}</b><small>${esc(p.code)}</small></span><input type="checkbox" data-permission-code="${esc(p.code)}" ${current.has(p.code)?'checked':''} ${!canManageUserPermissions()?'disabled':''}></label>`).join('')||'<p class="empty">لا توجد صلاحيات.</p>';
+  if($('permissionsList'))$('permissionsList').innerHTML=permissionRows.map(p=>`<label class="permissionMobileRow"><span><b>${esc(p.code==='products.view'?'عرض المنتجات وقراءة QR والباركود':(p.description||p.code))}</b><small>${esc(p.code)}</small></span><input type="checkbox" data-permission-code="${esc(p.code)}" ${current.has(p.code)?'checked':''} ${!canManageUserPermissions()?'disabled':''}></label>`).join('')||'<p class="empty">لا توجد صلاحيات.</p>';
   const save=$('savePermissionsBtn');if(save)save.hidden=!canManageUserPermissions();
 }
 function canManageUserPermissions(){const own=permissionUsers.find(u=>String(u.id)===String(state.user?.id||''));return (Array.isArray(own?.roles)&&own.roles.includes('مدير'))||own?.isStoreOwner===true;}
@@ -4734,7 +4734,7 @@ async function savePermissionsMobile(){
     await loadPermissionsMobile();await bootstrap(true,true);applyPermissionVisibility();
   }catch(e){setStatus(e.message,'error')}
 }
-function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',settings:'settings.manage',users:'users.manage',permissions:'',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');}
+function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',settings:'settings.manage',users:'users.manage',permissions:'',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');hide('barcodeBtn','products.view');hide('productBarcodeScanBtn','products.view');}
 let activeSupplierId=null;
 const fmtMoney=v=>`${money(Number(v||0))} دج`;
 function zakatDateLabel(value){
@@ -5498,11 +5498,13 @@ async function initMobile(){
       if (!handled) setStatus(`الباركود: ${v} — لم يتم العثور على السلعة أو الفاتورة.`, 'error');
     };
     $('barcodeBtn').onclick=()=>{
+      if(!can('products.view'))return setStatus('لا تملك صلاحية قراءة QR والباركود.','warn');
       barcodeScannerTarget='pos';
       if (window.AndroidAuth?.openBarcodeScanner) window.AndroidAuth.openBarcodeScanner();
       else openScanner();
     };
     $('productBarcodeScanBtn').onclick=()=>{
+      if(!can('products.view'))return setStatus('لا تملك صلاحية قراءة QR والباركود.','warn');
       barcodeScannerTarget='product';
       if (window.AndroidAuth?.openBarcodeScanner) window.AndroidAuth.openBarcodeScanner();
       else openScanner();
