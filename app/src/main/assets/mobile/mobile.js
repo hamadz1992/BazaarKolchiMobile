@@ -2954,6 +2954,18 @@ function relayEventForQueueRow(row,auth){
     if(!payload.customerId||!payment.id||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)return invalid('payment_fields');
     eventType='customer_payment.created';entityType='customer_payment';entityId=String(payment.id);
     eventPayload={customerId:String(payload.customerId),payment:{id:String(payment.id),amount:Number(payment.amount),note:payment.note||null,user_id:null,created_at:row.createdAt}};
+  }else if(row.entityType==='settings_update'){
+    if(payload.section==='store'){
+      const store=payload.store||{},fields=['shopName','phone','address','currency','invoiceFooter'];
+      if(!fields.every(field=>typeof store[field]==='string'))return invalid('settings_store_fields');
+      eventType='settings.store.updated';entityType='settings';entityId='store-settings';
+      eventPayload={store:Object.fromEntries(fields.map(field=>[field,store[field]]))};
+    }else if(payload.section==='stagnant'){
+      const stagnant=payload.stagnant||{},ranges={days:[30,3650],minProfitPercent:[0,100],discountFirst:[0,100],discountSecond:[0,100],discountThird:[0,100]};
+      if(!Object.entries(ranges).every(([field,range])=>Number.isFinite(Number(stagnant[field]))&&Number(stagnant[field])>=range[0]&&Number(stagnant[field])<=range[1]))return invalid('settings_stagnant_fields');
+      eventType='settings.stagnant.updated';entityType='settings';entityId='store-settings';
+      eventPayload={stagnant:Object.fromEntries(Object.keys(ranges).map(field=>[field,Number(stagnant[field])]))};
+    }else return invalid('settings_section');
   }else if(row.entityType==='product' || row.entityType==='product_update'){
     const stock=Number(payload.stock??payload.current_stock??0);
     if(!payload.id)return invalid('product_id_missing');
@@ -2975,7 +2987,7 @@ let lastRelayQueueDiagnostic='not_checked';
 let lastRelayQueueRows=0;
 let lastRelayQueueInvalidReason='';
 async function appendRelayQueueRow(row){
-  if(!['product','product_update','customer','customer_update','sale','customer_payment','return','expense'].includes(row?.entityType)){lastRelayQueueDiagnostic='unsupported_type';return false;}
+  if(!['product','product_update','customer','customer_update','sale','customer_payment','return','expense','settings_update'].includes(row?.entityType)){lastRelayQueueDiagnostic='unsupported_type';return false;}
   const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl){lastRelayQueueDiagnostic='auth_missing';return false;}
   const event=relayEventForQueueRow(row,auth);if(!event){lastRelayQueueDiagnostic='event_invalid:'+lastRelayQueueInvalidReason;return false;}
   // On Android, the native WorkManager outbox is the sole network sender.
@@ -3002,7 +3014,7 @@ async function appendRelayQueueRow(row){
 async function syncQueue(silent=false){
   await applyNativeRelayAcknowledgements();
   let totalOk=0;
-  const priorities={product:1,product_update:1,customer:1,customer_update:1,customer_payment:2,sale:3,expense:4};
+  const priorities={settings_update:0,product:1,product_update:1,customer:1,customer_update:1,customer_payment:2,sale:3,expense:4};
   const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
   lastRelayQueueRows=rows.length;
   lastRelayQueueDiagnostic=rows.length?'processing':'indexeddb_empty';
@@ -4770,8 +4782,36 @@ function handlePrintLogoMobile(file){
  const reader=new FileReader();reader.onload=()=>{const value=String(reader.result||'');if(!/^data:image\/(png|jpeg|webp);base64,/i.test(value))return setStatus('تعذر قراءة صورة الشعار.','error');mobilePrintLogo=value;renderPrintLogoPreviewMobile();setStatus('تم تحميل الشعار. اضغط حفظ لتثبيته.','ok')};reader.onerror=()=>setStatus('تعذرت قراءة صورة الشعار.','error');reader.readAsDataURL(file);
 }
 async function loadSettingsMobile(){try{let x=null;if(bazaarConnected()){x=await api('/settings',{preserveConnection:true});await put('settings',{id:'settings',value:x});}else{x=(await loadCachedAuxiliary()).settings;}const s=x?.store||{};const st=x?.stagnant||{};$('settingsShopName').value=s.store_name||'';$('settingsPhone').value=s.phone||'';$('settingsAddress').value=s.address||'';$('settingsCurrency').value=s.currency==='DZD'?'دج':(s.currency||'دج');$('settingsInvoiceFooter').value=s.invoice_footer||'';$('stagnantDays').value=st.days??30;$('stagnantProfit').value=st.minProfitPercent??5;$('stagnantDiscount1').value=st.discountFirst??10;$('stagnantDiscount2').value=st.discountSecond??15;$('stagnantDiscount3').value=st.discountThird??20;}catch(e){$('settingsStatus').textContent='لا توجد إعدادات محلية محفوظة.'}}
-async function saveSettingsMobile(){try{await api('/settings',{method:'PUT',body:JSON.stringify({shopName:$('settingsShopName').value.trim(),phone:$('settingsPhone').value.trim(),address:$('settingsAddress').value.trim(),currency:$('settingsCurrency').value.trim()||'دج',invoiceFooter:$('settingsInvoiceFooter').value.trim()})});$('settingsStatus').textContent='تم حفظ إعدادات المحل والفواتير.';await loadShopHeader();setStatus('تم الحفظ','ok',{action:true})}catch(e){$('settingsStatus').textContent=e.message}}
-async function saveStagnantMobile(){try{await api('/settings/stagnant',{method:'PUT',body:JSON.stringify({stagnant:{days:Number($('stagnantDays').value||30),minProfitPercent:Number($('stagnantProfit').value||5),discountFirst:Number($('stagnantDiscount1').value||10),discountSecond:Number($('stagnantDiscount2').value||15),discountThird:Number($('stagnantDiscount3').value||20)}})});$('settingsStatus').textContent='تم حفظ إعدادات المخزون الراكد.';setStatus('تم الحفظ','ok',{action:true})}catch(e){$('settingsStatus').textContent=e.message}}
+async function saveSettingsMobile(){
+ try{
+  const store={shopName:$('settingsShopName').value.trim(),phone:$('settingsPhone').value.trim(),address:$('settingsAddress').value.trim(),currency:$('settingsCurrency').value.trim()||'دج',invoiceFooter:$('settingsInvoiceFooter').value.trim()};
+  if(connectionMode()==='cloud'){
+   await enqueue('settings_update',{section:'store',store});
+   await syncQueue(true);
+   $('settingsStatus').textContent='تم وضع إعدادات المحل في طابور المزامنة؛ ستُعتمد عند اتصال Windows.';
+   setStatus('إعدادات المحل بانتظار المزامنة','ok',{action:true});
+   return;
+  }
+  await api('/settings',{method:'PUT',body:JSON.stringify(store)});
+  $('settingsStatus').textContent='تم حفظ إعدادات المحل والفواتير.';
+  await loadShopHeader();setStatus('تم الحفظ','ok',{action:true});
+ }catch(e){$('settingsStatus').textContent=e.message}
+}
+async function saveStagnantMobile(){
+ try{
+  const stagnant={days:Number($('stagnantDays').value||30),minProfitPercent:Number($('stagnantProfit').value||5),discountFirst:Number($('stagnantDiscount1').value||10),discountSecond:Number($('stagnantDiscount2').value||15),discountThird:Number($('stagnantDiscount3').value||20)};
+  if(connectionMode()==='cloud'){
+   await enqueue('settings_update',{section:'stagnant',stagnant});
+   await syncQueue(true);
+   $('settingsStatus').textContent='تم وضع إعدادات المخزون الراكد في طابور المزامنة؛ ستُعتمد عند اتصال Windows.';
+   setStatus('إعدادات المخزون الراكد بانتظار المزامنة','ok',{action:true});
+   return;
+  }
+  await api('/settings/stagnant',{method:'PUT',body:JSON.stringify({stagnant})});
+  $('settingsStatus').textContent='تم حفظ إعدادات المخزون الراكد.';
+  setStatus('تم الحفظ','ok',{action:true});
+ }catch(e){$('settingsStatus').textContent=e.message}
+}
 let mobileUsersRows=[];
 let mobileUsersPage=1;
 const MOBILE_USERS_PAGE_SIZE=8;
