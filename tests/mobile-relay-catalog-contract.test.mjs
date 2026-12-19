@@ -82,7 +82,7 @@ test('relay pull scopes cursors to account permissions and replays from a coordi
   assert.match(source, /cursorScope:String\(result\.cursorScope\)/);
   assert.match(worker, /KEY_CURSOR_SCOPE/);
   assert.match(worker, /put\("cursorScope", cursorScope\)/);
-  assert.match(worker, /if \(scopeChanged\) JSONArray\(\) else readProtectedArray/);
+  assert.match(worker, /val resetLocalScope = currentScope != responseScope && scopeChanged[\s\S]*?if \(resetLocalScope\) JSONArray\(\) else readProtectedArray/);
   assert.match(activity, /fun saveRelayCursorScope\(storeId: String, sequence: Long, scope: String\)/);
   assert.match(activity, /if \(scopeChanged\)[\s\S]*?KEY_INBOX/);
 });
