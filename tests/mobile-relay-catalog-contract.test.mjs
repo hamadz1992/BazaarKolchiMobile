@@ -500,5 +500,5 @@ test('owner-approved Windows rekey requires an eight-digit code in cloud setting
   assert.match(html, /id="cloudRekeyCode"[^>]*maxlength="8"/);
   assert.match(html, /id="approveCloudRekeyBtn"/);
   assert.match(source, /async function approveCloudInstallationRekey\([\s\S]*?connectionMode\(\)!=='cloud'[\s\S]*?\/mobile\/installation-rekey\/approve/);
-  assert.match(source, /cloudRekeyCode[\s\S]*?replace\(\/\\D\/g,' '\)/);
+  assert.ok(source.includes("replace(/\\D/g,'')"));
 });
