@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Keep the durable queue, but never export bearer credentials. -->
+        <!-- Do not restore device-bound relay queue/cursor without its Keystore key. -->
+        <exclude domain="sharedpref" path="bazaar_relay_worker.xml" />
+        <!-- Never export bearer credentials or the device-bound offline data key. -->
         <exclude domain="sharedpref" path="bazaar_relay_credentials.xml" />
         <exclude domain="sharedpref" path="auth.xml" />
         <exclude domain="sharedpref" path="bazaar_offline_data_key.xml" />
         <exclude domain="root" path="app_webview/" />
     </cloud-backup>
     <device-transfer>
-        <!-- A restored device must obtain a fresh relay credential. -->
+        <!-- A transferred device must re-pair and bootstrap its own relay state. -->
+        <exclude domain="sharedpref" path="bazaar_relay_worker.xml" />
         <exclude domain="sharedpref" path="bazaar_relay_credentials.xml" />
         <exclude domain="sharedpref" path="auth.xml" />
         <exclude domain="sharedpref" path="bazaar_offline_data_key.xml" />
