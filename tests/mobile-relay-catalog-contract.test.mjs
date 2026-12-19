@@ -65,7 +65,7 @@ test('supplier relay events use the desktop-compatible event names and persist a
   assert.match(source, /'suppliers','supplierDebts','supplierPayments'\]/);
   assert.match(source, /type==='supplier\.created'[\s\S]*?payload\.supplier[\s\S]*?kind:'supplier-create'/);
   assert.match(source, /type==='supplier\.debt\.created'\|\|type==='supplier\.payment\.created'[\s\S]*?payload\.supplierId[\s\S]*?kind:'supplier-entry'/);
-  assert.match(source, /patch\.kind==='supplier-create'\|\|patch\.kind==='supplier-entry'[\s\S]*?supplier ledger event references a supplier not present locally[\s\S]*?target\.put\(row\)/);
+  assert.match(source, /patch\.kind==='supplier-create'\|\|patch\.kind==='supplier-entry'[\s\S]*?Supplier ledger event references a supplier not present locally[\s\S]*?target\.put\(row\)/);
   assert.match(source, /state\.suppliers=await all\('suppliers'\);[\s\S]*?state\.supplierDebts=await all\('supplierDebts'\);[\s\S]*?state\.supplierPayments=await all\('supplierPayments'\)/);
 });
 
