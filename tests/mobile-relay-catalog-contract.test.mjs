@@ -93,6 +93,8 @@ test('native inbox import never applies events before the current permission sco
   assert.doesNotMatch(importer, /applyPendingRelayInbox/);
   assert.match(source, /await importNativeRelayInbox\(\);[\s\S]*?const response=await fetch\(auth\.relayUrl/);
   assert.match(source, /const applied=await applyPendingRelayInbox\(200\)/);
+  assert.match(source, /await bootstrap\(\); renderAll\(\); await pullRelayInbox\(\)/);
+  assert.doesNotMatch(source, /await bootstrap\(\); renderAll\(\); await applyPendingRelayInbox/);
 });
 
 test('relay cursor persistence retains the store identity for subsequent pull validation', () => {
