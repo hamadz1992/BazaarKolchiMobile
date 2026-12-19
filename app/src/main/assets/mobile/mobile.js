@@ -1696,11 +1696,13 @@ async function importNativeRelayInbox(){
   try{
     if(!window.AndroidAuth?.takeRelayInbox)return 0;
     const batch=JSON.parse(window.AndroidAuth.takeRelayInbox()||'{}');
-    const storeId=String(batch.storeId||'');let sequence=Number(batch.sequence);
+    const storeId=String(batch.storeId||''),cursorScope=String(batch.cursorScope||'');let sequence=Number(batch.sequence);
     if(batch.ready!==true||!storeId||!Number.isSafeInteger(sequence)||sequence<0||!Array.isArray(batch.events))return 0;
     const current=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
-    sequence=Math.max(sequence,Number(current?.sequence)||0);
     if(current?.storeId&&String(current.storeId)!==storeId)return 0;
+    const scopeChanged=Boolean(cursorScope&&current?.cursorScope!==cursorScope);
+    if(scopeChanged)await clear('relayInbox');
+    else sequence=Math.max(sequence,Number(current?.sequence)||0);
     const existing=await all('relayInbox');
     const known=new Set(existing.map(row=>String(row.id)));
     let saved=0;
@@ -1714,7 +1716,7 @@ async function importNativeRelayInbox(){
       await put('relayInbox',{...event,id,receivedAt:new Date().toISOString(),applyStatus:'pending'});
       known.add(id);saved++;
     }
-    await put('meta',{id:RELAY_CURSOR_META_ID,sequence,storeId,updatedAt:new Date().toISOString(),source:'android-background'});
+    await put('meta',{id:RELAY_CURSOR_META_ID,sequence,storeId,...(cursorScope?{cursorScope}:{}),updatedAt:new Date().toISOString(),source:'android-background'});
     try{window.AndroidAuth.acknowledgeRelayInbox?.(sequence)}catch{}
     await applyPendingRelayInbox(200);
     return saved;
@@ -1842,6 +1844,7 @@ async function pullRelayInbox(){
   relayPullBusy=true;
   let saved=0;
   try{
+    await importNativeRelayInbox();
     let cursorRow=(await all('meta')).find(row=>row.id===RELAY_CURSOR_META_ID);
     // Never replay historical stock/financial events over a timestamp-only
     // snapshot. Existing devices retain their durable cursor; a new device
