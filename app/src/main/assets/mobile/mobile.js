@@ -4345,6 +4345,8 @@ function parseImportNumberMobile(value,label,row,errors){
   return Number.isFinite(number)&&number>=0?number:0;
 }
 async function buildExcelImportPreviewMobile(file){
+  await inventoryCacheRowsMobile();
+  await loadCatalogs().catch(()=>{});
   const rows=await readXlsxRowsMobile(file);
   if(!rows.length)throw new Error('ملف Excel فارغ.');
   const aliases={
@@ -4367,7 +4369,6 @@ async function buildExcelImportPreviewMobile(file){
   const headers=rows[headerAt.index].map(normalizeImportHeaderMobile),columns={};
   for(const [key,values] of Object.entries(aliases))columns[key]=headers.findIndex(cell=>values.some(alias=>normalizeImportHeaderMobile(alias)===cell));
   if(columns.name<0)throw new Error('عمود اسم السلعة مطلوب في ملف Excel.');
-  await loadCatalogs().catch(()=>{});
   const dataRows=rows.slice(headerAt.index+1).filter(row=>row.some(value=>String(value??'').trim()!==''));
   const seenBarcodes=new Set(),items=[],errors=[],preview=[];
   const matchName=(list,value)=>{const normalized=normalizeImportHeaderMobile(value);return normalized?(list||[]).find(item=>normalizeImportHeaderMobile(item.name)===normalized):null;};
