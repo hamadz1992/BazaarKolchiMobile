@@ -514,3 +514,10 @@ test('owner-approved Windows rekey requires an eight-digit code in cloud setting
   assert.match(source, /async function approveCloudInstallationRekey\([\s\S]*?connectionMode\(\)!=='cloud'[\s\S]*?\/mobile\/installation-rekey\/approve/);
   assert.ok(source.includes("replace(/\\D/g,'')"));
 });
+
+test('permissions screen has a local catalog fallback when the relay catalog response is empty', () => {
+  assert.match(source, /const MOBILE_PERMISSION_CATALOG = \[/);
+  assert.match(source, /\{code:'products\.view',description:'عرض المنتجات وقراءة QR والباركود'\}/);
+  assert.match(source, /permissionRows=remoteCatalog\.length\?remoteCatalog:MOBILE_PERMISSION_CATALOG/);
+  assert.match(source, /permissionRows\.map\(p=>/);
+});
