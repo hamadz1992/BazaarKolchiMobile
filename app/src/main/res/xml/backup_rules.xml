@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Never back up bearer credentials; preserve the durable business event queue. -->
+    <!-- Relay queue, cursor and device identity are bound to this device's Keystore key. -->
+    <exclude domain="sharedpref" path="bazaar_relay_worker.xml" />
+    <!-- Never back up bearer credentials or the device-bound offline data key. -->
     <exclude domain="sharedpref" path="bazaar_relay_credentials.xml" />
     <exclude domain="sharedpref" path="auth.xml" />
     <exclude domain="sharedpref" path="bazaar_offline_data_key.xml" />
