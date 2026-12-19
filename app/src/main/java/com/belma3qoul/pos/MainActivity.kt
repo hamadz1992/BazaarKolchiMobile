@@ -1017,8 +1017,10 @@ class MainActivity : AppCompatActivity() {
                     ?: return JSONObject().put("error", "QUEUE_DECRYPT_FAILED").toString()
                 val cursor = prefs.getLong(RelaySyncWorker.KEY_CURSOR, 0L)
                 val storeId = prefs.getString(RelaySyncWorker.KEY_STORE_ID, "").orEmpty()
+                val cursorScope = prefs.getString(RelaySyncWorker.KEY_CURSOR_SCOPE, "").orEmpty()
                 return JSONObject().put("events", events)
-                    .put("sequence", cursor).put("storeId", storeId).put("ready", prefs.getBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, false)).toString()
+                    .put("sequence", cursor).put("storeId", storeId).put("cursorScope", cursorScope)
+                    .put("ready", prefs.getBoolean(RelaySyncWorker.KEY_BOOTSTRAP_READY, false)).toString()
             }
         }
 
