@@ -484,3 +484,12 @@ test('mobile store and stagnant settings use the durable settings relay queue', 
   assert.match(source, /async function saveSettingsMobile\(\)[\s\S]*?enqueue\('settings_update',[\s\S]*?syncQueue\(true\)/);
   assert.match(source, /async function saveStagnantMobile\(\)[\s\S]*?enqueue\('settings_update',[\s\S]*?syncQueue\(true\)/);
 });
+
+
+test('mobile sends a heartbeat every five minutes while foregrounded and refreshes on resume', () => {
+  assert.match(source, /const PHONE_HEARTBEAT_INTERVAL_MS=5\*60\*1000/);
+  assert.match(source, /api\('\/mobile\/heartbeat',[\s\S]*?method:'POST'/);
+  assert.match(source, /document\.visibilityState==='hidden'/);
+  assert.match(source, /document\.addEventListener\('visibilitychange'/);
+  assert.match(source, /window\.addEventListener\('focus'/);
+});
