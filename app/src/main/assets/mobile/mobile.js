@@ -2958,12 +2958,12 @@ function relayEventForQueueRow(row,auth){
     if(payload.section==='store'){
       const store=payload.store||{},fields=['shopName','phone','address','currency','invoiceFooter'];
       if(!fields.every(field=>typeof store[field]==='string'))return invalid('settings_store_fields');
-      eventType='settings.store.updated';entityType='settings';entityId='store-settings';
+      eventType='settings.store.updated';entityType='settings';entityId='';
       eventPayload={store:Object.fromEntries(fields.map(field=>[field,store[field]]))};
     }else if(payload.section==='stagnant'){
       const stagnant=payload.stagnant||{},ranges={days:[30,3650],minProfitPercent:[0,100],discountFirst:[0,100],discountSecond:[0,100],discountThird:[0,100]};
       if(!Object.entries(ranges).every(([field,range])=>Number.isFinite(Number(stagnant[field]))&&Number(stagnant[field])>=range[0]&&Number(stagnant[field])<=range[1]))return invalid('settings_stagnant_fields');
-      eventType='settings.stagnant.updated';entityType='settings';entityId='store-settings';
+      eventType='settings.stagnant.updated';entityType='settings';entityId='';
       eventPayload={stagnant:Object.fromEntries(Object.keys(ranges).map(field=>[field,Number(stagnant[field])]))};
     }else return invalid('settings_section');
   }else if(row.entityType==='product' || row.entityType==='product_update'){
