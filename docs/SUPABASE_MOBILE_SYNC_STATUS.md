@@ -18,7 +18,7 @@ Do not embed `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` in the APK, We
 
 The existing Android-to-Windows API path can continue to work when the Windows API is reachable. It does not, by itself, provide phone-to-phone synchronization while the shop computer is offline.
 
-## Backend relay contract now implemented (not yet deployed)
+## Backend relay contract (deployed)
 
 The Windows repository now contains a first implementation on branch `feature/supabase-relay-api`:
 
@@ -26,7 +26,9 @@ The Windows repository now contains a first implementation on branch `feature/su
 - The relay URL is returned by the Windows API from its configured `SUPABASE_URL`; the Android APK does not contain the service-role key.
 - `supabase/functions/mobile-sync-relay` validates that token, scopes reads to the claimed store and device, filters pulled event types by readable Bazaar permissions, and appends through the existing idempotent `append_sync_event` RPC.
 - The shared signing secret is configured separately on the Windows server and Edge Function. It must never be committed or embedded in Android.
-- The function is not deployed yet, and the Windows signing secret is not configured yet.
+- As of 2026-12-19 the function is deployed on the BazaarKolchi-Relay project (`mobile-sync-relay`, version 52, status ACTIVE).
+- Whether the Windows signing secret is configured on the Windows server is not asserted here; confirm it on that machine.
+- Pending, not deployed: recording phone activity in `cloud_devices.last_seen_at` on each authenticated request (used by the desktop Telegram watchdog).
 
 Backend implementation references:
 - Windows branch: `feature/supabase-relay-api`
