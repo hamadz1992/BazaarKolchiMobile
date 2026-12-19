@@ -1718,7 +1718,7 @@ async function importNativeRelayInbox(){
     }
     await put('meta',{id:RELAY_CURSOR_META_ID,sequence,storeId,...(cursorScope?{cursorScope}:{}),updatedAt:new Date().toISOString(),source:'android-background'});
     try{window.AndroidAuth.acknowledgeRelayInbox?.(sequence)}catch{}
-    await applyPendingRelayInbox(200);
+    // Import only; applying waits until the server confirms the current permission scope.
     return saved;
   }catch{return 0}
 }
@@ -1853,9 +1853,6 @@ async function pullRelayInbox(){
       console.warn('[BAZAAR-RELAY] Initial pull held: coordinated historical bootstrap is not available yet.');
       return 0;
     }
-    // Resume previously persisted inbox work even if the relay is currently
-    // unreachable or the cached relay token has expired.
-    await applyPendingRelayInbox(200);
     const auth=await getRelayToken();
     if(!auth?.token||!auth?.relayUrl)return 0;
     if(cursorRow.storeId && String(cursorRow.storeId)!==String(auth.storeId))
