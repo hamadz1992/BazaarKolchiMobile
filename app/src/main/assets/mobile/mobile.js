@@ -4779,9 +4779,8 @@ function renderZakatMobile(){
   <div class="row"><span>صافي الوعاء</span><b>${fmtMoney(v.netBase)}</b></div>
   <p class="zakatMobileNote">يعتمد التقييم على المخزون الحالي بسعر البيع والديون المسجلة في النظام. راجع قابلية تحصيل ديون العملاء واستحقاق ديون الموردين قبل اعتماد الحساب الشرعي النهائي.</p>
   ${canCalculate?`<button id="toggleZakatCalculationBtn" class="primary" type="button">${showResult?'إخفاء نتيجة الحساب':'حساب الزكاة'}</button>${showResult?`<div class="zakatMobileResult"><small>مبلغ الزكاة المستحق وفق النسبة المحددة (${esc(st.rate??2.5)}%)</small><strong>${fmtMoney(c.zakatAmount)}</strong><p>الحساب مبني على صافي الوعاء بتاريخ ${esc(zakatDateLabel(sc.today))}.</p></div>`:''}`:`<div class="zakatMobileLocked">لن يتاح حساب الزكاة حتى اكتمال الحول وتحقق النصاب.</div>`}`;
- const exportBtn=$('exportZakatBtn'),printBtn=$('printZakatBtn');
+ const exportBtn=$('exportZakatBtn');
  if(exportBtn)exportBtn.disabled=false;
- if(printBtn)printBtn.disabled=false;
 }
 async function loadZakatMobile(){
  const el=$('zakatSummary');if(!el)return;
