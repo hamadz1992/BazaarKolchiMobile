@@ -145,7 +145,6 @@ const MOBILE_MODULES=Object.freeze([
   ['catalog','catalogScreen','showCatalogModule'],
   ['settings','settingsScreen','showSettingsModule'],
   ['users','usersScreen','showUsersModule'],
-  ['permissions','permissionsScreen','showPermissionsModule'],
   ['zakat','zakatScreen','showZakatModule'],
   ['stocktake','stocktakeScreen','showStocktakeModule'],
   ['suppliers','suppliersScreen','showSuppliersModule'],
@@ -3590,7 +3589,6 @@ function showScreen(id,push=true){
   if(id==='catalogScreen')void loadCatalogMobile();
   if(id==='settingsScreen')void loadSettingsMobile();
   if(id==='usersScreen')void loadUsersMobile();
-  if(id==='permissionsScreen')void loadPermissionsMobile();
   if(id==='connectionScreen')renderConnectionModes();
   if(id==='zakatScreen')void loadZakatMobile();
   if(id==='stocktakeScreen'){renderStocktakeRange();void loadStocktakeMobile();}
@@ -5794,7 +5792,6 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         else if(action==='catalog') showScreen('catalogScreen');
         else if(action==='settings') showScreen('settingsScreen');
         else if(action==='users') showScreen('usersScreen');
-        else if(action==='permissions') showScreen('permissionsScreen');
       }
       return;
     }
