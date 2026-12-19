@@ -4616,10 +4616,11 @@ async function approveCloudInstallationRekey(){
  }finally{if(button)button.disabled=false;}
 }
 
-async function loadSettingsMobile(){try{let x=null;if(bazaarConnected()){x=await api('/settings',{preserveConnection:true});await put('settings',{id:'settings',value:x});}else{x=(await loadCachedAuxiliary()).settings;}const s=x?.store||{};const st=x?.stagnant||{};$('settingsShopName').value=s.store_name||'';$('settingsPhone').value=s.phone||'';$('settingsAddress').value=s.address||'';$('settingsCurrency').value=s.currency==='DZD'?'دج':(s.currency||'دج');$('settingsInvoiceFooter').value=s.invoice_footer||'';$('stagnantDays').value=st.days??30;$('stagnantProfit').value=st.minProfitPercent??5;$('stagnantDiscount1').value=st.discountFirst??10;$('stagnantDiscount2').value=st.discountSecond??15;$('stagnantDiscount3').value=st.discountThird??20;}catch(e){$('settingsStatus').textContent='لا توجد إعدادات محلية محفوظة.'}}
+let mobileStoreInvoiceFooter='';
+async function loadSettingsMobile(){try{let x=null;if(bazaarConnected()){x=await api('/settings',{preserveConnection:true});await put('settings',{id:'settings',value:x});}else{x=(await loadCachedAuxiliary()).settings;}const s=x?.store||{};const st=x?.stagnant||{};$('settingsShopName').value=s.store_name||'';$('settingsPhone').value=s.phone||'';$('settingsAddress').value=s.address||'';$('settingsCurrency').value=s.currency==='DZD'?'دج':(s.currency||'دج');mobileStoreInvoiceFooter=String(s.invoice_footer||'');$('stagnantDays').value=st.days??30;$('stagnantProfit').value=st.minProfitPercent??5;$('stagnantDiscount1').value=st.discountFirst??10;$('stagnantDiscount2').value=st.discountSecond??15;$('stagnantDiscount3').value=st.discountThird??20;}catch(e){$('settingsStatus').textContent='لا توجد إعدادات محلية محفوظة.'}}
 async function saveSettingsMobile(){
  try{
-  const store={shopName:$('settingsShopName').value.trim(),phone:$('settingsPhone').value.trim(),address:$('settingsAddress').value.trim(),currency:$('settingsCurrency').value.trim()||'دج',invoiceFooter:$('settingsInvoiceFooter').value.trim()};
+  const store={shopName:$('settingsShopName').value.trim(),phone:$('settingsPhone').value.trim(),address:$('settingsAddress').value.trim(),currency:$('settingsCurrency').value.trim()||'دج',invoiceFooter:mobileStoreInvoiceFooter};
   if(connectionMode()==='cloud'){
    await enqueue('settings_update',{section:'store',store});
    await syncQueue(true);
@@ -4628,7 +4629,7 @@ async function saveSettingsMobile(){
    return;
   }
   await api('/settings',{method:'PUT',body:JSON.stringify(store)});
-  $('settingsStatus').textContent='تم حفظ إعدادات المحل والفواتير.';
+  $('settingsStatus').textContent='تم حفظ إعدادات المحل.';
   await loadShopHeader();setStatus('تم الحفظ','ok',{action:true});
  }catch(e){$('settingsStatus').textContent=e.message}
 }
@@ -4703,7 +4704,7 @@ async function loadPermissionsMobile(){
 }
 function renderPermissionsMobile(){const current=permissionMap[permissionRole]||{};if($('permissionRoleLabel'))$('permissionRoleLabel').textContent=`صلاحيات دور: ${permissionRole}`;if($('permissionCount'))$('permissionCount').textContent=`${permissionRows.filter(p=>current[p.code]).length} / ${permissionRows.length}`;document.querySelectorAll('[data-permission-role]').forEach(b=>b.classList.toggle('active',b.dataset.permissionRole===permissionRole));if($('permissionsList'))$('permissionsList').innerHTML=permissionRows.map(p=>`<label class="permissionMobileRow"><span><b>${esc(p.description||p.code)}</b><small>${esc(p.code)}</small></span><input type="checkbox" data-permission-code="${esc(p.code)}" ${current[p.code]?'checked':''}></label>`).join('')||'<p class="empty">لا توجد صلاحيات.</p>';}
 async function savePermissionsMobile(){try{const current=permissionMap[permissionRole]||{};const codes=Object.keys(current).filter(k=>current[k]);await api(`/roles/${encodeURIComponent(permissionRole)}/permissions`,{method:'POST',body:JSON.stringify({permissions:codes})});setStatus('تم حفظ الصلاحيات','ok',{action:true});await bootstrap(true,true);applyPermissionVisibility()}catch(e){setStatus(e.message,'error')}}
-function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',barcodes:'products.view',settings:'settings.manage',users:'permissions.manage',permissions:'permissions.manage',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');}
+function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',settings:'settings.manage',users:'permissions.manage',permissions:'permissions.manage',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');}
 let activeSupplierId=null;
 const fmtMoney=v=>`${money(Number(v||0))} دج`;
 function zakatDateLabel(value){
