@@ -1839,6 +1839,28 @@ async function getRelayToken(forceRefresh=false){
   return null;
 }
 
+const PHONE_HEARTBEAT_INTERVAL_MS=5*60*1000;
+let phoneHeartbeatTimer=null,phoneHeartbeatBusy=false;
+async function sendPhoneHeartbeat(){
+  if(phoneHeartbeatBusy||!token()||!navigator.onLine||document.visibilityState==='hidden')return;
+  phoneHeartbeatBusy=true;
+  try{
+    await api('/mobile/heartbeat',{method:'POST',body:'{}',preserveConnection:true,timeoutMs:12000});
+  }catch(error){
+    console.debug('[BAZAAR-HEARTBEAT] deferred:',error?.message||'unavailable');
+  }finally{phoneHeartbeatBusy=false;}
+}
+function startPhoneHeartbeat(){
+  if(phoneHeartbeatTimer)return;
+  phoneHeartbeatTimer=setInterval(()=>{void sendPhoneHeartbeat();},PHONE_HEARTBEAT_INTERVAL_MS);
+  setTimeout(()=>{void sendPhoneHeartbeat();},15000);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible')void sendPhoneHeartbeat();
+  });
+  window.addEventListener('focus',()=>void sendPhoneHeartbeat());
+}
+startPhoneHeartbeat();
+
 async function pullRelayInbox(){
   if(relayPullBusy||!token())return 0;
   relayPullBusy=true;
