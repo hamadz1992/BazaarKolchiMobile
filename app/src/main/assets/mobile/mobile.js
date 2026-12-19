@@ -4805,7 +4805,7 @@ function handlePrintLogoMobile(file){
 }
 async function approveCloudInstallationRekey(){
  const input=$('cloudRekeyCode'),status=$('cloudRekeyStatus'),button=$('approveCloudRekeyBtn');
- const code=String(input?.value||'').replace(/\\D/g,'');
+ const code=String(input?.value||'').replace(/\D/g,'');
  if(code.length!==8){if(status)status.textContent='أدخل الرمز المكوّن من 8 أرقام.';return;}
  if(connectionMode()!=='cloud'){if(status)status.textContent='يجب أن يكون الهاتف متصلاً بالسحابة للموافقة.';return;}
  if(button)button.disabled=true;
@@ -5776,7 +5776,7 @@ async function initMobile(){
     if($('addUnitBtn'))$('addUnitBtn').onclick=()=>{const n=$('catalogUnitName').value.trim();if(n)void catalogAction('/catalog/units','POST',{name:n,symbol:$('catalogUnitSymbol').value.trim()||null},'تمت إضافة الوحدة');$('catalogUnitName').value='';$('catalogUnitSymbol').value=''};
     if($('refreshSettingsBtn'))$('refreshSettingsBtn').onclick=loadSettingsMobile;
     if($('approveCloudRekeyBtn'))$('approveCloudRekeyBtn').onclick=approveCloudInstallationRekey;
-    if($('cloudRekeyCode'))$('cloudRekeyCode').oninput=e=>{e.target.value=String(e.target.value||'').replace(/\\D/g,'').slice(0,8)};
+    if($('cloudRekeyCode'))$('cloudRekeyCode').oninput=e=>{e.target.value=String(e.target.value||'').replace(/\D/g,'').slice(0,8)};
     initMobileModuleVisibilityControls();
     if($('refreshConnectionBtn'))$('refreshConnectionBtn').onclick=()=>{renderConnectionModes();setStatus('تم تحديث إعدادات الاتصال.','ok',{action:true})};
     if($('notificationsBtn'))$('notificationsBtn').onclick=()=>openInAppNotifications();
