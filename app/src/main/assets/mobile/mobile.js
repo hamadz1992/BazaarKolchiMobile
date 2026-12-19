@@ -3014,7 +3014,7 @@ async function appendRelayQueueRow(row){
 async function syncQueue(silent=false){
   await applyNativeRelayAcknowledgements();
   let totalOk=0;
-  const priorities={settings_update:0,product:1,product_update:1,customer:1,customer_update:1,customer_payment:2,sale:3,expense:4};
+  const priorities={settings_update:1,product:1,product_update:1,customer:1,customer_update:1,customer_payment:2,sale:3,expense:4};
   const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
   lastRelayQueueRows=rows.length;
   lastRelayQueueDiagnostic=rows.length?'processing':'indexeddb_empty';
