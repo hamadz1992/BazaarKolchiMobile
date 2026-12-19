@@ -4726,7 +4726,8 @@ let permissionRows=[],permissionUsers=[],selectedPermissionUserId='';
 async function loadPermissionsMobile(){
   try{
     const [catalog,users]=await Promise.all([api('/permissions'),api('/users')]);
-    const remoteCatalog=Array.isArray(catalog)?catalog:(Array.isArray(catalog?.data)?catalog.data:[]);\n    permissionRows=remoteCatalog.length?remoteCatalog:MOBILE_PERMISSION_CATALOG;
+    const remoteCatalog=Array.isArray(catalog)?catalog:(Array.isArray(catalog?.data)?catalog.data:[]);
+    permissionRows=remoteCatalog.length?remoteCatalog:MOBILE_PERMISSION_CATALOG;
     permissionUsers=Array.isArray(users)?users:[];
     const ownId=String(state.user?.id||'');
     const previous=String(selectedPermissionUserId||'');
