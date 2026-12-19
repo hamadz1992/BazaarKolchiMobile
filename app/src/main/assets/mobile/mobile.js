@@ -4161,16 +4161,10 @@ function renderInventoryMovementsMobile(){
 }
 async function loadInventoryMovementsMobile(){
   const el=$('inventoryMovementsList');if(!el)return;
-  el.innerHTML='<p class="empty">جاري تحميل جميع حركات المخزون…</p>';
-  try{
-    // Match the desktop application: request the complete movement history without a fixed limit.
-    const rows=await api('/inventory/movements',{preserveConnection:true});
-    const safe=Array.isArray(rows)?rows:[];
-    window.mobileInventoryMovements=safe;
-    await replaceCacheRows('inventoryMovements',safe.map((m,i)=>({...m,id:m.id||`${m.created_at||Date.now()}-${i}`})));
-  }catch{
-    window.mobileInventoryMovements=await all('inventoryMovements');
-  }
+  el.innerHTML='<p class="empty">جاري تحميل حركات المخزون المحفوظة…</p>';
+  // Inventory movements arrive with the authenticated cloud bootstrap snapshot.
+  // The relay intentionally has no standalone GET /inventory/movements route.
+  window.mobileInventoryMovements=await all('inventoryMovements');
   renderInventoryMovementsMobile();
 }
 function exportInventoryMovementsMobile(){
