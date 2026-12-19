@@ -4803,6 +4803,23 @@ function handlePrintLogoMobile(file){
  if(file.size>1024*1024)return setStatus('حجم الشعار يجب ألا يتجاوز 1 ميغابايت.','warn');
  const reader=new FileReader();reader.onload=()=>{const value=String(reader.result||'');if(!/^data:image\/(png|jpeg|webp);base64,/i.test(value))return setStatus('تعذر قراءة صورة الشعار.','error');mobilePrintLogo=value;renderPrintLogoPreviewMobile();setStatus('تم تحميل الشعار. اضغط حفظ لتثبيته.','ok')};reader.onerror=()=>setStatus('تعذرت قراءة صورة الشعار.','error');reader.readAsDataURL(file);
 }
+async function approveCloudInstallationRekey(){
+ const input=$('cloudRekeyCode'),status=$('cloudRekeyStatus'),button=$('approveCloudRekeyBtn');
+ const code=String(input?.value||'').replace(/\\D/g,'');
+ if(code.length!==8){if(status)status.textContent='أدخل الرمز المكوّن من 8 أرقام.';return;}
+ if(connectionMode()!=='cloud'){if(status)status.textContent='يجب أن يكون الهاتف متصلاً بالسحابة للموافقة.';return;}
+ if(button)button.disabled=true;
+ if(status)status.textContent='جارٍ التحقق من جلسة المالك والرمز...';
+ try{
+  await api('/mobile/installation-rekey/approve',{method:'POST',body:JSON.stringify({code}),preserveConnection:true,timeoutMs:20000});
+  if(input)input.value='';
+  if(status)status.textContent='تم اعتماد تثبيت Windows. ستعود مزامنة الكمبيوتر بعد إعادة المحاولة.';
+  setStatus('تمت الموافقة على إعادة اعتماد Windows.','ok',{action:true});
+ }catch(error){
+  if(status)status.textContent=error?.message||'تعذر اعتماد تثبيت Windows.';
+ }finally{if(button)button.disabled=false;}
+}
+
 async function loadSettingsMobile(){try{let x=null;if(bazaarConnected()){x=await api('/settings',{preserveConnection:true});await put('settings',{id:'settings',value:x});}else{x=(await loadCachedAuxiliary()).settings;}const s=x?.store||{};const st=x?.stagnant||{};$('settingsShopName').value=s.store_name||'';$('settingsPhone').value=s.phone||'';$('settingsAddress').value=s.address||'';$('settingsCurrency').value=s.currency==='DZD'?'دج':(s.currency||'دج');$('settingsInvoiceFooter').value=s.invoice_footer||'';$('stagnantDays').value=st.days??30;$('stagnantProfit').value=st.minProfitPercent??5;$('stagnantDiscount1').value=st.discountFirst??10;$('stagnantDiscount2').value=st.discountSecond??15;$('stagnantDiscount3').value=st.discountThird??20;}catch(e){$('settingsStatus').textContent='لا توجد إعدادات محلية محفوظة.'}}
 async function saveSettingsMobile(){
  try{
@@ -5758,6 +5775,8 @@ async function initMobile(){
     if($('addCategoryBtn'))$('addCategoryBtn').onclick=()=>{const n=$('catalogCategoryName').value.trim();if(n)void catalogAction('/catalog/categories','POST',{name:n},'تمت إضافة التصنيف');$('catalogCategoryName').value=''};
     if($('addUnitBtn'))$('addUnitBtn').onclick=()=>{const n=$('catalogUnitName').value.trim();if(n)void catalogAction('/catalog/units','POST',{name:n,symbol:$('catalogUnitSymbol').value.trim()||null},'تمت إضافة الوحدة');$('catalogUnitName').value='';$('catalogUnitSymbol').value=''};
     if($('refreshSettingsBtn'))$('refreshSettingsBtn').onclick=loadSettingsMobile;
+    if($('approveCloudRekeyBtn'))$('approveCloudRekeyBtn').onclick=approveCloudInstallationRekey;
+    if($('cloudRekeyCode'))$('cloudRekeyCode').oninput=e=>{e.target.value=String(e.target.value||'').replace(/\\D/g,'').slice(0,8)};
     initMobileModuleVisibilityControls();
     if($('refreshConnectionBtn'))$('refreshConnectionBtn').onclick=()=>{renderConnectionModes();setStatus('تم تحديث إعدادات الاتصال.','ok',{action:true})};
     if($('notificationsBtn'))$('notificationsBtn').onclick=()=>openInAppNotifications();
