@@ -214,6 +214,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             var pullConnection: HttpURLConnection? = null
             try {
                 val cursor = prefs.getLong(KEY_CURSOR, 0L)
+                val cursorScope = prefs.getString(KEY_CURSOR_SCOPE, "").orEmpty()
                 pullConnection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 12000
@@ -222,7 +223,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Authorization", "Bearer $token")
                 }
-                val body = JSONObject().put("action", "pull").put("after", cursor).put("limit", 100).toString()
+                val body = JSONObject().put("action", "pull").put("after", cursor).put("limit", 100).put("cursorScope", cursorScope).toString()
                 pullConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val status = pullConnection.responseCode
                 val stream = if (status in 200..299) pullConnection.inputStream else pullConnection.errorStream
@@ -231,9 +232,15 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     val response = JSONObject(responseText)
                     val events = response.optJSONArray("events") ?: JSONArray()
                     val nextCursor = response.optLong("nextCursor", cursor)
-                    if (nextCursor < cursor) return@withContext Result.retry()
+                    val responseScope = response.optString("cursorScope")
+                    val scopeChanged = response.optBoolean("scopeChanged", false)
+                    val cursorBase = response.optLong("cursorBaseSequence", -1L)
+                    if (!responseScope.matches(Regex("^[0-9a-f]{64}$")) || cursorBase < 0) return@withContext Result.retry()
+                    val effectiveCursor = if (scopeChanged) cursorBase else cursor
+                    if (nextCursor < effectiveCursor) return@withContext Result.retry()
                     synchronized(QUEUE_LOCK) {
-                        val existing = readProtectedArray(applicationContext, prefs, KEY_INBOX) ?: return@withContext Result.retry()
+                        val existing = if (scopeChanged) JSONArray() else readProtectedArray(applicationContext, prefs, KEY_INBOX)
+                            ?: return@withContext Result.retry()
                         val known = HashSet<String>()
                         for (index in 0 until existing.length()) known.add(existing.optJSONObject(index)?.optString("operation_id").orEmpty())
                         for (index in 0 until events.length()) {
@@ -241,12 +248,16 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                             val operationId = event.optString("operation_id")
                             val sequence = event.optLong("sequence", -1L)
                             if (operationId.isBlank() || event.optString("store_id") != storeId ||
-                                sequence <= cursor || sequence > nextCursor || !event.has("payload")) return@withContext Result.retry()
+                                sequence <= effectiveCursor || sequence > nextCursor || !event.has("payload")) return@withContext Result.retry()
                             if (known.add(operationId)) existing.put(event)
                         }
                         val encryptedInbox = protectedArrayValue(applicationContext, KEY_INBOX, existing)
-                        ?: return@withContext Result.retry()
-                    if (!prefs.edit().putString(KEY_INBOX, encryptedInbox).putLong(KEY_CURSOR, maxOf(prefs.getLong(KEY_CURSOR, 0L), nextCursor)).commit()) return@withContext Result.retry()
+                            ?: return@withContext Result.retry()
+                        val currentScope = prefs.getString(KEY_CURSOR_SCOPE, "").orEmpty()
+                        val currentCursor = prefs.getLong(KEY_CURSOR, 0L)
+                        val storedCursor = if (scopeChanged || currentScope != responseScope) nextCursor else maxOf(currentCursor, nextCursor)
+                        if (!prefs.edit().putString(KEY_INBOX, encryptedInbox).putLong(KEY_CURSOR, storedCursor)
+                            .putString(KEY_CURSOR_SCOPE, responseScope).commit()) return@withContext Result.retry()
                     }
                 } else if (status == 401) {
                     lockForDeviceReapproval(status, credentials)
@@ -295,6 +306,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val KEY_DEVICE_ID = "relay_device_id"
         const val KEY_USER_ID = "relay_user_id"
         const val KEY_CURSOR = "relay_cursor"
+        const val KEY_CURSOR_SCOPE = "relay_cursor_scope"
         const val KEY_INBOX = "relay_inbox"
         const val KEY_BOOTSTRAP_READY = "relay_bootstrap_ready"
         const val KEY_LAST_STAGE = "relay_last_stage"
