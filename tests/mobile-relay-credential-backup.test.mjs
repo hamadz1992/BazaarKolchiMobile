@@ -99,9 +99,9 @@ test('Android cloud backup and device transfer exclude device-bound relay state 
   assert.match(legacy, /domain="sharedpref" path="bazaar_relay_credentials\.xml"/);
   assert.match(legacy, /domain="sharedpref" path="auth\.xml"/);
   assert.match(legacy, /domain="sharedpref" path="bazaar_offline_data_key\.xml"/);
-  assert.match(legacy, /domain="root" path="app_webview\\//);
-  assert.match(modern, /<cloud-backup>[\s\S]*?domain="sharedpref" path="bazaar_relay_worker\.xml"[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"[\s\S]*?domain="root" path="app_webview\\//);
-  assert.match(modern, /<device-transfer>[\s\S]*?domain="sharedpref" path="bazaar_relay_worker\.xml"[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"[\s\S]*?domain="root" path="app_webview\\//);
+  assert.match(legacy, /domain="root" path="app_webview\//);
+  assert.match(modern, /<cloud-backup>[\s\S]*?domain="sharedpref" path="bazaar_relay_worker\.xml"[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"[\s\S]*?domain="root" path="app_webview\//);
+  assert.match(modern, /<device-transfer>[\s\S]*?domain="sharedpref" path="bazaar_relay_worker\.xml"[\s\S]*?domain="sharedpref" path="bazaar_relay_credentials\.xml"[\s\S]*?domain="sharedpref" path="auth\.xml"[\s\S]*?domain="root" path="app_webview\//);
 });
 
 test('mobile sync CI runs on the active mirror branch without producing an APK', async () => {
