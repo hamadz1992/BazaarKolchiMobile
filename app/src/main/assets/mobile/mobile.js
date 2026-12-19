@@ -5815,7 +5815,7 @@ async function initMobile(){
       else {
       renderAll();
       if(!(state.products||[]).length)setStatus('جارٍ تحميل البيانات…','ok');
-      await bootstrap(); renderAll(); await applyPendingRelayInbox(200); await loadShopHeader();
+      await bootstrap(); renderAll(); await pullRelayInbox(); await loadShopHeader();
       // Background refreshes use the cloud snapshot delta (changed rows only).
       // A complete snapshot is requested by bootstrap only for initial/recovery sync.
       let lastCloudDeltaCheckAt=Date.now();
