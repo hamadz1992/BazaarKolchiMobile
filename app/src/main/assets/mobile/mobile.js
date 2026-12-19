@@ -4696,11 +4696,37 @@ async function saveUserMobile(){
 }
 async function editUserMobile(id){try{const u=(await api('/users')).find(x=>String(x.id)===String(id));if(!u)return;editingUserId=String(id);$('userName').value=u.name||'';$('userUsername').value=u.username||'';$('userRole').value=(u.roles||[])[0]||'موظف';$('userPassword').value='';$('saveUserBtn').textContent='حفظ التعديل';$('cancelUserEditBtn').hidden=false;showScreen('usersScreen');}catch(e){setStatus(e.message,'error')}}
 async function toggleUserMobile(id){try{const u=(await api('/users')).find(x=>String(x.id)===String(id));if(!u)return;await api('/users',{method:'POST',body:JSON.stringify({id:u.id,name:u.name,username:u.username,active:!u.active})});await loadUsersMobile();setStatus('تم تغيير حالة المستخدم','ok',{action:true})}catch(e){setStatus(e.message,'error')}}
+const MOBILE_PERMISSION_CATALOG = [
+  {code:'backup.manage',description:'إدارة النسخ الاحتياطي'},
+  {code:'customers.create',description:'إضافة عميل'},
+  {code:'customers.payment',description:'تسجيل دفعة عميل'},
+  {code:'customers.update',description:'تعديل عميل'},
+  {code:'customers.view',description:'عرض العملاء'},
+  {code:'expenses.create',description:'إضافة مصروف'},
+  {code:'expenses.delete',description:'إلغاء مصروف'},
+  {code:'expenses.view',description:'عرض المصاريف'},
+  {code:'inventory.adjust',description:'تعديل المخزون'},
+  {code:'inventory.view',description:'عرض المخزون'},
+  {code:'permissions.manage',description:'إدارة الصلاحيات'},
+  {code:'products.create',description:'إضافة المنتجات'},
+  {code:'products.delete',description:'حذف المنتجات'},
+  {code:'products.import',description:'استيراد المنتجات من Excel'},
+  {code:'products.update',description:'تعديل المنتجات'},
+  {code:'products.view',description:'عرض المنتجات وقراءة QR والباركود'},
+  {code:'reports.view',description:'عرض التقارير'},
+  {code:'sales.cancel',description:'إلغاء فاتورة'},
+  {code:'sales.create',description:'إنشاء فاتورة'},
+  {code:'sales.return',description:'إرجاع مبيعات'},
+  {code:'sales.update',description:'تعديل فاتورة'},
+  {code:'sales.view',description:'عرض المبيعات'},
+  {code:'settings.manage',description:'إدارة إعدادات المتجر'},
+  {code:'users.manage',description:'إدارة المستخدمين'}
+];
 let permissionRows=[],permissionUsers=[],selectedPermissionUserId='';
 async function loadPermissionsMobile(){
   try{
     const [catalog,users]=await Promise.all([api('/permissions'),api('/users')]);
-    permissionRows=Array.isArray(catalog)?catalog:[];
+    const remoteCatalog=Array.isArray(catalog)?catalog:(Array.isArray(catalog?.data)?catalog.data:[]);\n    permissionRows=remoteCatalog.length?remoteCatalog:MOBILE_PERMISSION_CATALOG;
     permissionUsers=Array.isArray(users)?users:[];
     const ownId=String(state.user?.id||'');
     const previous=String(selectedPermissionUserId||'');
