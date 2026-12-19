@@ -383,6 +383,7 @@ test('removed mobile backup, printing and barcode-label services stay absent whi
   const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
   const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /id="(?:backupScreen|printScreen|barcodeLabelsScreen|showBackupModule|showPrintModule|showBarcodeLabelsModule|settingsInvoiceFooter)"/);
+  assert.match(html, /id="continueSaleBtn"/);
   assert.doesNotMatch(source, /\/backup|backupScreen|printScreen|printHtmlAsPdf|printInvoiceMobile|barcodeLabelsScreen|renderBarcodeLabelsMobile|copySelectedBarcode|savePendingMobilePdf|settingsInvoiceFooter|MOBILE_PRINT_DEFAULTS|mobilePrintSettings/);
   assert.match(source, /mobileStoreInvoiceFooter/);
   assert.doesNotMatch(css, /@media print|backupTimesList|printInvoiceMode|printStocktakeMode|printZakatMode|barcodeLabelPreview|printLabel/);
