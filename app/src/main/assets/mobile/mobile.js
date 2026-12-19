@@ -3220,11 +3220,20 @@ function inventoryProductsSnapshot(){
   }).map(p=>({...p,__stock:inventoryStockOf(p),__minimum:inventoryMinimumOf(p),__status:inventoryStatusOf(p)}));
 }
 async function inventoryCacheRowsMobile(){
-  // IndexedDB is the durable local copy populated by authenticated bootstrap.
-  // Never replace a populated in-memory catalogue with an empty cache result.
+  if(!can('products.view'))throw new Error('ليس لديك صلاحية عرض المنتجات.');
+  // Restore through the account/store identity barrier before reading IndexedDB.
+  // This prevents a previous account's catalogue from appearing after a switch.
+  if(!Array.isArray(state.products)||state.products.length===0){
+    const restored=await loadLocal();
+    if(!restored)return [];
+  }
   const cached=await all('products').catch(()=>[]);
-  if(Array.isArray(cached)&&cached.length)state.products=cached;
-  if(!Array.isArray(state.products))state.products=[];
+  // Merge the durable cache with current in-memory rows; in-memory values win so
+  // recent local edits are not overwritten by an older IndexedDB snapshot.
+  const merged=new Map();
+  for(const row of Array.isArray(cached)?cached:[])if(row?.id!=null)merged.set(String(row.id),row);
+  for(const row of Array.isArray(state.products)?state.products:[])if(row?.id!=null)merged.set(String(row.id),row);
+  state.products=[...merged.values()];
   return inventoryProductsSnapshot();
 }
 async function loadInventoryProductsMobile(silent=false){
