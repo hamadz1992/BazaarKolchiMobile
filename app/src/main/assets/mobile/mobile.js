@@ -237,7 +237,7 @@ let state={
   permissions:[],cash:null,user:null,
   online:false,connection:'غير متصل'
 };
-const can=code=>!Array.isArray(state.permissions)||!state.permissions.length||state.permissions.includes(code);
+const can=code=>Array.isArray(state.permissions)&&state.permissions.includes(code);
 
 let activeApiBase='';
 let connectionFailureCount=0;
@@ -4696,15 +4696,45 @@ async function saveUserMobile(){
 }
 async function editUserMobile(id){try{const u=(await api('/users')).find(x=>String(x.id)===String(id));if(!u)return;editingUserId=String(id);$('userName').value=u.name||'';$('userUsername').value=u.username||'';$('userRole').value=(u.roles||[])[0]||'موظف';$('userPassword').value='';$('saveUserBtn').textContent='حفظ التعديل';$('cancelUserEditBtn').hidden=false;showScreen('usersScreen');}catch(e){setStatus(e.message,'error')}}
 async function toggleUserMobile(id){try{const u=(await api('/users')).find(x=>String(x.id)===String(id));if(!u)return;await api('/users',{method:'POST',body:JSON.stringify({id:u.id,name:u.name,username:u.username,active:!u.active})});await loadUsersMobile();setStatus('تم تغيير حالة المستخدم','ok',{action:true})}catch(e){setStatus(e.message,'error')}}
-const PERMISSION_ROLES=['مدير','موظف','بائع'];
-let permissionRole='مدير',permissionRows=[],permissionMap={};
+let permissionRows=[],permissionUsers=[],selectedPermissionUserId='';
 async function loadPermissionsMobile(){
-  try{permissionRows=await api('/permissions');permissionRows=Array.isArray(permissionRows)?permissionRows:[];permissionMap={};for(const role of PERMISSION_ROLES)permissionMap[role]={};for(const p of permissionRows)for(const role of (p.roles||[]))if(permissionMap[role])permissionMap[role][p.code]=true;renderPermissionsMobile();}
-  catch(e){if($('permissionsList'))$('permissionsList').innerHTML=`<p class="empty">${esc(e.message)}</p>`;}
+  try{
+    const [catalog,users]=await Promise.all([api('/permissions'),api('/users')]);
+    permissionRows=Array.isArray(catalog)?catalog:[];
+    permissionUsers=Array.isArray(users)?users:[];
+    const ownId=String(state.user?.id||'');
+    const previous=String(selectedPermissionUserId||'');
+    selectedPermissionUserId=permissionUsers.some(u=>String(u.id)===previous)?previous:
+      (permissionUsers.some(u=>String(u.id)===ownId)?ownId:String(permissionUsers[0]?.id||''));
+    renderPermissionsMobile();
+  }catch(e){if($('permissionsList'))$('permissionsList').innerHTML=`<p class="empty">${esc(e.message)}</p>`;}
 }
-function renderPermissionsMobile(){const current=permissionMap[permissionRole]||{};if($('permissionRoleLabel'))$('permissionRoleLabel').textContent=`صلاحيات دور: ${permissionRole}`;if($('permissionCount'))$('permissionCount').textContent=`${permissionRows.filter(p=>current[p.code]).length} / ${permissionRows.length}`;document.querySelectorAll('[data-permission-role]').forEach(b=>b.classList.toggle('active',b.dataset.permissionRole===permissionRole));if($('permissionsList'))$('permissionsList').innerHTML=permissionRows.map(p=>`<label class="permissionMobileRow"><span><b>${esc(p.description||p.code)}</b><small>${esc(p.code)}</small></span><input type="checkbox" data-permission-code="${esc(p.code)}" ${current[p.code]?'checked':''}></label>`).join('')||'<p class="empty">لا توجد صلاحيات.</p>';}
-async function savePermissionsMobile(){try{const current=permissionMap[permissionRole]||{};const codes=Object.keys(current).filter(k=>current[k]);await api(`/roles/${encodeURIComponent(permissionRole)}/permissions`,{method:'POST',body:JSON.stringify({permissions:codes})});setStatus('تم حفظ الصلاحيات','ok',{action:true});await bootstrap(true,true);applyPermissionVisibility()}catch(e){setStatus(e.message,'error')}}
-function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',settings:'settings.manage',users:'permissions.manage',permissions:'permissions.manage',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');}
+function renderPermissionsMobile(){
+  const user=permissionUsers.find(u=>String(u.id)===String(selectedPermissionUserId));
+  const current=new Set((user?.permissions||[]).map(String));
+  const selector=$('permissionUserSelect');
+  if(selector){
+    selector.innerHTML=permissionUsers.map(u=>`<option value="${esc(u.id)}">${esc(u.name||u.username||u.id)}</option>`).join('');
+    selector.value=selectedPermissionUserId;
+    selector.disabled=permissionUsers.length<2||!canManageUserPermissions();
+  }
+  if($('permissionRoleLabel'))$('permissionRoleLabel').textContent=user?`صلاحيات المستخدم: ${user.name||user.username}`:'لا يوجد مستخدم';
+  if($('permissionCount'))$('permissionCount').textContent=`${permissionRows.filter(p=>current.has(p.code)).length} / ${permissionRows.length}`;
+  if($('permissionsList'))$('permissionsList').innerHTML=permissionRows.map(p=>`<label class="permissionMobileRow"><span><b>${esc(p.description||p.code)}</b><small>${esc(p.code)}</small></span><input type="checkbox" data-permission-code="${esc(p.code)}" ${current.has(p.code)?'checked':''} ${!canManageUserPermissions()?'disabled':''}></label>`).join('')||'<p class="empty">لا توجد صلاحيات.</p>';
+  const save=$('savePermissionsBtn');if(save)save.hidden=!canManageUserPermissions();
+}
+function canManageUserPermissions(){const own=permissionUsers.find(u=>String(u.id)===String(state.user?.id||''));return (Array.isArray(own?.roles)&&own.roles.includes('مدير'))||own?.isStoreOwner===true;}
+async function savePermissionsMobile(){
+  try{
+    if(!canManageUserPermissions())throw new Error('لا تملك صلاحية إدارة المستخدمين.');
+    if(!selectedPermissionUserId)throw new Error('اختر مستخدماً أولاً.');
+    const codes=[...document.querySelectorAll('[data-permission-code]:checked')].map(el=>el.dataset.permissionCode);
+    await api(`/users/${encodeURIComponent(selectedPermissionUserId)}/permissions`,{method:'POST',body:JSON.stringify({permissions:codes})});
+    setStatus('تم حفظ صلاحيات المستخدم','ok',{action:true});
+    await loadPermissionsMobile();await bootstrap(true,true);applyPermissionVisibility();
+  }catch(e){setStatus(e.message,'error')}
+}
+function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',settings:'settings.manage',users:'users.manage',permissions:'',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');}
 let activeSupplierId=null;
 const fmtMoney=v=>`${money(Number(v||0))} دج`;
 function zakatDateLabel(value){
@@ -5561,6 +5591,8 @@ async function initMobile(){
     if($('saveStagnantBtn'))$('saveStagnantBtn').onclick=saveStagnantMobile;
     if($('refreshUsersBtn'))$('refreshUsersBtn').onclick=loadUsersMobile;
     if($('refreshPermissionsBtn'))$('refreshPermissionsBtn').onclick=loadPermissionsMobile;
+    if($('permissionUserSelect'))$('permissionUserSelect').onchange=()=>{selectedPermissionUserId=String($('permissionUserSelect').value||'');renderPermissionsMobile()};
+    if($('permissionsList'))$('permissionsList').addEventListener('change',event=>{if(event.target?.matches('[data-permission-code]')){const row=permissionUsers.find(u=>String(u.id)===String(selectedPermissionUserId));if(row){const values=new Set((row.permissions||[]).map(String));if(event.target.checked)values.add(event.target.dataset.permissionCode);else values.delete(event.target.dataset.permissionCode);row.permissions=[...values];renderPermissionsMobile();}}});
     if($('savePermissionsBtn'))$('savePermissionsBtn').onclick=savePermissionsMobile;
     if($('usersSearch'))$('usersSearch').oninput=()=>{mobileUsersPage=1;renderUsersMobile()};
     if($('usersRoleFilter'))$('usersRoleFilter').onchange=()=>{mobileUsersPage=1;renderUsersMobile()};
