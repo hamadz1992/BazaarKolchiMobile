@@ -477,3 +477,10 @@ test('mobile never renders cached rows from a different or unverifiable account/
   assert.match(source, /if\(identityMismatch\)\{[\s\S]*?state\.permissions=\[\];state\.cash=null;state\.user=null[\s\S]*?return false/);
   assert.match(source, /if\(!Array\.isArray\(data\.permissions\)\)throw new Error/);
 });
+
+test('mobile store and stagnant settings use the durable settings relay queue', () => {
+  assert.match(source, /row\.entityType==='settings_update'[\s\S]*?settings\.store\.updated[\s\S]*?settings\.stagnant\.updated/);
+  assert.match(source, /'expense','settings_update'\]\)/);
+  assert.match(source, /async function saveSettingsMobile\(\)[\s\S]*?enqueue\('settings_update',[\s\S]*?syncQueue\(true\)/);
+  assert.match(source, /async function saveStagnantMobile\(\)[\s\S]*?enqueue\('settings_update',[\s\S]*?syncQueue\(true\)/);
+});
