@@ -499,6 +499,8 @@ test('owner-approved Windows rekey requires an eight-digit code in cloud setting
   const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
   assert.match(html, /id="cloudRekeyCode"[^>]*maxlength="8"/);
   assert.match(html, /id="approveCloudRekeyBtn"/);
+  assert.match(html, /id="cloudRekeyOwnerConfirm"[^>]*type="checkbox"/);
+  assert.match(source, /cloudRekeyOwnerConfirm[\s\S]*?ownerConfirm\?\.checked/);
   assert.match(source, /async function approveCloudInstallationRekey\([\s\S]*?connectionMode\(\)!=='cloud'[\s\S]*?\/mobile\/installation-rekey\/approve/);
   assert.ok(source.includes("replace(/\\D/g,'')"));
 });
