@@ -74,6 +74,19 @@ test('mobile relay preserves sequence order by stopping at the first unresolved 
   assert.match(source, /async function applyPendingRelayInbox\(limit=100\)\{[\s\S]*?for\(const row of rows\)\{[\s\S]*?const outcome=await applyOneRelayInboxEvent\(row\);[\s\S]*?if\(outcome==='applied'\)applied\+\+;[\s\S]*?else\{[\s\S]*?conflicts\+\+;[\s\S]*?break;[\s\S]*?\}/);
 });
 
+test('relay pull scopes cursors to account permissions and replays from a coordinated snapshot boundary', async () => {
+  const worker = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', import.meta.url), 'utf8');
+  const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
+  assert.match(source, /cursorScope:String\(cursorRow\?\.cursorScope\|\|''\)/);
+  assert.match(source, /if\(result\.scopeChanged\)[\s\S]*?await clear\('relayInbox'\)[\s\S]*?saveRelayCursorScope/);
+  assert.match(source, /cursorScope:String\(result\.cursorScope\)/);
+  assert.match(worker, /KEY_CURSOR_SCOPE/);
+  assert.match(worker, /put\("cursorScope", cursorScope\)/);
+  assert.match(worker, /if \(scopeChanged\) JSONArray\(\) else readProtectedArray/);
+  assert.match(activity, /fun saveRelayCursorScope\(storeId: String, sequence: Long, scope: String\)/);
+  assert.match(activity, /if \(scopeChanged\)[\s\S]*?KEY_INBOX/);
+});
+
 test('relay cursor persistence retains the store identity for subsequent pull validation', () => {
   assert.match(source, /meta\.put\(\{id:RELAY_CURSOR_META_ID,sequence:relaySnapshot\.sequence,storeId:String\(relaySnapshot\.storeId\)/);
   assert.match(source, /window\.AndroidAuth\?\.saveRelayCursor\?\.\(String\(relaySnapshot\.storeId\),Number\(relaySnapshot\.sequence\)\)/);
