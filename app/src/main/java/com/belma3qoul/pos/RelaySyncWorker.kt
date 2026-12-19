@@ -255,7 +255,9 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                             ?: return@withContext Result.retry()
                         val currentScope = prefs.getString(KEY_CURSOR_SCOPE, "").orEmpty()
                         val currentCursor = prefs.getLong(KEY_CURSOR, 0L)
-                        val storedCursor = if (scopeChanged || currentScope != responseScope) nextCursor else maxOf(currentCursor, nextCursor)
+                        if (currentScope.isNotBlank() && currentScope != responseScope && !scopeChanged) return@withContext Result.retry()
+                        val resetLocalScope = currentScope != responseScope && scopeChanged
+                        val storedCursor = if (resetLocalScope) nextCursor else maxOf(currentCursor, nextCursor)
                         if (!prefs.edit().putString(KEY_INBOX, encryptedInbox).putLong(KEY_CURSOR, storedCursor)
                             .putString(KEY_CURSOR_SCOPE, responseScope).commit()) return@withContext Result.retry()
                     }
