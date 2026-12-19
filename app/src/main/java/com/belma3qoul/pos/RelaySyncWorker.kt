@@ -239,7 +239,11 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     val effectiveCursor = if (scopeChanged) cursorBase else cursor
                     if (nextCursor < effectiveCursor) return@withContext Result.retry()
                     synchronized(QUEUE_LOCK) {
-                        val existing = if (scopeChanged) JSONArray() else readProtectedArray(applicationContext, prefs, KEY_INBOX)
+                        val currentScope = prefs.getString(KEY_CURSOR_SCOPE, "").orEmpty()
+                        val currentCursor = prefs.getLong(KEY_CURSOR, 0L)
+                        if (currentScope.isNotBlank() && currentScope != responseScope && !scopeChanged) return@withContext Result.retry()
+                        val resetLocalScope = currentScope != responseScope && scopeChanged
+                        val existing = if (resetLocalScope) JSONArray() else readProtectedArray(applicationContext, prefs, KEY_INBOX)
                             ?: return@withContext Result.retry()
                         val known = HashSet<String>()
                         for (index in 0 until existing.length()) known.add(existing.optJSONObject(index)?.optString("operation_id").orEmpty())
@@ -253,10 +257,6 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         }
                         val encryptedInbox = protectedArrayValue(applicationContext, KEY_INBOX, existing)
                             ?: return@withContext Result.retry()
-                        val currentScope = prefs.getString(KEY_CURSOR_SCOPE, "").orEmpty()
-                        val currentCursor = prefs.getLong(KEY_CURSOR, 0L)
-                        if (currentScope.isNotBlank() && currentScope != responseScope && !scopeChanged) return@withContext Result.retry()
-                        val resetLocalScope = currentScope != responseScope && scopeChanged
                         val storedCursor = if (resetLocalScope) nextCursor else maxOf(currentCursor, nextCursor)
                         if (!prefs.edit().putString(KEY_INBOX, encryptedInbox).putLong(KEY_CURSOR, storedCursor)
                             .putString(KEY_CURSOR_SCOPE, responseScope).commit()) return@withContext Result.retry()
