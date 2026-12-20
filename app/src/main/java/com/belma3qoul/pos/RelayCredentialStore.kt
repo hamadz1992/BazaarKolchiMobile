@@ -25,7 +25,7 @@ object RelayCredentialStore {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val TAG_BITS = 128
     private const val EXPECTED_RELAY_HOST = "sfkexloenuyjkofkrktl.supabase.co"
-    private const val EXPECTED_RELAY_PATH = "/functions/v1/mobile-sync-relay"
+    private const val EXPECTED_RELAY_PATH = "/functions/v1/payzina-sync-relay"
 
     fun isAllowedRelayUrl(value: String): Boolean = try {
         val parsed = URL(value)

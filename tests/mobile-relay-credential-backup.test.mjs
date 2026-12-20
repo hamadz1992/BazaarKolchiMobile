@@ -118,7 +118,7 @@ test('Android cloud settings are pinned to Supabase and ignore legacy tunnel URL
   const mobile = await read('app/src/main/assets/mobile/mobile.js');
   assert.match(activity, /return "\$CLOUD_RELAY_URL\/api"/);
   assert.match(activity, /remove\(CLOUD_API_URL_KEY\)/);
-  assert.match(mobile, /SUPABASE_RELAY_API_BASE='https:\/\/sfkexloenuyjkofkrktl\.supabase\.co\/functions\/v1\/mobile-sync-relay\/api'/);
+  assert.match(mobile, /SUPABASE_RELAY_API_BASE='https:\/\/sfkexloenuyjkofkrktl\.supabase\.co\/functions\/v1\/payzina-sync-relay\/api'/);
   assert.doesNotMatch(html, /id="cloudApiInput"/);
 });
 

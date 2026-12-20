@@ -212,7 +212,7 @@ const apiBase=value=>{
   return v && v.endsWith('/api') ? v : (v ? `${v}/api` : '');
 };
 const connectionMode=()=>'cloud';
-const SUPABASE_RELAY_API_BASE='https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/mobile-sync-relay/api';
+const SUPABASE_RELAY_API_BASE='https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/payzina-sync-relay/api';
 const configuredCloudApi=()=>SUPABASE_RELAY_API_BASE;
 const uniqueCandidates=list=>[...new Set((list||[]).map(apiBase).filter(Boolean))];
 
@@ -292,8 +292,8 @@ function token(){
 }
 
 // Register Android FCM tokens directly with Supabase. The access token is the
-// existing short-lived mobile-sync-relay session token; no Firebase secret is shipped.
-const SUPABASE_FCM_FUNCTION_URL='https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/bazaar-fcm';
+// existing short-lived payzina-sync-relay session token; no Firebase secret is shipped.
+const SUPABASE_FCM_FUNCTION_URL='https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/payzina-fcm';
 window.__bazaarFcmToken = async function(fcmToken){
   const accessToken=token();
   if(!fcmToken || !accessToken || DEMO_MODE) return;
@@ -1749,7 +1749,7 @@ const RELAY_CURSOR_META_ID='mobile-relay-cursor';
 let relayPullBusy=false;
 let relayAccessCredentialMemory=null;
 
-function isTrustedRelayUrl(value){try{const url=new URL(String(value||''));return url.protocol==='https:'&&url.hostname==='sfkexloenuyjkofkrktl.supabase.co'&&url.pathname==='/functions/v1/mobile-sync-relay'&&!url.username&&!url.password&&!url.search&&!url.hash;}catch{return false;}}
+function isTrustedRelayUrl(value){try{const url=new URL(String(value||''));return url.protocol==='https:'&&url.hostname==='sfkexloenuyjkofkrktl.supabase.co'&&url.pathname==='/functions/v1/payzina-sync-relay'&&!url.username&&!url.password&&!url.search&&!url.hash;}catch{return false;}}
 function readNativeRelayCredentials(){try{const raw=window.AndroidAuth?.getRelayCredentials?.();return raw?JSON.parse(raw):null;}catch{return null;}}
 function persistNativeRelayCredentials(value){try{if(value&&value.token&&value.relayUrl&&value.expiresAt&&value.refreshToken&&window.AndroidAuth&&window.AndroidAuth.saveRelayCredentials)window.AndroidAuth.saveRelayCredentials(String(value.token),String(value.relayUrl),String(value.expiresAt),String(value.refreshToken),String(value.storeId||''),String(value.deviceId||''),String(value.userId||value.user?.id||''));}catch{}}
 async function cacheRelayAccessCredential(value){if(!isTrustedRelayUrl(value?.relayUrl))throw new Error('Relay endpoint is not trusted.');const cached={id:RELAY_TOKEN_META_ID,expiresAt:value.expiresAt,relayUrl:value.relayUrl,storeId:String(value.storeId||''),deviceId:String(value.deviceId||''),userId:String(value.userId||value.user?.id||'')};await put('meta',cached);persistNativeRelayCredentials(value);relayAccessCredentialMemory={...value};return relayAccessCredentialMemory;}

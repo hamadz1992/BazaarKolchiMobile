@@ -103,7 +103,7 @@ test('relay cursor persistence retains the store identity for subsequent pull va
 });
 
 test('Android connection routing is Supabase Cloud only with no LAN discovery or manual endpoints', () => {
-  assert.match(source, /SUPABASE_RELAY_API_BASE='https:\/\/sfkexloenuyjkofkrktl\.supabase\.co\/functions\/v1\/mobile-sync-relay\/api'/);
+  assert.match(source, /SUPABASE_RELAY_API_BASE='https:\/\/sfkexloenuyjkofkrktl\.supabase\.co\/functions\/v1\/payzina-sync-relay\/api'/);
   assert.match(source, /const connectionMode=\(\)=>'cloud'/);
   assert.match(source, /const apiCandidates=\(\)=>uniqueCandidates\(\[configuredCloudApi\(\)\]\)/);
   assert.match(source, /service==='bazaar-cloud'/);
