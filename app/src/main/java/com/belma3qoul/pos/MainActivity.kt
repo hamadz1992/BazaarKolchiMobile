@@ -464,6 +464,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Minimal non-secret device metadata used for owner-visible audit notifications. */
+    private fun deviceAuditInfo(): JSONObject = JSONObject()
+        .put("manufacturer", Build.MANUFACTURER.take(80))
+        .put("model", Build.MODEL.take(100))
+        .put("androidVersion", Build.VERSION.RELEASE.take(40))
+        .put("androidSdk", Build.VERSION.SDK_INT)
+        .put("architecture", Build.SUPPORTED_ABIS.firstOrNull().orEmpty().take(40))
+        .put("buildFingerprint", Build.FINGERPRINT.take(240))
+
     /** Saves a cloud session (password login or QR pairing). Returns "" on success, otherwise a user message. */
     private fun persistLoginSession(
         data: JSONObject,
@@ -599,6 +608,7 @@ class MainActivity : AppCompatActivity() {
                         .put("code", code)
                         .put("deviceId", deviceId)
                         .put("appVersion", BuildConfig.VERSION_NAME)
+                        .put("deviceInfo", deviceAuditInfo())
                         .toString()
                     connection = (URL(CLOUD_RELAY_URL).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
@@ -680,6 +690,7 @@ class MainActivity : AppCompatActivity() {
                         .put("password", password)
                         .put("deviceId", deviceId)
                         .put("appVersion", BuildConfig.VERSION_NAME)
+                        .put("deviceInfo", deviceAuditInfo())
                         .toString()
                     connection = (URL(CLOUD_RELAY_URL).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
