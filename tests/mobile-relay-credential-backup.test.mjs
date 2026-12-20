@@ -17,7 +17,9 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.match(activity, /RelayCredentialStore\.save\(this@MainActivity, successToken, relayUrl, expiresAt, refreshToken, storeId, deviceId, userId\)/);
   assert.match(activity, /if \(!credentialSaved\) return/);
   assert.match(credentialStore, /EXPECTED_RELAY_HOST = "sfkexloenuyjkofkrktl\.supabase\.co"/);
-  assert.match(credentialStore, /parsed\.path == EXPECTED_RELAY_PATH/);
+  assert.match(credentialStore, /parsed\.path in EXPECTED_RELAY_PATHS/);
+  assert.ok(credentialStore.includes("/functions/v1/payzina-sync-relay"));
+  assert.ok(credentialStore.includes("/functions/v1/mobile-sync-relay"));
   assert.match(credentialStore, /AndroidKeyStore/);
   assert.match(credentialStore, /fun accessToken\(context: Context\): String =\s*read\(context\)\?\.optString\("token"\)\.orEmpty\(\)/);
   assert.doesNotMatch(credentialStore, /putString\("token", token\)/);
@@ -118,7 +120,7 @@ test('Android cloud settings are pinned to Supabase and ignore legacy tunnel URL
   const mobile = await read('app/src/main/assets/mobile/mobile.js');
   assert.match(activity, /return "\$CLOUD_RELAY_URL\/api"/);
   assert.match(activity, /remove\(CLOUD_API_URL_KEY\)/);
-  assert.match(mobile, /SUPABASE_RELAY_API_BASE='https:\/\/sfkexloenuyjkofkrktl\.supabase\.co\/functions\/v1\/mobile-sync-relay\/api'/);
+  assert.match(mobile, /SUPABASE_RELAY_API_BASE='https:\/\/sfkexloenuyjkofkrktl\.supabase\.co\/functions\/v1\/payzina-sync-relay\/api'/);
   assert.doesNotMatch(html, /id="cloudApiInput"/);
 });
 
