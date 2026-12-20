@@ -92,7 +92,7 @@ class MainActivity : AppCompatActivity() {
         private const val PREFS = "connection"
         private const val API_URL_KEY = "api_url"
         private const val CLOUD_API_URL_KEY = "cloud_api_url"
-        private const val CLOUD_RELAY_URL = "https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/mobile-sync-relay"
+        private const val CLOUD_RELAY_URL = "https://sfkexloenuyjkofkrktl.supabase.co/functions/v1/payzina-sync-relay"
         private const val CONNECTION_MODE_KEY = "connection_mode"
         private const val API_PORT = 8787
         private const val DISCOVERY_PORT = 8788
