@@ -3117,7 +3117,10 @@ function renderStats(){
   renderWeeklySalesPerformance();
 }
 
-async function loadShopHeader(){try{const x=await api('/settings',{preserveConnection:true});const name=x?.store?.store_name||x?.store?.name||'';if(name&&$('shopNameLabel'))$('shopNameLabel').textContent=name;}catch{}}
+// Shop name from the store settings, cached so it is still shown while offline.
+function showShopName(name){if($('shopNameLabel'))$('shopNameLabel').textContent=name;}
+showShopName(localStorage.getItem('shopName')||'');
+async function loadShopHeader(){try{const x=await api('/settings',{preserveConnection:true});const name=String(x?.store?.store_name||x?.store?.name||'').trim();if(x?.store){localStorage.setItem('shopName',name);showShopName(name);}}catch{}}
 
 function renderOnline(){
   const demo=state.connection==='معاينة تجريبية';
@@ -5595,13 +5598,13 @@ function seedDemoPreviewData(){
     permissions:[],cash:{id:'demo-cash',opening_balance:15000,current_balance:28650},user:{id:'demo-user',name:'مدير تجريبي',username:'demo',role:'مدير'},
     online:true,connection:'معاينة تجريبية',categories:[{id:'dc1',name:'مواد غذائية'},{id:'dc2',name:'مشروبات'},{id:'dc3',name:'منظفات'}],
     units:[{id:'du1',name:'قارورة',symbol:'لتر'},{id:'du2',name:'كيس',symbol:'كغ'},{id:'du3',name:'علبة',symbol:'حبة'},{id:'du4',name:'حزمة',symbol:'حزمة'}],
-    settings:{store:{store_name:'بزار كل شيء بالمعقول'}}
+    settings:{store:{store_name:'محل تجريبي'}}
   };
   document.body.classList.add('demo-preview');
   // Keep preview data, but do not add fake phone status, demo banners, or demo labels.
   $('demoPreviewNotice')?.remove();
   document.querySelector('.demoStatusBar')?.remove();
-  if($('shopNameLabel'))$('shopNameLabel').textContent='بزار كل شيء بالمعقول';
+  if($('shopNameLabel'))$('shopNameLabel').textContent='محل تجريبي';
   if($('userLabel'))$('userLabel').textContent='';
   if($('online'))$('online').hidden=true;
 }

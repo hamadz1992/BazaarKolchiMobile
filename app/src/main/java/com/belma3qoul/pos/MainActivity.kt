@@ -810,7 +810,7 @@ class MainActivity : AppCompatActivity() {
         )
         val notification = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title.ifBlank { "بزار كل شيء بالمعقول" })
+            .setContentTitle(title.ifBlank { "PayZina" })
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
