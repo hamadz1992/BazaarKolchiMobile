@@ -1,0 +1,25 @@
+name: Verify Android mobile fix
+on:
+  push:
+    branches:
+      - fix/zakat-stocktake-relay
+  pull_request:
+    branches:
+      - main
+jobs:
+  android-and-js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check mobile JavaScript syntax
+        run: node --check app/src/main/assets/mobile/mobile.js
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build Android debug APK
+        run: bash ./gradlew assembleDebug
