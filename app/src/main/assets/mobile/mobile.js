@@ -4995,7 +4995,7 @@ async function saveZakatMobile(){
  if(!Number.isFinite(nisab)||nisab<=0)return setStatus('قيمة النصاب يجب أن تكون أكبر من صفر.','warn');
  if(!Number.isFinite(rate)||rate<=0||rate>10)return setStatus('نسبة الزكاة يجب أن تكون أكبر من صفر ولا تتجاوز 10٪.','warn');
  if(!Number.isInteger(hawlDays)||hawlDays<300||hawlDays>400)return setStatus('مدة الحول يجب أن تكون بين 300 و400 يوم.','warn');
- try{await api('/settings/zakat',{method:'PUT',body:JSON.stringify({nisab,rate,hawlDays,startDate:startDate||null})});setStatus('تم حفظ إعدادات الزكاة','ok',{action:true});await loadZakatMobile()}catch(e){setStatus(e.message,'error')}
+ try{await api('/settings/zakat',{method:'PUT',body:JSON.stringify({nisab,rate,hawlDays,startDate:startDate||null})});if(window.mobileZakatOverview){window.mobileZakatOverview.settings={...window.mobileZakatOverview.settings,nisab,rate,hawlDays,startDate};renderZakatMobile()}setStatus('تم إرسال إعدادات الزكاة للمزامنة السحابية.','ok',{action:true})}catch(e){setStatus(e.message,'error')}
 }
 function exportZakatMobile(){
  const data=window.mobileZakatOverview;if(!data)return setStatus('حمّل بيانات الزكاة أولاً.','warn');
