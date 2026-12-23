@@ -80,7 +80,7 @@ test('WebView, refresh, logout and background sync use the installation request 
   const receiverStart = main.indexOf('private val deviceReauthReceiver');
   const receiverEnd = main.indexOf('private val trustedOfflineCryptoOrigin', receiverStart);
   assert.ok(receiverStart >= 0 && receiverEnd > receiverStart);
-  assert.doesNotMatch(main.slice(receiverStart, receiverEnd), /remove\(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED\)/);
+  assert.match(main.slice(receiverStart, receiverEnd), /enrolledDeviceId\.isNotBlank\(\) && enrolledDeviceId == credentialDeviceId[\s\S]*?remove\(RelaySyncWorker\.KEY_DEVICE_REAUTH_REQUIRED\)/);
 });
 
 
