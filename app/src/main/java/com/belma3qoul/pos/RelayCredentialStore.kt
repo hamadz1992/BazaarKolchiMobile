@@ -13,6 +13,7 @@ import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.SecureRandom
 import java.security.PrivateKey
+import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -63,21 +64,32 @@ object RelayCredentialStore {
         return deviceId to encoded
     }
 
+    private fun sha256Hex(value: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        val hex = "0123456789abcdef"
+        val output = StringBuilder(bytes.size * 2)
+        for (byte in bytes) {
+            val unsigned = byte.toInt() and 0xff
+            output.append(hex[unsigned ushr 4]).append(hex[unsigned and 0x0f])
+        }
+        return output.toString()
+    }
+
     /** Private signing key is used only inside Android Keystore. */
-    fun signedRequestHeaders(context: Context, method: String, path: String): JSONObject? {
+    fun signedRequestHeaders(context: Context, method: String, path: String, body: String = ""): JSONObject? {
         val credentials = read(context) ?: return null
         val (deviceId, _) = ensureSigningIdentity(context)
         if (deviceId != credentials.optString("deviceId")) return null
-        return signHeadersForIdentity(context, method, path, deviceId, credentials.optString("storeId"))
+        return signHeadersForIdentity(context, method, path, body, deviceId, credentials.optString("storeId"))
     }
 
-    private fun signHeadersForIdentity(context: Context, method: String, path: String, deviceId: String, storeId: String): JSONObject? {
+    private fun signHeadersForIdentity(context: Context, method: String, path: String, body: String, deviceId: String, storeId: String): JSONObject? {
         return try {
             if (deviceId.isBlank() || storeId.isBlank()) return null
             val timestamp = (System.currentTimeMillis() / 1000L).toString()
             val nonceBytes = ByteArray(24).also { SecureRandom().nextBytes(it) }
             val nonce = Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-            val canonical = "$timestamp.$nonce.${method.uppercase(java.util.Locale.ROOT)}.$path"
+            val canonical = "$timestamp.$nonce.${method.uppercase(java.util.Locale.ROOT)}.$path.${sha256Hex(body)}"
             val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             val privateKey = keyStore.getKey(SIGNING_KEY_ALIAS, null) as? PrivateKey ?: return null
             val signer = Signature.getInstance("SHA256withRSA")
@@ -175,7 +187,7 @@ object RelayCredentialStore {
                 .put("userId", credentials.optString("userId"))
                 .put("refreshToken", credentials.optString("refreshToken"))
                 .toString()
-            val signed = signedRequestHeaders(context, "POST", URL(relayUrl).path) ?: return null
+            val signed = signedRequestHeaders(context, "POST", URL(relayUrl).file, body) ?: return null
             connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 12000
@@ -259,7 +271,7 @@ object RelayCredentialStore {
                 val token = credentials.optString("token")
                 if (isAllowedRelayUrl(relayUrl) && token.isNotBlank()) {
                     val body = JSONObject().put("action", "logout").toString()
-                    val signed = signHeadersForIdentity(context, "POST", URL(relayUrl).path, credentials.optString("deviceId"), credentials.optString("storeId"))
+                    val signed = signHeadersForIdentity(context, "POST", URL(relayUrl).file, body, credentials.optString("deviceId"), credentials.optString("storeId"))
                     val connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 5000
