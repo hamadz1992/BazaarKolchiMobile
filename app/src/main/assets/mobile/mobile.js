@@ -302,8 +302,10 @@ window.__bazaarFcmToken = async function(fcmToken){
       method:'POST',
       headers:(()=>{
         const headers={'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`};
+        const body=JSON.stringify({action:'register',token:String(fcmToken)});
         if(window.AndroidAuth?.signRequest){
-          const signed=window.AndroidAuth.signRequest('POST',new URL(SUPABASE_FCM_FUNCTION_URL).pathname);
+          const fcmUrl=new URL(SUPABASE_FCM_FUNCTION_URL);
+          const signed=window.AndroidAuth.signRequest('POST',fcmUrl.pathname+fcmUrl.search,body);
           if(!signed)throw new Error('تعذر توقيع طلب تسجيل الإشعارات.');
           Object.assign(headers,JSON.parse(signed));
         }
@@ -1319,7 +1321,9 @@ async function api(path,options={}){
       if(token())headers.Authorization=`Bearer ${token()}`;
       const requestUrl=`${base}${path}`;
       if(base===cloud&&window.AndroidAuth?.signRequest){
-        const signedText=window.AndroidAuth.signRequest(requestMethod,new URL(requestUrl).pathname);
+        const requestPath=new URL(requestUrl).pathname+new URL(requestUrl).search;
+        const requestBody=typeof requestOptions.body==='string'?requestOptions.body:'';
+        const signedText=window.AndroidAuth.signRequest(requestMethod,requestPath,requestBody);
         if(!signedText)throw Object.assign(new Error('تعذر توقيع طلب الهاتف بمفتاح هذا التثبيت.'),{authRejected:true,status:401});
         Object.assign(headers,JSON.parse(signedText));
       }
