@@ -331,6 +331,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val KEY_BOOTSTRAP_READY = "relay_bootstrap_ready"
         const val KEY_LAST_STAGE = "relay_last_stage"
         const val KEY_DEVICE_REAUTH_REQUIRED = "relay_device_reauth_required"
+        const val KEY_PAIRING_IN_PROGRESS = "relay_pairing_in_progress"
         const val KEY_APP_LOCKED = "relay_app_locked"
         const val KEY_LOCAL_LOGGED_OUT = "relay_local_logged_out"
         const val ACTION_DEVICE_REAUTH_REQUIRED = "com.belma3qoul.pos.DEVICE_REAUTH_REQUIRED"
