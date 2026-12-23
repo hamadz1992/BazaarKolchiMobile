@@ -1312,7 +1312,13 @@ async function api(path,options={}){
     try{
       const headers={'Content-Type':'application/json',...(requestOptions.headers||{})};
       if(token())headers.Authorization=`Bearer ${token()}`;
-      const r=await fetch(`${base}${path}`,{...requestOptions,headers,signal:controller.signal,cache:'no-store'});
+      const requestUrl=`${base}${path}`;
+      if(base===cloud&&window.AndroidAuth?.signRequest){
+        const signedText=window.AndroidAuth.signRequest(requestMethod,new URL(requestUrl).pathname);
+        if(!signedText)throw Object.assign(new Error('تعذر توقيع طلب الهاتف بمفتاح هذا التثبيت.'),{authRejected:true,status:401});
+        Object.assign(headers,JSON.parse(signedText));
+      }
+      const r=await fetch(requestUrl,{...requestOptions,headers,signal:controller.signal,cache:'no-store'});
       const data=await r.json().catch(()=>({}));
       if(!r.ok){
         const error=Object.assign(new Error(data.error||data.message||`HTTP ${r.status}`),{status:r.status});
