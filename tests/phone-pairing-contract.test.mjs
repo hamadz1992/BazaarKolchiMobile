@@ -82,3 +82,14 @@ test('WebView, refresh, logout and background sync use the installation request 
   assert.ok(receiverStart >= 0 && receiverEnd > receiverStart);
   assert.doesNotMatch(main.slice(receiverStart, receiverEnd), /remove\(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED\)/);
 });
+
+
+test('QR redemption suppresses stale worker reauth and ignores delayed broadcasts after a successful save', () => {
+  const credentialStore = fs.readFileSync('app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt', 'utf8');
+  assert.match(worker, /KEY_PAIRING_IN_PROGRESS/);
+  assert.match(main, /putBoolean\(RelaySyncWorker\.KEY_PAIRING_IN_PROGRESS, true\)/);
+  assert.match(main, /remove\(RelaySyncWorker\.KEY_PAIRING_IN_PROGRESS\)/);
+  assert.match(credentialStore, /if \(prefs\.getBoolean\(RelaySyncWorker\.KEY_PAIRING_IN_PROGRESS, false\)\) return null/);
+  assert.match(main, /credentialDeviceId\.isNotBlank\(\) && enrolledDeviceId == credentialDeviceId/);
+  assert.match(main, /remove\(RelaySyncWorker\.KEY_DEVICE_REAUTH_REQUIRED\)/);
+});
