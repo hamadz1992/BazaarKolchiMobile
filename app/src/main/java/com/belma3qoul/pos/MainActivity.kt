@@ -1241,6 +1241,7 @@ class MainActivity : AppCompatActivity() {
                 scheduleRelaySync()
                 return false
             }
+            Thread { RelayCredentialStore.revoke(credentialsToExpire) }.start()
             runOnUiThread {
                 if (::webView.isInitialized) {
                     webView.clearCache(true)

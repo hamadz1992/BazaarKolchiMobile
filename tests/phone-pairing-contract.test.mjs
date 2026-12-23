@@ -33,7 +33,9 @@ test('local logout locks the app but preserves approved device credentials for r
   const logoutEnd = main.indexOf('@JavascriptInterface', logoutStart + 20);
   const logout = main.slice(logoutStart, logoutEnd);
   assert.match(logout, /KEY_LOCAL_LOGGED_OUT, true/);
-  assert.doesNotMatch(logout, /KEY_APP_LOCKED, true|logoutLocally|\.revoke\(/);
+  assert.doesNotMatch(logout, /KEY_APP_LOCKED, true|logoutLocally/);
+  assert.match(logout, /credentialsToExpire = RelayCredentialStore\.read/);
+  assert.match(logout, /RelayCredentialStore\.revoke\(credentialsToExpire\)/);
   const lockStart = main.indexOf('fun lockApp(): Boolean');
   const lockEnd = main.indexOf('@JavascriptInterface', lockStart + 20);
   const lock = main.slice(lockStart, lockEnd);

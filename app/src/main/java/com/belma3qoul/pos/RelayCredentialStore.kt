@@ -183,7 +183,7 @@ object RelayCredentialStore {
         return if (sameSession) logoutLocally(context) else null
     }
 
-    /** Best-effort revocation using only the pre-logout credential snapshot. */
+    /** Best-effort access-token expiry using a snapshot; the refresh session is retained. */
     fun revoke(credentials: JSONObject?) {
         try {
             if (credentials != null) {
