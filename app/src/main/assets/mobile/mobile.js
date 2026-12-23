@@ -300,10 +300,15 @@ window.__bazaarFcmToken = async function(fcmToken){
   try {
     const response=await fetch(SUPABASE_FCM_FUNCTION_URL,{
       method:'POST',
-      headers:{
-        'Content-Type':'application/json',
-        'Authorization':`Bearer ${accessToken}`
-      },
+      headers:(()=>{
+        const headers={'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`};
+        if(window.AndroidAuth?.signRequest){
+          const signed=window.AndroidAuth.signRequest('POST',new URL(SUPABASE_FCM_FUNCTION_URL).pathname);
+          if(!signed)throw new Error('تعذر توقيع طلب تسجيل الإشعارات.');
+          Object.assign(headers,JSON.parse(signed));
+        }
+        return headers;
+      })(),
       body:JSON.stringify({action:'register',token:String(fcmToken)})
     });
     const result=await response.json().catch(()=>({}));
