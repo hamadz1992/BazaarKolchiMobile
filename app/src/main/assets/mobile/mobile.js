@@ -298,20 +298,20 @@ window.__bazaarFcmToken = async function(fcmToken){
   const accessToken=token();
   if(!fcmToken || !accessToken || DEMO_MODE) return;
   try {
+    const requestBody=JSON.stringify({action:'register',token:String(fcmToken)});
     const response=await fetch(SUPABASE_FCM_FUNCTION_URL,{
       method:'POST',
       headers:(()=>{
         const headers={'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`};
-        const body=JSON.stringify({action:'register',token:String(fcmToken)});
         if(window.AndroidAuth?.signRequest){
           const fcmUrl=new URL(SUPABASE_FCM_FUNCTION_URL);
-          const signed=window.AndroidAuth.signRequest('POST',fcmUrl.pathname+fcmUrl.search,body);
+          const signed=window.AndroidAuth.signRequest('POST',fcmUrl.pathname+fcmUrl.search,requestBody);
           if(!signed)throw new Error('تعذر توقيع طلب تسجيل الإشعارات.');
           Object.assign(headers,JSON.parse(signed));
         }
         return headers;
       })(),
-      body:JSON.stringify({action:'register',token:String(fcmToken)})
+      body:requestBody
     });
     const result=await response.json().catch(()=>({}));
     if(!response.ok || result?.ok!==true) throw new Error(result?.error||`HTTP ${response.status}`);
