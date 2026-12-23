@@ -845,7 +845,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun signRequest(method: String, path: String, body: String): String {
-            if (!isTrustedOfflineCryptoCall() || method.length > 12 || path.length > 512 || body.length > 1_000_000 ||
+            if (!isTrustedOfflineCryptoCall() || method.length > 12 || path.length > 65_536 || body.length > 1_000_000 ||
                 !path.startsWith("/") || path.startsWith("//")) return ""
             val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
             if (prefs.getBoolean(RelaySyncWorker.KEY_APP_LOCKED, false) ||
