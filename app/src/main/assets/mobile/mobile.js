@@ -1775,6 +1775,17 @@ async function refreshRelayCredentialOffline(source){
   if(!issued?.token||!issued?.relayUrl||!issued?.expiresAt)throw new Error('تعذر تجديد صلاحية المزامنة السحابية.');
   return cacheRelayAccessCredential({id:RELAY_TOKEN_META_ID,...issued});
 }
+// The relay rejects phone requests that lack the installation signature.
+function relayRequestHeaders(auth,body){
+  const headers={'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`};
+  if(window.AndroidAuth?.signRequest){
+    const url=new URL(auth.relayUrl);
+    const signed=window.AndroidAuth.signRequest('POST',url.pathname+url.search,body);
+    if(!signed)throw new Error('تعذر توقيع طلب المزامنة بمفتاح هذا التثبيت.');
+    Object.assign(headers,JSON.parse(signed));
+  }
+  return headers;
+}
 async function getRelayToken(forceRefresh=false){
   let cached=(await all('meta')).find(row=>row.id===RELAY_TOKEN_META_ID);
   if(cached?.token){const sanitized={...cached};delete sanitized.token;await put('meta',sanitized);cached=sanitized;}
@@ -1842,11 +1853,8 @@ async function pullRelayInbox(){
       throw new Error('Relay bootstrap cursor belongs to a different store.');
     let cursor=Math.max(0,Number(cursorRow?.sequence)||0);
     for(let page=0;page<5;page++){
-      const response=await fetch(auth.relayUrl,{
-        method:'POST',cache:'no-store',
-        headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},
-        body:JSON.stringify({action:'pull',after:cursor,limit:100,cursorScope:String(cursorRow?.cursorScope||'')})
-      });
+      const body=JSON.stringify({action:'pull',after:cursor,limit:100,cursorScope:String(cursorRow?.cursorScope||'')});
+      const response=await fetch(auth.relayUrl,{method:'POST',cache:'no-store',headers:relayRequestHeaders(auth,body),body});
       const result=await response.json().catch(()=>null);
       if(!response.ok)throw new Error(result?.error||`Relay pull failed (${response.status}).`);
       if(!Array.isArray(result?.events)||!Number.isSafeInteger(result?.nextCursor)||
@@ -2984,7 +2992,8 @@ async function appendRelayQueueRow(row){
     return false;
   }
   lastRelayQueueDiagnostic='webview_post';
-  const response=await fetch(auth.relayUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:`Bearer ${auth.token}`},body:JSON.stringify({action:'append',event})});
+  const body=JSON.stringify({action:'append',event});
+  const response=await fetch(auth.relayUrl,{method:'POST',cache:'no-store',headers:relayRequestHeaders(auth,body),body});
   const result=await response.json().catch(()=>null);
   if(!response.ok||String(result?.event?.operation_id||'')!==String(row.id)||String(result?.event?.event_type||'')!==event.event_type||String(result?.event?.store_id||'')!==String(auth.storeId))throw new Error(result?.error||'Cloud relay did not confirm the queued operation.');
   await put('relayPendingOps',{...row,relayAccepted:true,acceptedAt:new Date().toISOString()});
