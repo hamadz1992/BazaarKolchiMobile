@@ -76,6 +76,7 @@ test('WebView, refresh, logout and background sync use the installation request 
   assert.match(credentialStore, /sha256Hex\(body\)/);
   assert.match(credentialStore, /KEY_DEVICE_REAUTH_REQUIRED/);
   assert.match(credentialStore, /ACTION_DEVICE_REAUTH_REQUIRED/);
+  assert.match(worker, /if \(prefs\.getBoolean\(KEY_DEVICE_REAUTH_REQUIRED, false\)\)/);
   const receiverStart = main.indexOf('private val deviceReauthReceiver');
   const receiverEnd = main.indexOf('private val trustedOfflineCryptoOrigin', receiverStart);
   assert.ok(receiverStart >= 0 && receiverEnd > receiverStart);
