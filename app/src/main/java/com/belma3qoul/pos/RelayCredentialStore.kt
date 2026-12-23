@@ -38,8 +38,8 @@ object RelayCredentialStore {
     fun ensureSigningIdentity(context: Context): Pair<String, String> {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         var publicKey = keyStore.getCertificate(SIGNING_KEY_ALIAS)?.publicKey
-        var privateKey = keyStore.getKey(SIGNING_KEY_ALIAS, null) as? PrivateKey
-        if (publicKey == null || privateKey == null) {
+        val hasPrivateKey = keyStore.getKey(SIGNING_KEY_ALIAS, null) is PrivateKey
+        if (publicKey == null || !hasPrivateKey) {
             if (keyStore.containsAlias(SIGNING_KEY_ALIAS)) keyStore.deleteEntry(SIGNING_KEY_ALIAS)
             val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore")
             generator.initialize(
@@ -51,7 +51,6 @@ object RelayCredentialStore {
             )
             val pair = generator.generateKeyPair()
             publicKey = pair.public
-            privateKey = pair.private
             val prefs = context.getSharedPreferences("bazaar_relay_worker", Context.MODE_PRIVATE)
             check(prefs.edit().putString("relay_device_id", java.util.UUID.randomUUID().toString()).commit()) {
                 "Could not persist the new phone installation identity"
@@ -65,7 +64,8 @@ object RelayCredentialStore {
                 "Could not persist the phone installation identity"
             }
         }
-        val encoded = Base64.encodeToString(publicKey.encoded, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        val installedPublicKey = publicKey ?: throw IllegalStateException("Android Keystore did not return the installation public key")
+        val encoded = Base64.encodeToString(installedPublicKey.encoded, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         return deviceId to encoded
     }
 
