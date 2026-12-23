@@ -553,25 +553,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun askPairCodeManually() {
-        val input = EditText(this).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            filters = arrayOf(android.text.InputFilter.LengthFilter(9))
-            hint = "00000000"
-            textSize = 22f
-            gravity = android.view.Gravity.CENTER
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-        }
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("رمز الربط")
-            .setMessage("أدخل الرمز المكوّن من 8 أرقام الظاهر في برنامج الكمبيوتر.")
-            .setView(input)
-            .setPositiveButton("ربط") { _, _ ->
-                val digits = input.text.toString().filter { it.isDigit() }
-                if (digits.length == 8) pairCodeHandler?.invoke(digits)
-                else Toast.makeText(this, "الرمز يتكوّن من 8 أرقام.", Toast.LENGTH_LONG).show()
+        val dialogView = layoutInflater.inflate(R.layout.pair_code_dialog, null)
+        val input = dialogView.findViewById<EditText>(R.id.pair_code_input)
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setView(dialogView)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialogView.startAnimation(
+            android.view.animation.AnimationUtils.loadAnimation(this, R.anim.login_rise)
+        )
+        dialogView.findViewById<android.view.View>(R.id.pair_code_confirm).setOnClickListener {
+            val digits = input.text.toString().filter { it.isDigit() }
+            if (digits.length == 8) {
+                dialog.dismiss()
+                pairCodeHandler?.invoke(digits)
+            } else {
+                Toast.makeText(this, "الرمز يتكوّن من 8 أرقام.", Toast.LENGTH_LONG).show()
             }
-            .setNegativeButton("إلغاء", null)
-            .show()
+        }
+        dialogView.findViewById<android.view.View>(R.id.pair_code_cancel).setOnClickListener {
+            dialog.dismiss()
+        }
+        dialog.show()
+        input.requestFocus()
     }
 
     private fun showLogin() {
