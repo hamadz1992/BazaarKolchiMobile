@@ -46,7 +46,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="7dp"
-            android:text="مرحباً بعودتك، سجّل الدخول للمتابعة"
+            android:text="اربط هاتفك بالمحل أو استأنف جلستك المحفوظة."
             android:textColor="#71808D"
             android:textSize="14sp" />
 
@@ -74,95 +74,31 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="تسجيل الدخول"
+                    android:text="ربط الهاتف بالمحل"
                     android:textColor="#183447"
                     android:textSize="21sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="أدخل بيانات حسابك للوصول إلى التطبيق"
+                    android:layout_marginTop="8dp"
+                    android:text="الدخول يكون بموافقة صاحب المحل من الكمبيوتر عبر QR أو الرمز اليدوي. لا تحتاج إلى اسم مستخدم أو كلمة مرور."
                     android:textColor="#84919C"
                     android:textSize="13sp" />
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/username_layout"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="22dp"
-                    android:hint="اسم المستخدم"
-                    app:boxCornerRadiusBottomEnd="15dp"
-                    app:boxCornerRadiusBottomStart="15dp"
-                    app:boxCornerRadiusTopEnd="15dp"
-                    app:boxCornerRadiusTopStart="15dp"
-                    app:boxStrokeColor="@color/login_input_stroke"
-                    app:boxStrokeWidth="1dp"
-                    app:boxStrokeWidthFocused="2dp"
-                    app:hintTextColor="#718A9B"
-                    app:startIconDrawable="@android:drawable/ic_menu_myplaces"
-                    app:startIconTint="#78909F">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/username_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="text"
-                        android:textDirection="firstStrongRtl"
-                        android:maxLines="1"
-                        android:paddingTop="17dp"
-                        android:paddingBottom="17dp"
-                        android:textColor="#203746"
-                        android:textSize="15sp" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/password_layout"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:hint="كلمة المرور"
-                    app:boxCornerRadiusBottomEnd="15dp"
-                    app:boxCornerRadiusBottomStart="15dp"
-                    app:boxCornerRadiusTopEnd="15dp"
-                    app:boxCornerRadiusTopStart="15dp"
-                    app:boxStrokeColor="@color/login_input_stroke"
-                    app:boxStrokeWidth="1dp"
-                    app:boxStrokeWidthFocused="2dp"
-                    app:hintTextColor="#718A9B"
-                    app:endIconMode="password_toggle"
-                    app:endIconTint="#78909F"
-                    app:startIconDrawable="@android:drawable/ic_lock_lock"
-                    app:startIconTint="#78909F">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/password_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="numberPassword"
-                        android:textDirection="firstStrongRtl"
-                        android:maxLines="1"
-                        android:paddingTop="17dp"
-                        android:paddingBottom="17dp"
-                        android:textColor="#203746"
-                        android:textSize="15sp" />
-                </com.google.android.material.textfield.TextInputLayout>
-
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/login_button"
+                    android:id="@+id/resume_device_button"
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
-                    android:layout_marginTop="22dp"
-                    android:text="دخول"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="18dp"
+                    android:text="فتح الهاتف برمز قفل الشاشة"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="16sp"
+                    android:textSize="15sp"
                     android:textStyle="bold"
+                    android:visibility="gone"
                     app:backgroundTint="#1D5874"
-                    app:cornerRadius="15dp"
-                    app:elevation="2dp" />
+                    app:cornerRadius="15dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/pair_scan_button"

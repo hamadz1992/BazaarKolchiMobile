@@ -5,6 +5,7 @@ import fs from 'node:fs';
 const main = fs.readFileSync('app/src/main/java/com/belma3qoul/pos/MainActivity.kt', 'utf8');
 const scanner = fs.readFileSync('app/src/main/java/com/belma3qoul/pos/NativeBarcodeScanner.kt', 'utf8');
 const layout = fs.readFileSync('app/src/main/res/layout/login_screen.xml', 'utf8');
+const worker = fs.readFileSync('app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt', 'utf8');
 
 test('login screen offers QR and manual pairing with the computer', () => {
   assert.match(layout, /@\+id\/pair_scan_button/);
@@ -16,5 +17,35 @@ test('login screen offers QR and manual pairing with the computer', () => {
 test('QR scanning is opt-in and the session is saved by the shared function', () => {
   assert.match(scanner, /allowQr: Boolean = false/);
   assert.match(scanner, /if \(allowQr\) setOf\(BarcodeReader\.Format\.QR_CODE\)/);
-  assert.equal((main.match(/persistLoginSession\(/g) || []).length, 3);
+  assert.equal((main.match(/persistLoginSession\(/g) || []).length, 2);
+});
+
+
+test('password login is absent; QR/manual pairing is the only first-time access path', () => {
+  assert.doesNotMatch(layout, /username_input|password_input|login_button/);
+  assert.doesNotMatch(main, /\.put\("action", "login"\)/);
+  assert.match(main, /"redeem_pairing"/);
+  assert.match(main, /pairCodeHandler/);
+});
+
+test('local logout locks the app but preserves approved device credentials for renewal', () => {
+  const logoutStart = main.indexOf('fun logout(): Boolean');
+  const logoutEnd = main.indexOf('@JavascriptInterface', logoutStart + 20);
+  const logout = main.slice(logoutStart, logoutEnd);
+  assert.match(logout, /KEY_LOCAL_LOGGED_OUT, true/);
+  assert.doesNotMatch(logout, /KEY_APP_LOCKED, true|logoutLocally/);
+  assert.match(logout, /credentialsToExpire = RelayCredentialStore\.read/);
+  assert.match(logout, /RelayCredentialStore\.revoke\(credentialsToExpire\)/);
+  const lockStart = main.indexOf('fun lockApp(): Boolean');
+  const lockEnd = main.indexOf('@JavascriptInterface', lockStart + 20);
+  const lock = main.slice(lockStart, lockEnd);
+  assert.match(lock, /KEY_APP_LOCKED, true/);
+  assert.doesNotMatch(lock, /KEY_LOCAL_LOGGED_OUT/);
+  assert.match(main, /createConfirmDeviceCredentialIntent/);
+  assert.match(main, /fun lockApp\(\): Boolean/);
+  assert.match(main, /KEY_APP_LOCKED, true/);
+  assert.match(main, /KEY_LOCAL_LOGGED_OUT, true/);
+  assert.match(main, /RelayCredentialStore\.refresh\(this\)/);
+  assert.match(worker, /KEY_LOCAL_LOGGED_OUT, false/);
+  assert.match(worker, /locally_logged_out/);
 });
