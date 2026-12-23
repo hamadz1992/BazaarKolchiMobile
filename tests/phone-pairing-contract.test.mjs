@@ -90,6 +90,6 @@ test('QR redemption suppresses stale worker reauth and ignores delayed broadcast
   assert.match(main, /putBoolean\(RelaySyncWorker\.KEY_PAIRING_IN_PROGRESS, true\)/);
   assert.match(main, /remove\(RelaySyncWorker\.KEY_PAIRING_IN_PROGRESS\)/);
   assert.match(credentialStore, /if \(prefs\.getBoolean\(RelaySyncWorker\.KEY_PAIRING_IN_PROGRESS, false\)\) return null/);
-  assert.match(main, /credentialDeviceId\.isNotBlank\(\) && enrolledDeviceId == credentialDeviceId/);
+  assert.match(main, /enrolledDeviceId\.isNotBlank\(\) && enrolledDeviceId == credentialDeviceId/);
   assert.match(main, /remove\(RelaySyncWorker\.KEY_DEVICE_REAUTH_REQUIRED\)/);
 });
