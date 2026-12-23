@@ -216,3 +216,16 @@ test('sensitive WebView bridge functions reject calls from untrusted origins', a
   guarded('saveRelayCredentials');
   guarded('getRelayCredentials');
 });
+
+
+test('QR enrollment cannot be overridden by an overlapping stale signing attempt', async () => {
+  const store = await read('app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt');
+  const activity = await read('app/src/main/java/com/belma3qoul/pos/MainActivity.kt');
+  const worker = await read('app/src/main/java/com/belma3qoul/pos/RelaySyncWorker.kt');
+  assert.match(worker, /KEY_PAIRING_IN_PROGRESS = "relay_pairing_in_progress"/);
+  assert.match(activity, /putBoolean\(RelaySyncWorker\.KEY_PAIRING_IN_PROGRESS, true\)/);
+  assert.match(activity, /remove\(RelaySyncWorker\.KEY_PAIRING_IN_PROGRESS\)/);
+  assert.match(store, /if \(prefs\.getBoolean\(RelaySyncWorker.KEY_PAIRING_IN_PROGRESS, false\)\) return null/);
+  assert.match(store, /val sameSession = current\.optString\("token"\)[\s\S]*?if \(!sameSession \|\| prefs\.getBoolean/);
+  assert.match(activity, /credentialDeviceId\.isNotBlank\(\) && enrolledDeviceId == credentialDeviceId/);
+});
