@@ -163,7 +163,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 var connection: HttpURLConnection? = null
                 try {
                     val body = JSONObject().put("action", "append").put("event", event).toString()
-                    val signed = RelayCredentialStore.signedRequestHeaders(applicationContext, "POST", URL(relayUrl).path)
+                    val signed = RelayCredentialStore.signedRequestHeaders(applicationContext, "POST", URL(relayUrl).file, body)
                         ?: return@withContext Result.retry()
                     connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
@@ -226,7 +226,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 val cursor = prefs.getLong(KEY_CURSOR, 0L)
                 val cursorScope = prefs.getString(KEY_CURSOR_SCOPE, "").orEmpty()
                 val body = JSONObject().put("action", "pull").put("after", cursor).put("limit", 100).put("cursorScope", cursorScope).toString()
-                val signed = RelayCredentialStore.signedRequestHeaders(applicationContext, "POST", URL(relayUrl).path)
+                val signed = RelayCredentialStore.signedRequestHeaders(applicationContext, "POST", URL(relayUrl).file, body)
                     ?: return@withContext Result.retry()
                 pullConnection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
