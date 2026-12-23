@@ -70,29 +70,34 @@ object RelayCredentialStore {
     }
 
     /** Private signing key is used only inside Android Keystore. */
-    fun signedRequestHeaders(context: Context, method: String, path: String): JSONObject? = try {
+    fun signedRequestHeaders(context: Context, method: String, path: String): JSONObject? {
         val credentials = read(context) ?: return null
         val (deviceId, _) = ensureSigningIdentity(context)
         if (deviceId != credentials.optString("deviceId")) return null
-        val storeId = credentials.optString("storeId")
-        if (storeId.isBlank()) return null
-        val timestamp = (System.currentTimeMillis() / 1000L).toString()
-        val nonceBytes = ByteArray(24).also { SecureRandom().nextBytes(it) }
-        val nonce = Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-        val canonical = "$timestamp.$nonce.${method.uppercase(java.util.Locale.ROOT)}.$path"
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val privateKey = keyStore.getKey(SIGNING_KEY_ALIAS, null) as? PrivateKey ?: return null
-        val signer = Signature.getInstance("SHA256withRSA")
-        signer.initSign(privateKey)
-        signer.update(canonical.toByteArray(Charsets.UTF_8))
-        val signature = Base64.encodeToString(signer.sign(), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-        JSONObject()
-            .put("X-Bazaar-Timestamp", timestamp)
-            .put("X-Bazaar-Nonce", nonce)
-            .put("X-Bazaar-Signature", signature)
-            .put("X-Bazaar-Device-Id", deviceId)
-            .put("X-Bazaar-Store-Id", storeId)
-    } catch (_: Exception) { null }
+        return signHeadersForIdentity(context, method, path, deviceId, credentials.optString("storeId"))
+    }
+
+    private fun signHeadersForIdentity(context: Context, method: String, path: String, deviceId: String, storeId: String): JSONObject? {
+        return try {
+            if (deviceId.isBlank() || storeId.isBlank()) return null
+            val timestamp = (System.currentTimeMillis() / 1000L).toString()
+            val nonceBytes = ByteArray(24).also { SecureRandom().nextBytes(it) }
+            val nonce = Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            val canonical = "$timestamp.$nonce.${method.uppercase(java.util.Locale.ROOT)}.$path"
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val privateKey = keyStore.getKey(SIGNING_KEY_ALIAS, null) as? PrivateKey ?: return null
+            val signer = Signature.getInstance("SHA256withRSA")
+            signer.initSign(privateKey)
+            signer.update(canonical.toByteArray(Charsets.UTF_8))
+            val signature = Base64.encodeToString(signer.sign(), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            JSONObject()
+                .put("X-Bazaar-Timestamp", timestamp)
+                .put("X-Bazaar-Nonce", nonce)
+                .put("X-Bazaar-Signature", signature)
+                .put("X-Bazaar-Device-Id", deviceId)
+                .put("X-Bazaar-Store-Id", storeId)
+        } catch (_: Exception) { null }
+    }
 
     fun isAllowedRelayUrl(value: String): Boolean = try {
         val parsed = URL(value)
