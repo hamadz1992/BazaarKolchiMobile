@@ -36,10 +36,12 @@ object RelayCredentialStore {
     /** Per-installation RSA keypair. Reinstall/restore without the Keystore key rotates deviceId. */
     @Synchronized
     fun ensureSigningIdentity(context: Context): Pair<String, String> {
+        val prefs = context.getSharedPreferences(RelaySyncWorker.PREFS, Context.MODE_PRIVATE)
+        val existingDeviceId = prefs.getString(RelaySyncWorker.KEY_DEVICE_ID, "").orEmpty()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         var publicKey = keyStore.getCertificate(SIGNING_KEY_ALIAS)?.publicKey
         val hasPrivateKey = keyStore.getKey(SIGNING_KEY_ALIAS, null) is PrivateKey
-        if (publicKey == null || !hasPrivateKey) {
+        if (existingDeviceId.isBlank() || publicKey == null || !hasPrivateKey) {
             if (keyStore.containsAlias(SIGNING_KEY_ALIAS)) keyStore.deleteEntry(SIGNING_KEY_ALIAS)
             val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore")
             generator.initialize(
@@ -49,21 +51,13 @@ object RelayCredentialStore {
                     .setKeySize(2048)
                     .build()
             )
-            val pair = generator.generateKeyPair()
-            publicKey = pair.public
-            val prefs = context.getSharedPreferences("bazaar_relay_worker", Context.MODE_PRIVATE)
-            check(prefs.edit().putString("relay_device_id", java.util.UUID.randomUUID().toString()).commit()) {
+            publicKey = generator.generateKeyPair().public
+            val newDeviceId = java.util.UUID.randomUUID().toString()
+            check(prefs.edit().putString(RelaySyncWorker.KEY_DEVICE_ID, newDeviceId).commit()) {
                 "Could not persist the new phone installation identity"
             }
         }
-        val prefs = context.getSharedPreferences("bazaar_relay_worker", Context.MODE_PRIVATE)
-        var deviceId = prefs.getString("relay_device_id", "").orEmpty()
-        if (deviceId.isBlank()) {
-            deviceId = java.util.UUID.randomUUID().toString()
-            check(prefs.edit().putString("relay_device_id", deviceId).commit()) {
-                "Could not persist the phone installation identity"
-            }
-        }
+        val deviceId = prefs.getString(RelaySyncWorker.KEY_DEVICE_ID, "").orEmpty()
         val installedPublicKey = publicKey ?: throw IllegalStateException("Android Keystore did not return the installation public key")
         val encoded = Base64.encodeToString(installedPublicKey.encoded, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         return deviceId to encoded
