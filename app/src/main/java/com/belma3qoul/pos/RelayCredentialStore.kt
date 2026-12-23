@@ -79,7 +79,13 @@ object RelayCredentialStore {
     fun signedRequestHeaders(context: Context, method: String, path: String, body: String = ""): JSONObject? {
         val credentials = read(context) ?: return null
         val (deviceId, _) = ensureSigningIdentity(context)
-        if (deviceId != credentials.optString("deviceId")) return null
+        if (deviceId != credentials.optString("deviceId")) {
+            context.getSharedPreferences(RelaySyncWorker.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, true).commit()
+            context.sendBroadcast(android.content.Intent(RelaySyncWorker.ACTION_DEVICE_REAUTH_REQUIRED)
+                .setPackage(context.packageName))
+            return null
+        }
         return signHeadersForIdentity(context, method, path, body, deviceId, credentials.optString("storeId"))
     }
 
