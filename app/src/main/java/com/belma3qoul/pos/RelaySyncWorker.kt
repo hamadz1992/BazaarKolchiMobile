@@ -37,7 +37,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
         record("started")
         if (prefs.getBoolean(KEY_LOCAL_LOGGED_OUT, false)) {
-            record("locally_locked")
+            record("locally_logged_out")
             return@withContext Result.success()
         }
         // Remove tokens written by pre-encryption versions before any backup or retry.
