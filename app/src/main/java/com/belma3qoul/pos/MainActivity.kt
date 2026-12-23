@@ -825,13 +825,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun signRequest(method: String, path: String): String {
-            if (!isTrustedOfflineCryptoCall() || method.length > 12 || path.length > 512 ||
+        fun signRequest(method: String, path: String, body: String): String {
+            if (!isTrustedOfflineCryptoCall() || method.length > 12 || path.length > 512 || body.length > 1_000_000 ||
                 !path.startsWith("/") || path.startsWith("//")) return ""
             val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
             if (prefs.getBoolean(RelaySyncWorker.KEY_APP_LOCKED, false) ||
                 prefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT, false)) return ""
-            return RelayCredentialStore.signedRequestHeaders(this@MainActivity, method, path)?.toString().orEmpty()
+            return RelayCredentialStore.signedRequestHeaders(this@MainActivity, method, path, body)?.toString().orEmpty()
         }
 
         @JavascriptInterface
