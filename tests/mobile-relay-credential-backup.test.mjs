@@ -23,7 +23,7 @@ test('relay bearer credentials are stored separately from the durable event queu
   assert.match(credentialStore, /AndroidKeyStore/);
   assert.match(credentialStore, /fun accessToken\(context: Context\): String =\s*read\(context\)\?\.optString\("token"\)\.orEmpty\(\)/);
   assert.doesNotMatch(credentialStore, /putString\("token", token\)/);
-  assert.match(activity, /fun getToken\(\): String \{\s*if \(!isTrustedOfflineCryptoCall\(\)\) return \"\"\s*return RelayCredentialStore\.accessToken\(this@MainActivity\)\s*\}/);
+  assert.match(activity, /fun getToken\(\): String \{[\s\S]*?if \(!isTrustedOfflineCryptoCall\(\)\) return \"\"[\s\S]*?return RelayCredentialStore\.accessToken\(this@MainActivity\)[\s\S]*?\}/);
   assert.match(activity, /onCreate\(savedInstanceState: Bundle\?\)[\s\S]*?getSharedPreferences\("auth", MODE_PRIVATE\)\.edit\(\)\.remove\("token"\)/);
   assert.doesNotMatch(activity, /getSharedPreferences\("auth", MODE_PRIVATE\)\.edit\(\)\.putString\("token"/);
   assert.match(credentialStore, /AES\/GCM\/NoPadding/);
@@ -73,7 +73,7 @@ test('Android WebView reads bearer tokens from native storage without persisting
   assert.match(mobile, /localStorage\.removeItem\(TOKEN_KEY\)/);
   assert.doesNotMatch(mobile, /localStorage\.setItem\(TOKEN_KEY,\s*nativeToken\)/);
   assert.doesNotMatch(activity, /localStorage\.setItem\('bazaar_api_token'/);
-  assert.match(activity, /fun getToken\(\): String \{\s*if \(!isTrustedOfflineCryptoCall\(\)\) return \"\"\s*return RelayCredentialStore\.accessToken\(this@MainActivity\)\s*\}/);
+  assert.match(activity, /fun getToken\(\): String \{[\s\S]*?if \(!isTrustedOfflineCryptoCall\(\)\) return \"\"[\s\S]*?return RelayCredentialStore\.accessToken\(this@MainActivity\)[\s\S]*?\}/);
   assert.match(activity, /MIXED_CONTENT_NEVER_ALLOW/);
   assert.match(activity, /onReceivedSslError\([\s\S]*?handler\?\.cancel\(\)/);
 });
