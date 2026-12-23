@@ -1234,9 +1234,9 @@ class MainActivity : AppCompatActivity() {
                 return false
             }
 
-            // Logout is a local lock, not a device unlink or server-side session revocation.
-            // Keep the encrypted refresh credential and approved device identity so this
-            // phone can resume with the phone's screen PIN without a new QR.
+            // End the current access token, but preserve the encrypted refresh credential
+            // and approved device identity so a screen-PIN check can renew without QR.
+            val credentialsToExpire = RelayCredentialStore.read(this@MainActivity)
             if (!workerPrefs.edit().putBoolean(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT, true).remove(RelaySyncWorker.KEY_APP_LOCKED).commit()) {
                 scheduleRelaySync()
                 return false
