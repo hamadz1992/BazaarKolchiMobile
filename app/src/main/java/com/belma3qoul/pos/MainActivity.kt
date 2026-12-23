@@ -73,7 +73,7 @@ class MainActivity : AppCompatActivity() {
                 val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
                 // Ignore worker notifications during QR redemption; they may describe
                 // the credential snapshot that this pairing operation is replacing.
-                if (prefs.getBoolean(RelaySyncWorker.KEY_PAIRING_IN_PROGRESS, false)) return@runOnUiThread
+                if (RelaySyncWorker.isPairingInProgress(this@MainActivity)) return@runOnUiThread
                 if (!prefs.getBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, false)) return@runOnUiThread
 
                 // Broadcast delivery may lag behind a successful QR save. Do not tear
@@ -199,6 +199,8 @@ class MainActivity : AppCompatActivity() {
         // clear the credential and require the normal online login flow.
         // The re-approval flag is stored with relay-worker state, not connection settings.
         val relayPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+        // Expire a pairing marker left behind by process death before deciding the login state.
+        RelaySyncWorker.isPairingInProgress(this)
         val requiresDeviceReauth = relayPrefs.getBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, false)
         val appLocked = relayPrefs.getBoolean(RelaySyncWorker.KEY_APP_LOCKED, false)
         val locallyLoggedOut = relayPrefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT, false)
@@ -638,7 +640,7 @@ class MainActivity : AppCompatActivity() {
             pairManual.isEnabled = false
             // Mark QR redemption before starting background work so overlapping
             // sync workers cannot treat identity enrollment as revocation.
-            relayPrefs.edit().putBoolean(RelaySyncWorker.KEY_PAIRING_IN_PROGRESS, true).commit()
+            RelaySyncWorker.beginPairing(this@MainActivity)
             showStatus("جارٍ ربط الهاتف بالمحل...", false)
             Thread {
                 var connection: HttpURLConnection? = null
@@ -683,7 +685,7 @@ class MainActivity : AppCompatActivity() {
                     errorMessage = "تعذر الاتصال بخدمة الربط: " + (error.message ?: "خطأ اتصال")
                 } finally {
                     connection?.disconnect()
-                    relayPrefs.edit().remove(RelaySyncWorker.KEY_PAIRING_IN_PROGRESS).commit()
+                    RelaySyncWorker.endPairing(this@MainActivity)
                 }
                 runOnUiThread {
                     pairScan.isEnabled = true
