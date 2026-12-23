@@ -57,6 +57,7 @@ test('every phone installation enrolls an RSA public key and keeps its private k
   assert.match(credentialStore, /KEY_ALGORITHM_RSA/);
   assert.match(credentialStore, /PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY/);
   assert.match(credentialStore, /SIGNING_KEY_ALIAS/);
+  assert.match(credentialStore, /existingDeviceId\.isBlank\(\) \|\| publicKey == null/);
   assert.match(main, /ensureSigningIdentity/);
   assert.match(main, /\.put\("signingPublicKey", installationIdentity\.second\)/);
   assert.doesNotMatch(main, /ANDROID_ID/);
@@ -65,7 +66,7 @@ test('every phone installation enrolls an RSA public key and keeps its private k
 test('WebView, refresh, logout and background sync use the installation request signer', () => {
   const credentialStore = fs.readFileSync('app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt', 'utf8');
   const mobileJs = fs.readFileSync('app/src/main/assets/mobile/mobile.js', 'utf8');
-  assert.match(main, /fun signRequest\(method: String, path: String\)/);
+  assert.match(main, /fun signRequest\\(method: String, path: String, body: String\\)/);
   assert.match(mobileJs, /AndroidAuth\.signRequest\(requestMethod,new URL\(requestUrl\)\.pathname\)/);
   assert.match(mobileJs, /AndroidAuth\.signRequest\('POST',new URL\(SUPABASE_FCM_FUNCTION_URL\)\.pathname\)/);
   assert.match(credentialStore, /signedRequestHeaders\(context, "POST", URL\(relayUrl\)\.path\)/);
