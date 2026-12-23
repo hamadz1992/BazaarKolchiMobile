@@ -227,5 +227,5 @@ test('QR enrollment cannot be overridden by an overlapping stale signing attempt
   assert.match(activity, /remove\(RelaySyncWorker\.KEY_PAIRING_IN_PROGRESS\)/);
   assert.match(store, /if \(prefs\.getBoolean\(RelaySyncWorker.KEY_PAIRING_IN_PROGRESS, false\)\) return null/);
   assert.match(store, /val sameSession = current\.optString\("token"\)[\s\S]*?if \(!sameSession \|\| prefs\.getBoolean/);
-  assert.match(activity, /credentialDeviceId\.isNotBlank\(\) && enrolledDeviceId == credentialDeviceId/);
+  assert.match(activity, /enrolledDeviceId\.isNotBlank\(\) && enrolledDeviceId == credentialDeviceId/);
 });
