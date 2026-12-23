@@ -80,5 +80,30 @@ test('WebView, refresh, logout and background sync use the installation request 
   const receiverStart = main.indexOf('private val deviceReauthReceiver');
   const receiverEnd = main.indexOf('private val trustedOfflineCryptoOrigin', receiverStart);
   assert.ok(receiverStart >= 0 && receiverEnd > receiverStart);
-  assert.doesNotMatch(main.slice(receiverStart, receiverEnd), /remove\(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED\)/);
+  assert.match(main.slice(receiverStart, receiverEnd), /enrolledDeviceId\.isNotBlank\(\) && enrolledDeviceId == credentialDeviceId[\s\S]*?remove\(RelaySyncWorker\.KEY_DEVICE_REAUTH_REQUIRED\)/);
+});
+
+
+test('QR redemption suppresses stale worker reauth and ignores delayed broadcasts after a successful save', () => {
+  const credentialStore = fs.readFileSync('app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt', 'utf8');
+  assert.match(worker, /KEY_PAIRING_IN_PROGRESS/);
+  assert.match(main, /RelaySyncWorker\.beginPairing\(this@MainActivity\)/);
+  assert.match(main, /RelaySyncWorker\.endPairing\(this@MainActivity\)/);
+  assert.match(credentialStore, /if \(RelaySyncWorker\.isPairingInProgress\(context\)\) return null/);
+  assert.match(main, /enrolledDeviceId\.isNotBlank\(\) && enrolledDeviceId == credentialDeviceId/);
+  assert.match(main, /remove\(RelaySyncWorker\.KEY_DEVICE_REAUTH_REQUIRED\)/);
+});
+
+
+test('QR pairing suppression expires after process death and is cleared on normal completion', () => {
+  assert.match(worker, /KEY_PAIRING_STARTED_AT = "relay_pairing_started_at"/);
+  assert.match(worker, /PAIRING_TIMEOUT_MS = 2 \* 60 \* 1000L/);
+  assert.match(worker, /fun beginPairing\(context: Context\)/);
+  assert.match(worker, /fun endPairing\(context: Context\)/);
+  assert.match(worker, /fun isPairingInProgress\(context: Context\): Boolean/);
+  assert.match(worker, /startedAt > 0L && now >= startedAt && now - startedAt <= PAIRING_TIMEOUT_MS/);
+  assert.match(worker, /remove\(KEY_PAIRING_IN_PROGRESS\)\.remove\(KEY_PAIRING_STARTED_AT\)/);
+  assert.match(main, /RelaySyncWorker\.isPairingInProgress\(this\)/);
+  assert.match(main, /RelaySyncWorker\.beginPairing\(this@MainActivity\)/);
+  assert.match(main, /RelaySyncWorker\.endPairing\(this@MainActivity\)/);
 });
