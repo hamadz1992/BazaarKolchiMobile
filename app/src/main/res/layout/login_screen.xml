@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- PayZina pairing/login screen — professional dark design.
+     IDs and view types are unchanged from the previous layout, so
+     MainActivity.kt keeps working without logic changes:
+     login_status (TextView), pair_scan_button (MaterialButton),
+     pair_manual_link (TextView), resume_device_button (MaterialButton). -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -10,34 +15,31 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:orientation="vertical"
         android:gravity="center_horizontal"
         android:paddingStart="24dp"
-        android:paddingTop="36dp"
+        android:paddingTop="48dp"
         android:paddingEnd="24dp"
-        android:paddingBottom="28dp">
+        android:paddingBottom="36dp">
 
-        <TextView
+        <!-- Logo: the existing PayZina P logo, floating gently -->
+        <ImageView
             android:id="@+id/login_logo"
-            android:layout_width="68dp"
-            android:layout_height="68dp"
-            android:background="@drawable/login_logo_background"
-            android:elevation="5dp"
-            android:gravity="center"
-            android:text="ب"
-            android:textColor="@android:color/white"
-            android:textSize="32sp"
-            android:textStyle="bold" />
+            android:layout_width="92dp"
+            android:layout_height="92dp"
+            android:src="@drawable/ic_launcher_logo"
+            android:contentDescription="PayZina"
+            android:elevation="10dp" />
 
         <TextView
             android:id="@+id/login_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="16dp"
             android:text="PayZina"
-            android:textColor="#142B3B"
-            android:textSize="25sp"
+            android:textColor="@android:color/white"
+            android:textSize="32sp"
             android:fontFamily="sans"
             android:textStyle="bold" />
 
@@ -45,22 +47,26 @@
             android:id="@+id/login_subtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="7dp"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
             android:text="اربط هاتفك بالمحل أو استأنف جلستك المحفوظة."
-            android:textColor="#71808D"
+            android:textColor="#BCD3FF"
             android:textSize="14sp" />
 
+        <!-- Spacer: keeps the card vertically centred, no empty bottom -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/login_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="30dp"
             app:cardBackgroundColor="#FFFFFFFF"
-            app:cardCornerRadius="26dp"
-            app:cardElevation="8dp"
-            app:cardUseCompatPadding="true"
-            app:strokeColor="#E8EEF3"
-            app:strokeWidth="1dp">
+            app:cardCornerRadius="28dp"
+            app:cardElevation="14dp"
+            app:cardUseCompatPadding="true">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -75,64 +81,73 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="ربط الهاتف بالمحل"
-                    android:textColor="#183447"
-                    android:textSize="21sp"
+                    android:textColor="#0B1E4B"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
+
+                <View
+                    android:layout_width="56dp"
+                    android:layout_height="5dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/login_primary_button" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="12dp"
+                    android:lineSpacingMultiplier="1.5"
                     android:text="الدخول يكون بموافقة صاحب المحل من الكمبيوتر عبر QR أو الرمز اليدوي. لا تحتاج إلى اسم مستخدم أو كلمة مرور."
-                    android:textColor="#84919C"
-                    android:textSize="13sp" />
+                    android:textColor="#52627F"
+                    android:textSize="14sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/resume_device_button"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:layout_marginTop="18dp"
+                    android:layout_height="56dp"
+                    android:layout_marginTop="20dp"
                     android:text="فتح الهاتف برمز قفل الشاشة"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="15sp"
+                    android:textSize="16sp"
                     android:textStyle="bold"
                     android:visibility="gone"
-                    app:backgroundTint="#1D5874"
-                    app:cornerRadius="15dp" />
+                    app:backgroundTint="#155E75"
+                    app:cornerRadius="18dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/pair_scan_button"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:layout_marginTop="12dp"
+                    android:layout_height="58dp"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/login_primary_button"
                     android:text="ربط بالكمبيوتر (مسح QR)"
-                    android:textColor="#1D5874"
-                    android:textSize="15sp"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="17sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#EEF5F8"
-                    app:cornerRadius="15dp"
-                    app:strokeColor="#C8D9E2"
-                    app:strokeWidth="1dp" />
+                    app:backgroundTint="@null"
+                    app:cornerRadius="18dp"
+                    app:elevation="6dp" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="7dp"
+                    android:layout_marginTop="10dp"
                     android:gravity="center"
                     android:text="امسح رمز الربط الذي أنشأه برنامج Windows"
-                    android:textColor="#84919C"
+                    android:textColor="#7A8AA8"
                     android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/pair_manual_link"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="12dp"
-                    android:padding="6dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/login_secondary_button"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
                     android:text="إدخال رمز الربط يدوياً"
-                    android:textColor="#1D5874"
-                    android:textSize="13sp"
+                    android:textColor="#0E7490"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -147,12 +162,18 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
         <TextView
+            android:id="@+id/login_trust"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="آمن  •  سريع  •  بسيط"
-            android:textColor="#8A99A5"
-            android:textSize="12sp" />
+            android:text="🛡 آمن   ⚡ سريع   ✓ بسيط"
+            android:textColor="#CFE0FF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </ScrollView>
