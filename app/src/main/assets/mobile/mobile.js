@@ -298,13 +298,20 @@ window.__bazaarFcmToken = async function(fcmToken){
   const accessToken=token();
   if(!fcmToken || !accessToken || DEMO_MODE) return;
   try {
+    const requestBody=JSON.stringify({action:'register',token:String(fcmToken)});
     const response=await fetch(SUPABASE_FCM_FUNCTION_URL,{
       method:'POST',
-      headers:{
-        'Content-Type':'application/json',
-        'Authorization':`Bearer ${accessToken}`
-      },
-      body:JSON.stringify({action:'register',token:String(fcmToken)})
+      headers:(()=>{
+        const headers={'Content-Type':'application/json','Authorization':`Bearer ${accessToken}`};
+        if(window.AndroidAuth?.signRequest){
+          const fcmUrl=new URL(SUPABASE_FCM_FUNCTION_URL);
+          const signed=window.AndroidAuth.signRequest('POST',fcmUrl.pathname+fcmUrl.search,requestBody);
+          if(!signed)throw new Error('تعذر توقيع طلب تسجيل الإشعارات.');
+          Object.assign(headers,JSON.parse(signed));
+        }
+        return headers;
+      })(),
+      body:requestBody
     });
     const result=await response.json().catch(()=>({}));
     if(!response.ok || result?.ok!==true) throw new Error(result?.error||`HTTP ${response.status}`);
@@ -1312,7 +1319,15 @@ async function api(path,options={}){
     try{
       const headers={'Content-Type':'application/json',...(requestOptions.headers||{})};
       if(token())headers.Authorization=`Bearer ${token()}`;
-      const r=await fetch(`${base}${path}`,{...requestOptions,headers,signal:controller.signal,cache:'no-store'});
+      const requestUrl=`${base}${path}`;
+      if(base===cloud&&window.AndroidAuth?.signRequest){
+        const requestPath=new URL(requestUrl).pathname+new URL(requestUrl).search;
+        const requestBody=typeof requestOptions.body==='string'?requestOptions.body:'';
+        const signedText=window.AndroidAuth.signRequest(requestMethod,requestPath,requestBody);
+        if(!signedText)throw Object.assign(new Error('تعذر توقيع طلب الهاتف بمفتاح هذا التثبيت.'),{authRejected:true,status:401});
+        Object.assign(headers,JSON.parse(signedText));
+      }
+      const r=await fetch(requestUrl,{...requestOptions,headers,signal:controller.signal,cache:'no-store'});
       const data=await r.json().catch(()=>({}));
       if(!r.ok){
         const error=Object.assign(new Error(data.error||data.message||`HTTP ${r.status}`),{status:r.status});

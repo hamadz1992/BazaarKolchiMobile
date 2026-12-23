@@ -35,7 +35,7 @@ test('local logout locks the app but preserves approved device credentials for r
   assert.match(logout, /KEY_LOCAL_LOGGED_OUT, true/);
   assert.doesNotMatch(logout, /KEY_APP_LOCKED, true|logoutLocally/);
   assert.match(logout, /credentialsToExpire = RelayCredentialStore\.read/);
-  assert.match(logout, /RelayCredentialStore\.revoke\(credentialsToExpire\)/);
+  assert.match(logout, /RelayCredentialStore\.revoke\(this@MainActivity, credentialsToExpire\)/);
   const lockStart = main.indexOf('fun lockApp(): Boolean');
   const lockEnd = main.indexOf('@JavascriptInterface', lockStart + 20);
   const lock = main.slice(lockStart, lockEnd);
@@ -48,4 +48,37 @@ test('local logout locks the app but preserves approved device credentials for r
   assert.match(main, /RelayCredentialStore\.refresh\(this\)/);
   assert.match(worker, /KEY_LOCAL_LOGGED_OUT, false/);
   assert.match(worker, /locally_logged_out/);
+});
+
+
+test('every phone installation enrolls an RSA public key and keeps its private key in Android Keystore', () => {
+  const credentialStore = fs.readFileSync('app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt', 'utf8');
+  assert.match(credentialStore, /AndroidKeyStore/);
+  assert.match(credentialStore, /KEY_ALGORITHM_RSA/);
+  assert.match(credentialStore, /PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY/);
+  assert.match(credentialStore, /SIGNING_KEY_ALIAS/);
+  assert.match(credentialStore, /existingDeviceId\.isBlank\(\) \|\| publicKey == null/);
+  assert.match(main, /ensureSigningIdentity/);
+  assert.match(main, /\.put\("signingPublicKey", installationIdentity\.second\)/);
+  assert.doesNotMatch(main, /ANDROID_ID/);
+});
+
+test('WebView, refresh, logout and background sync use the installation request signer', () => {
+  const credentialStore = fs.readFileSync('app/src/main/java/com/belma3qoul/pos/RelayCredentialStore.kt', 'utf8');
+  const mobileJs = fs.readFileSync('app/src/main/assets/mobile/mobile.js', 'utf8');
+  assert.match(main, /fun signRequest\(method: String, path: String, body: String\)/);
+  assert.match(mobileJs, /AndroidAuth\.signRequest\(requestMethod,requestPath,requestBody\)/);
+  assert.match(mobileJs, /AndroidAuth\.signRequest\('POST',fcmUrl\.pathname\+fcmUrl\.search,requestBody\)/);
+  assert.match(credentialStore, /signedRequestHeaders\(context, "POST", URL\(relayUrl\)\.file, body\)/);
+  assert.match(credentialStore, /signHeadersForIdentity\(context, "POST", URL\(relayUrl\)\.file, body/);
+  assert.match(worker, /signedRequestHeaders\(applicationContext, "POST", URL\(relayUrl\)\.file, body\)/);
+  assert.match(worker, /for \(key in signed\.keys\(\)\)/);
+  assert.match(credentialStore, /sha256Hex\(body\)/);
+  assert.match(credentialStore, /KEY_DEVICE_REAUTH_REQUIRED/);
+  assert.match(credentialStore, /ACTION_DEVICE_REAUTH_REQUIRED/);
+  assert.match(worker, /if \(prefs\.getBoolean\(KEY_DEVICE_REAUTH_REQUIRED, false\)\)/);
+  const receiverStart = main.indexOf('private val deviceReauthReceiver');
+  const receiverEnd = main.indexOf('private val trustedOfflineCryptoOrigin', receiverStart);
+  assert.ok(receiverStart >= 0 && receiverEnd > receiverStart);
+  assert.doesNotMatch(main.slice(receiverStart, receiverEnd), /remove\(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED\)/);
 });

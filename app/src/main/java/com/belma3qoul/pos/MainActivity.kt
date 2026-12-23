@@ -70,8 +70,7 @@ class MainActivity : AppCompatActivity() {
     private val deviceReauthReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             runOnUiThread {
-                getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
-                    .remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED).apply()
+                // Keep the re-pair requirement durable until a new installation is enrolled.
                 showLogin()
             }
         }
@@ -629,16 +628,13 @@ class MainActivity : AppCompatActivity() {
                 var successToken = ""
                 var errorMessage = ""
                 try {
-                    val deviceId = relayPrefs.getString(RelaySyncWorker.KEY_DEVICE_ID, "")?.takeIf { it.isNotBlank() }
-                        ?: java.util.UUID.randomUUID().toString().also {
-                            check(relayPrefs.edit().putString(RelaySyncWorker.KEY_DEVICE_ID, it).commit()) {
-                                "تعذر حفظ معرّف تثبيت الهاتف."
-                            }
-                        }
+                    val installationIdentity = RelayCredentialStore.ensureSigningIdentity(this@MainActivity)
+                    val deviceId = installationIdentity.first
                     val body = JSONObject()
                         .put("action", "redeem_pairing")
                         .put("code", code)
                         .put("deviceId", deviceId)
+                        .put("signingPublicKey", installationIdentity.second)
                         .put("appVersion", BuildConfig.VERSION_NAME)
                         .put("deviceInfo", deviceAuditInfo())
                         .toString()
@@ -825,6 +821,16 @@ class MainActivity : AppCompatActivity() {
             if (prefs.getBoolean(RelaySyncWorker.KEY_APP_LOCKED, false) ||
                 prefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT, false)) return ""
             return RelayCredentialStore.accessToken(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun signRequest(method: String, path: String, body: String): String {
+            if (!isTrustedOfflineCryptoCall() || method.length > 12 || path.length > 512 || body.length > 1_000_000 ||
+                !path.startsWith("/") || path.startsWith("//")) return ""
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            if (prefs.getBoolean(RelaySyncWorker.KEY_APP_LOCKED, false) ||
+                prefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT, false)) return ""
+            return RelayCredentialStore.signedRequestHeaders(this@MainActivity, method, path, body)?.toString().orEmpty()
         }
 
         @JavascriptInterface
@@ -1241,7 +1247,7 @@ class MainActivity : AppCompatActivity() {
                 scheduleRelaySync()
                 return false
             }
-            Thread { RelayCredentialStore.revoke(credentialsToExpire) }.start()
+            Thread { RelayCredentialStore.revoke(this@MainActivity, credentialsToExpire) }.start()
             runOnUiThread {
                 if (::webView.isInitialized) {
                     webView.clearCache(true)

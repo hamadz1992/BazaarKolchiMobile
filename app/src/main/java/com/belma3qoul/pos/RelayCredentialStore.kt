@@ -9,6 +9,11 @@ import java.nio.ByteBuffer
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.SecureRandom
+import java.security.PrivateKey
+import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -22,10 +27,89 @@ object RelayCredentialStore {
     private const val PREFS = "bazaar_relay_credentials"
     private const val KEY_BLOB = "encrypted_credential_v1"
     private const val KEY_ALIAS = "bazaar.mobile.relay.credentials.v1"
+    private const val SIGNING_KEY_ALIAS = "payzina.mobile.installation.signing.v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val TAG_BITS = 128
     private const val EXPECTED_RELAY_HOST = "sfkexloenuyjkofkrktl.supabase.co"
     private val EXPECTED_RELAY_PATHS = setOf("/functions/v1/payzina-sync-relay", "/functions/v1/mobile-sync-relay")
+
+
+    /** Per-installation RSA keypair. Reinstall/restore without the Keystore key rotates deviceId. */
+    @Synchronized
+    fun ensureSigningIdentity(context: Context): Pair<String, String> {
+        val prefs = context.getSharedPreferences(RelaySyncWorker.PREFS, Context.MODE_PRIVATE)
+        val existingDeviceId = prefs.getString(RelaySyncWorker.KEY_DEVICE_ID, "").orEmpty()
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        var publicKey = keyStore.getCertificate(SIGNING_KEY_ALIAS)?.publicKey
+        val hasPrivateKey = keyStore.getKey(SIGNING_KEY_ALIAS, null) is PrivateKey
+        if (existingDeviceId.isBlank() || publicKey == null || !hasPrivateKey) {
+            if (keyStore.containsAlias(SIGNING_KEY_ALIAS)) keyStore.deleteEntry(SIGNING_KEY_ALIAS)
+            val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore")
+            generator.initialize(
+                KeyGenParameterSpec.Builder(SIGNING_KEY_ALIAS, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
+                    .setDigests(KeyProperties.DIGEST_SHA256)
+                    .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
+                    .setKeySize(2048)
+                    .build()
+            )
+            publicKey = generator.generateKeyPair().public
+            val newDeviceId = java.util.UUID.randomUUID().toString()
+            check(prefs.edit().putString(RelaySyncWorker.KEY_DEVICE_ID, newDeviceId).commit()) {
+                "Could not persist the new phone installation identity"
+            }
+        }
+        val deviceId = prefs.getString(RelaySyncWorker.KEY_DEVICE_ID, "").orEmpty()
+        val installedPublicKey = publicKey ?: throw IllegalStateException("Android Keystore did not return the installation public key")
+        val encoded = Base64.encodeToString(installedPublicKey.encoded, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return deviceId to encoded
+    }
+
+    private fun sha256Hex(value: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        val hex = "0123456789abcdef"
+        val output = StringBuilder(bytes.size * 2)
+        for (byte in bytes) {
+            val unsigned = byte.toInt() and 0xff
+            output.append(hex[unsigned ushr 4]).append(hex[unsigned and 0x0f])
+        }
+        return output.toString()
+    }
+
+    /** Private signing key is used only inside Android Keystore. */
+    fun signedRequestHeaders(context: Context, method: String, path: String, body: String = ""): JSONObject? {
+        val credentials = read(context) ?: return null
+        val (deviceId, _) = ensureSigningIdentity(context)
+        if (deviceId != credentials.optString("deviceId")) {
+            context.getSharedPreferences(RelaySyncWorker.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, true).commit()
+            context.sendBroadcast(android.content.Intent(RelaySyncWorker.ACTION_DEVICE_REAUTH_REQUIRED)
+                .setPackage(context.packageName))
+            return null
+        }
+        return signHeadersForIdentity(context, method, path, body, deviceId, credentials.optString("storeId"))
+    }
+
+    private fun signHeadersForIdentity(context: Context, method: String, path: String, body: String, deviceId: String, storeId: String): JSONObject? {
+        return try {
+            if (deviceId.isBlank() || storeId.isBlank()) return null
+            val timestamp = (System.currentTimeMillis() / 1000L).toString()
+            val nonceBytes = ByteArray(24).also { SecureRandom().nextBytes(it) }
+            val nonce = Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            val canonical = "$timestamp.$nonce.${method.uppercase(java.util.Locale.ROOT)}.$path.${sha256Hex(body)}"
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val privateKey = keyStore.getKey(SIGNING_KEY_ALIAS, null) as? PrivateKey ?: return null
+            val signer = Signature.getInstance("SHA256withRSA")
+            signer.initSign(privateKey)
+            signer.update(canonical.toByteArray(Charsets.UTF_8))
+            val signature = Base64.encodeToString(signer.sign(), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            JSONObject()
+                .put("X-Bazaar-Timestamp", timestamp)
+                .put("X-Bazaar-Nonce", nonce)
+                .put("X-Bazaar-Signature", signature)
+                .put("X-Bazaar-Device-Id", deviceId)
+                .put("X-Bazaar-Store-Id", storeId)
+        } catch (_: Exception) { null }
+    }
 
     fun isAllowedRelayUrl(value: String): Boolean = try {
         val parsed = URL(value)
@@ -102,13 +186,6 @@ object RelayCredentialStore {
         if (!isAllowedRelayUrl(relayUrl)) return null
         var connection: HttpURLConnection? = null
         return try {
-            connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 12000
-                readTimeout = 20000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-            }
             val body = JSONObject()
                 .put("action", "refresh")
                 .put("storeId", credentials.optString("storeId"))
@@ -116,6 +193,15 @@ object RelayCredentialStore {
                 .put("userId", credentials.optString("userId"))
                 .put("refreshToken", credentials.optString("refreshToken"))
                 .toString()
+            val signed = signedRequestHeaders(context, "POST", URL(relayUrl).file, body) ?: return null
+            connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 12000
+                readTimeout = 20000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                for (key in signed.keys()) setRequestProperty(key, signed.getString(key))
+            }
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -184,12 +270,14 @@ object RelayCredentialStore {
     }
 
     /** Best-effort access-token expiry using a snapshot; the refresh session is retained. */
-    fun revoke(credentials: JSONObject?) {
+    fun revoke(context: Context, credentials: JSONObject?) {
         try {
             if (credentials != null) {
                 val relayUrl = credentials.optString("relayUrl")
                 val token = credentials.optString("token")
                 if (isAllowedRelayUrl(relayUrl) && token.isNotBlank()) {
+                    val body = JSONObject().put("action", "logout").toString()
+                    val signed = signHeadersForIdentity(context, "POST", URL(relayUrl).file, body, credentials.optString("deviceId"), credentials.optString("storeId"))
                     val connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 5000
@@ -197,11 +285,10 @@ object RelayCredentialStore {
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
                         setRequestProperty("Authorization", "Bearer " + token)
+                        if (signed != null) for (key in signed.keys()) setRequestProperty(key, signed.getString(key))
                     }
                     try {
-                        connection.outputStream.use {
-                            it.write(JSONObject().put("action", "logout").toString().toByteArray(Charsets.UTF_8))
-                        }
+                        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                         connection.responseCode
                     } finally { connection.disconnect() }
                 }
@@ -211,7 +298,7 @@ object RelayCredentialStore {
 
     /** Backward-compatible helper for non-UI callers. */
     fun logout(context: Context) {
-        revoke(logoutLocally(context))
+        revoke(context, logoutLocally(context))
     }
 
     @Synchronized

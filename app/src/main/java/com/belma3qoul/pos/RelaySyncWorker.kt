@@ -31,13 +31,17 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 return
             }
             record("device_access_revoked", status)
-            RelayCredentialStore.revoke(revoked)
+            RelayCredentialStore.revoke(applicationContext, revoked)
             prefs.edit().putBoolean(KEY_DEVICE_REAUTH_REQUIRED, true).commit()
             applicationContext.sendBroadcast(Intent(ACTION_DEVICE_REAUTH_REQUIRED).setPackage(applicationContext.packageName))
         }
         record("started")
         if (prefs.getBoolean(KEY_LOCAL_LOGGED_OUT, false)) {
             record("locally_logged_out")
+            return@withContext Result.success()
+        }
+        if (prefs.getBoolean(KEY_DEVICE_REAUTH_REQUIRED, false)) {
+            record("device_reauth_required")
             return@withContext Result.success()
         }
         // Remove tokens written by pre-encryption versions before any backup or retry.
@@ -86,19 +90,22 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             if (refreshToken.isBlank()) return@withContext Result.retry()
             var refreshConnection: HttpURLConnection? = null
             try {
-                refreshConnection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 12000
-                    readTimeout = 20000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                }
                 val body = JSONObject()
                     .put("action", "refresh")
                     .put("storeId", storeId)
                     .put("deviceId", deviceId)
                     .put("refreshToken", refreshToken)
                     .toString()
+                val signed = RelayCredentialStore.signedRequestHeaders(applicationContext, "POST", URL(relayUrl).file, body)
+                    ?: return@withContext Result.retry()
+                refreshConnection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    for (key in signed.keys()) setRequestProperty(key, signed.getString(key))
+                }
                 refreshConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val status = refreshConnection.responseCode
                 val stream = if (status in 200..299) refreshConnection.inputStream else refreshConnection.errorStream
@@ -159,6 +166,9 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 }
                 var connection: HttpURLConnection? = null
                 try {
+                    val body = JSONObject().put("action", "append").put("event", event).toString()
+                    val signed = RelayCredentialStore.signedRequestHeaders(applicationContext, "POST", URL(relayUrl).file, body)
+                        ?: return@withContext Result.retry()
                     connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 12000
@@ -166,8 +176,8 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
                         setRequestProperty("Authorization", "Bearer $token")
+                        for (key in signed.keys()) setRequestProperty(key, signed.getString(key))
                     }
-                    val body = JSONObject().put("action", "append").put("event", event).toString()
                     connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                     val status = connection.responseCode
                     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -219,6 +229,9 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             try {
                 val cursor = prefs.getLong(KEY_CURSOR, 0L)
                 val cursorScope = prefs.getString(KEY_CURSOR_SCOPE, "").orEmpty()
+                val body = JSONObject().put("action", "pull").put("after", cursor).put("limit", 100).put("cursorScope", cursorScope).toString()
+                val signed = RelayCredentialStore.signedRequestHeaders(applicationContext, "POST", URL(relayUrl).file, body)
+                    ?: return@withContext Result.retry()
                 pullConnection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 12000
@@ -226,8 +239,8 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Authorization", "Bearer $token")
+                    for (key in signed.keys()) setRequestProperty(key, signed.getString(key))
                 }
-                val body = JSONObject().put("action", "pull").put("after", cursor).put("limit", 100).put("cursorScope", cursorScope).toString()
                 pullConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val status = pullConnection.responseCode
                 val stream = if (status in 200..299) pullConnection.inputStream else pullConnection.errorStream
