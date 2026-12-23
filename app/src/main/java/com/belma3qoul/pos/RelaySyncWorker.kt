@@ -332,6 +332,38 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val KEY_LAST_STAGE = "relay_last_stage"
         const val KEY_DEVICE_REAUTH_REQUIRED = "relay_device_reauth_required"
         const val KEY_PAIRING_IN_PROGRESS = "relay_pairing_in_progress"
+        const val KEY_PAIRING_STARTED_AT = "relay_pairing_started_at"
+        const val PAIRING_TIMEOUT_MS = 2 * 60 * 1000L
+        private val PAIRING_STATE_LOCK = Any()
+
+        /** Persist a bounded pairing window so process death cannot leave suppression enabled forever. */
+        fun beginPairing(context: Context) = synchronized(PAIRING_STATE_LOCK) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_PAIRING_IN_PROGRESS, true)
+                .putLong(KEY_PAIRING_STARTED_AT, System.currentTimeMillis())
+                .commit()
+        }
+
+        fun endPairing(context: Context) = synchronized(PAIRING_STATE_LOCK) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .remove(KEY_PAIRING_IN_PROGRESS)
+                .remove(KEY_PAIRING_STARTED_AT)
+                .commit()
+        }
+
+        /** Returns true only while the persisted pairing window is recent and valid. */
+        fun isPairingInProgress(context: Context): Boolean = synchronized(PAIRING_STATE_LOCK) {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(KEY_PAIRING_IN_PROGRESS, false)) return@synchronized false
+            val startedAt = prefs.getLong(KEY_PAIRING_STARTED_AT, 0L)
+            val now = System.currentTimeMillis()
+            if (startedAt > 0L && now >= startedAt && now - startedAt <= PAIRING_TIMEOUT_MS) {
+                return@synchronized true
+            }
+            // Missing, future-dated, or expired timestamps are stale (e.g. process death).
+            prefs.edit().remove(KEY_PAIRING_IN_PROGRESS).remove(KEY_PAIRING_STARTED_AT).commit()
+            false
+        }
         const val KEY_APP_LOCKED = "relay_app_locked"
         const val KEY_LOCAL_LOGGED_OUT = "relay_local_logged_out"
         const val ACTION_DEVICE_REAUTH_REQUIRED = "com.belma3qoul.pos.DEVICE_REAUTH_REQUIRED"
