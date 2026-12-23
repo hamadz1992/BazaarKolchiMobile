@@ -256,12 +256,14 @@ object RelayCredentialStore {
     }
 
     /** Best-effort access-token expiry using a snapshot; the refresh session is retained. */
-    fun revoke(credentials: JSONObject?) {
+    fun revoke(context: Context, credentials: JSONObject?) {
         try {
             if (credentials != null) {
                 val relayUrl = credentials.optString("relayUrl")
                 val token = credentials.optString("token")
                 if (isAllowedRelayUrl(relayUrl) && token.isNotBlank()) {
+                    val body = JSONObject().put("action", "logout").toString()
+                    val signed = signHeadersForIdentity(context, "POST", URL(relayUrl).path, credentials.optString("deviceId"), credentials.optString("storeId"))
                     val connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 5000
@@ -269,11 +271,10 @@ object RelayCredentialStore {
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
                         setRequestProperty("Authorization", "Bearer " + token)
+                        if (signed != null) for (key in signed.keys()) setRequestProperty(key, signed.getString(key))
                     }
                     try {
-                        connection.outputStream.use {
-                            it.write(JSONObject().put("action", "logout").toString().toByteArray(Charsets.UTF_8))
-                        }
+                        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                         connection.responseCode
                     } finally { connection.disconnect() }
                 }
@@ -283,7 +284,7 @@ object RelayCredentialStore {
 
     /** Backward-compatible helper for non-UI callers. */
     fun logout(context: Context) {
-        revoke(logoutLocally(context))
+        revoke(context, logoutLocally(context))
     }
 
     @Synchronized
