@@ -174,13 +174,6 @@ object RelayCredentialStore {
         if (!isAllowedRelayUrl(relayUrl)) return null
         var connection: HttpURLConnection? = null
         return try {
-            connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 12000
-                readTimeout = 20000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-            }
             val body = JSONObject()
                 .put("action", "refresh")
                 .put("storeId", credentials.optString("storeId"))
@@ -188,6 +181,15 @@ object RelayCredentialStore {
                 .put("userId", credentials.optString("userId"))
                 .put("refreshToken", credentials.optString("refreshToken"))
                 .toString()
+            val signed = signedRequestHeaders(context, "POST", URL(relayUrl).path) ?: return null
+            connection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 12000
+                readTimeout = 20000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                for (key in signed.keys()) setRequestProperty(key, signed.getString(key))
+            }
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
