@@ -5794,6 +5794,9 @@ async function initMobile(){
       }catch(e){setStatus(e.message||'تعذر تفعيل الإشعارات.','warn')}
     };
     if($('syncBtn'))$('syncBtn').onclick=async()=>{const b=$('syncBtn');b.classList.add('syncing');try{await syncNow()}finally{b.classList.remove('syncing')}};
+    if($('lockAppBtn'))$('lockAppBtn').onclick=()=>{
+      if(window.AndroidAuth?.lockApp?.()===false)setStatus('تعذر قفل التطبيق الآن.','warn');
+    };
     if($('saveSettingsBtn'))$('saveSettingsBtn').onclick=saveSettingsMobile;
     if($('saveStagnantBtn'))$('saveStagnantBtn').onclick=saveStagnantMobile;
     if($('refreshUsersBtn'))$('refreshUsersBtn').onclick=loadUsersMobile;

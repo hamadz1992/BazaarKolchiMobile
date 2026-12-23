@@ -187,8 +187,9 @@ class MainActivity : AppCompatActivity() {
         // The re-approval flag is stored with relay-worker state, not connection settings.
         val relayPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
         val requiresDeviceReauth = relayPrefs.getBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, false)
-        val locallyLocked = relayPrefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOCKED, false)
-        if (!requiresDeviceReauth && !locallyLocked && RelayCredentialStore.read(this) != null) {
+        val appLocked = relayPrefs.getBoolean(RelaySyncWorker.KEY_APP_LOCKED, false)
+        val locallyLoggedOut = relayPrefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT, false)
+        if (!requiresDeviceReauth && !appLocked && !locallyLoggedOut && RelayCredentialStore.read(this) != null) {
             scheduleRelaySync()
             // Drain any durable outbox entries left pending before the app was closed.
             scheduleRelaySync(true)
@@ -510,6 +511,8 @@ class MainActivity : AppCompatActivity() {
                 .putString(RelaySyncWorker.KEY_DEVICE_ID, deviceId)
                 .putString(RelaySyncWorker.KEY_USER_ID, userId)
                 .remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED)
+                .remove(RelaySyncWorker.KEY_APP_LOCKED)
+                .remove(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT)
             if (identityChanged) {
                 // Keep the durable outbox: each event retains its original store/user
                 // and the worker will quarantine mismatched events instead of sending them.
@@ -589,8 +592,9 @@ class MainActivity : AppCompatActivity() {
         val resumeButton = findViewById<com.google.android.material.button.MaterialButton>(R.id.resume_device_button)
         val relayPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
         val requiresDeviceReauth = relayPrefs.getBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, false)
-        val locallyLocked = relayPrefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOCKED, false)
-        val canResume = locallyLocked && !requiresDeviceReauth && RelayCredentialStore.read(this) != null
+        val appLocked = relayPrefs.getBoolean(RelaySyncWorker.KEY_APP_LOCKED, false)
+        val locallyLoggedOut = relayPrefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT, false)
+        val canResume = (appLocked || locallyLoggedOut) && !requiresDeviceReauth && RelayCredentialStore.read(this) != null
         resumeButton.visibility = if (canResume) View.VISIBLE else View.GONE
 
         fun showStatus(message: String, isError: Boolean = true) {
@@ -671,7 +675,7 @@ class MainActivity : AppCompatActivity() {
                     pairScan.isEnabled = true
                     pairManual.isEnabled = true
                     if (successToken.isNotBlank()) {
-                        relayPrefs.edit().remove(RelaySyncWorker.KEY_LOCAL_LOCKED).commit()
+                        relayPrefs.edit().remove(RelaySyncWorker.KEY_APP_LOCKED).remove(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT).commit()
                         getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
                         scheduleRelaySync()
                         scheduleRelaySync(true)
@@ -689,7 +693,18 @@ class MainActivity : AppCompatActivity() {
     private fun resumeLockedSession() {
         val status = findViewById<TextView>(R.id.login_status)
         val resume = findViewById<com.google.android.material.button.MaterialButton>(R.id.resume_device_button)
+        val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
         resume.isEnabled = false
+        val locallyLoggedOut = prefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT, false)
+        if (!locallyLoggedOut) {
+            val saved = prefs.edit().remove(RelaySyncWorker.KEY_APP_LOCKED).commit()
+            resume.isEnabled = true
+            if (saved) openWebView() else {
+                status.text = "تعذر حفظ حالة فتح الهاتف. أعد المحاولة."
+                status.visibility = View.VISIBLE
+            }
+            return
+        }
         status.text = "جارٍ تجديد جلسة هذا الهاتف..."
         status.visibility = View.VISIBLE
         status.setTextColor(ContextCompat.getColor(this, android.R.color.holo_green_dark))
@@ -698,8 +713,9 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 resume.isEnabled = true
                 if (refreshed != null) {
-                    val saved = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
-                        .remove(RelaySyncWorker.KEY_LOCAL_LOCKED)
+                    val saved = prefs.edit()
+                        .remove(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT)
+                        .remove(RelaySyncWorker.KEY_APP_LOCKED)
                         .remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED)
                         .commit()
                     if (saved) {
@@ -805,6 +821,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getToken(): String {
             if (!isTrustedOfflineCryptoCall()) return ""
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            if (prefs.getBoolean(RelaySyncWorker.KEY_APP_LOCKED, false) ||
+                prefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT, false)) return ""
             return RelayCredentialStore.accessToken(this@MainActivity)
         }
 
@@ -1183,6 +1202,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun lockApp(): Boolean {
+            val prefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+            if (!prefs.edit().putBoolean(RelaySyncWorker.KEY_APP_LOCKED, true).commit()) return false
+            runOnUiThread { showLogin() }
+            return true
+        }
+
+        @JavascriptInterface
         fun logout(): Boolean {
             val manager = WorkManager.getInstance(applicationContext)
             try {
@@ -1210,7 +1237,7 @@ class MainActivity : AppCompatActivity() {
             // Logout is a local lock, not a device unlink or server-side session revocation.
             // Keep the encrypted refresh credential and approved device identity so this
             // phone can resume with the phone's screen PIN without a new QR.
-            if (!workerPrefs.edit().putBoolean(RelaySyncWorker.KEY_LOCAL_LOCKED, true).commit()) {
+            if (!workerPrefs.edit().putBoolean(RelaySyncWorker.KEY_LOCAL_LOGGED_OUT, true).remove(RelaySyncWorker.KEY_APP_LOCKED).commit()) {
                 scheduleRelaySync()
                 return false
             }

@@ -36,7 +36,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             applicationContext.sendBroadcast(Intent(ACTION_DEVICE_REAUTH_REQUIRED).setPackage(applicationContext.packageName))
         }
         record("started")
-        if (prefs.getBoolean(KEY_LOCAL_LOCKED, false)) {
+        if (prefs.getBoolean(KEY_LOCAL_LOGGED_OUT, false)) {
             record("locally_locked")
             return@withContext Result.success()
         }
@@ -318,7 +318,8 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val KEY_BOOTSTRAP_READY = "relay_bootstrap_ready"
         const val KEY_LAST_STAGE = "relay_last_stage"
         const val KEY_DEVICE_REAUTH_REQUIRED = "relay_device_reauth_required"
-        const val KEY_LOCAL_LOCKED = "relay_local_locked"
+        const val KEY_APP_LOCKED = "relay_app_locked"
+        const val KEY_LOCAL_LOGGED_OUT = "relay_local_logged_out"
         const val ACTION_DEVICE_REAUTH_REQUIRED = "com.belma3qoul.pos.DEVICE_REAUTH_REQUIRED"
         const val KEY_LAST_HTTP_STATUS = "relay_last_http_status"
         const val KEY_LAST_DETAIL = "relay_last_detail"
