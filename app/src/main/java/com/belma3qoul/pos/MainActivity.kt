@@ -585,6 +585,39 @@ class MainActivity : AppCompatActivity() {
             }
         }
         setContentView(R.layout.login_screen)
+
+        val loginLogo = findViewById<android.view.View>(R.id.login_logo)
+        val loginCard = findViewById<android.view.View>(R.id.login_card)
+        val loginTitle = findViewById<android.view.View>(R.id.login_title)
+        val loginSubtitle = findViewById<android.view.View>(R.id.login_subtitle)
+        val loginTrust = findViewById<android.view.View>(R.id.login_trust)
+
+        // Gentle floating logo
+        loginLogo.startAnimation(
+            android.view.animation.AnimationUtils.loadAnimation(this, R.anim.login_float)
+        )
+
+        // Staggered rise-in for title, subtitle, card and trust line
+        listOf(loginTitle, loginSubtitle, loginCard, loginTrust).forEachIndexed { index, view ->
+            val rise = android.view.animation.AnimationUtils.loadAnimation(this, R.anim.login_rise)
+            rise.startOffset = (index * 120).toLong()
+            view.startAnimation(rise)
+        }
+
+        // Soft pulse on the primary QR button
+        val pairScanButton = findViewById<android.view.View>(R.id.pair_scan_button)
+        android.animation.ObjectAnimator.ofFloat(pairScanButton, "scaleX", 1f, 1.02f, 1f).apply {
+            duration = 1800
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            start()
+        }
+        android.animation.ObjectAnimator.ofFloat(pairScanButton, "scaleY", 1f, 1.02f, 1f).apply {
+            duration = 1800
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            start()
+        }
         val status = findViewById<TextView>(R.id.login_status)
         val pairScan = findViewById<com.google.android.material.button.MaterialButton>(R.id.pair_scan_button)
         val pairManual = findViewById<TextView>(R.id.pair_manual_link)
