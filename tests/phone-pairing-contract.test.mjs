@@ -70,5 +70,5 @@ test('WebView, refresh, logout and background sync use the installation request 
   assert.match(credentialStore, /signedRequestHeaders\(context, "POST", URL\(relayUrl\)\.path\)/);
   assert.match(credentialStore, /signHeadersForIdentity\(context, "POST", URL\(relayUrl\)\.path/);
   assert.match(worker, /signedRequestHeaders\(applicationContext, "POST", URL\(relayUrl\)\.path\)/);
-  assert.match(worker, /X-Bazaar-Signature/);
+  assert.match(worker, /for \(key in signed\.keys\(\)\)/);
 });
