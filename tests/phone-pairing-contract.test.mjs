@@ -74,4 +74,6 @@ test('WebView, refresh, logout and background sync use the installation request 
   assert.match(worker, /signedRequestHeaders\(applicationContext, "POST", URL\(relayUrl\)\.file, body\)/);
   assert.match(worker, /for \(key in signed\.keys\(\)\)/);
   assert.match(credentialStore, /sha256Hex\(body\)/);
+  assert.match(credentialStore, /KEY_DEVICE_REAUTH_REQUIRED/);
+  assert.match(credentialStore, /ACTION_DEVICE_REAUTH_REQUIRED/);
 });
