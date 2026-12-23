@@ -93,3 +93,17 @@ test('QR redemption suppresses stale worker reauth and ignores delayed broadcast
   assert.match(main, /enrolledDeviceId\.isNotBlank\(\) && enrolledDeviceId == credentialDeviceId/);
   assert.match(main, /remove\(RelaySyncWorker\.KEY_DEVICE_REAUTH_REQUIRED\)/);
 });
+
+
+test('QR pairing suppression expires after process death and is cleared on normal completion', () => {
+  assert.match(worker, /KEY_PAIRING_STARTED_AT = "relay_pairing_started_at"/);
+  assert.match(worker, /PAIRING_TIMEOUT_MS = 2 \* 60 \* 1000L/);
+  assert.match(worker, /fun beginPairing\(context: Context\)/);
+  assert.match(worker, /fun endPairing\(context: Context\)/);
+  assert.match(worker, /fun isPairingInProgress\(context: Context\): Boolean/);
+  assert.match(worker, /startedAt > 0L && now >= startedAt && now - startedAt <= PAIRING_TIMEOUT_MS/);
+  assert.match(worker, /remove\(KEY_PAIRING_IN_PROGRESS\)\.remove\(KEY_PAIRING_STARTED_AT\)/);
+  assert.match(main, /RelaySyncWorker\.isPairingInProgress\(this\)/);
+  assert.match(main, /RelaySyncWorker\.beginPairing\(this@MainActivity\)/);
+  assert.match(main, /RelaySyncWorker\.endPairing\(this@MainActivity\)/);
+});
