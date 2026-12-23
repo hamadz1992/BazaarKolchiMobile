@@ -70,8 +70,7 @@ class MainActivity : AppCompatActivity() {
     private val deviceReauthReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             runOnUiThread {
-                getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
-                    .remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED).apply()
+                // Keep the re-pair requirement durable until a new installation is enrolled.
                 showLogin()
             }
         }
