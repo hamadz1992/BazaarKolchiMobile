@@ -83,7 +83,7 @@ object RelayCredentialStore {
             val prefs = context.getSharedPreferences(RelaySyncWorker.PREFS, Context.MODE_PRIVATE)
             // QR redemption rotates/enrols the installation identity before its new
             // relay credentials are persisted. Do not treat that transient window as revocation.
-            if (prefs.getBoolean(RelaySyncWorker.KEY_PAIRING_IN_PROGRESS, false)) return null
+            if (RelaySyncWorker.isPairingInProgress(context)) return null
 
             // The credential snapshot may have been replaced while this request prepared
             // its signature. Re-check it before raising a durable re-pair requirement.
@@ -93,7 +93,7 @@ object RelayCredentialStore {
                 current.optString("storeId") == credentials.optString("storeId") &&
                 current.optString("deviceId") == credentials.optString("deviceId") &&
                 current.optString("userId") == credentials.optString("userId")
-            if (!sameSession || prefs.getBoolean(RelaySyncWorker.KEY_PAIRING_IN_PROGRESS, false)) return null
+            if (!sameSession || RelaySyncWorker.isPairingInProgress(context)) return null
 
             prefs.edit().putBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, true).commit()
             context.sendBroadcast(android.content.Intent(RelaySyncWorker.ACTION_DEVICE_REAUTH_REQUIRED)
