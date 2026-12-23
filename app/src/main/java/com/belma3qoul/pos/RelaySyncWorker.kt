@@ -40,6 +40,10 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             record("locally_logged_out")
             return@withContext Result.success()
         }
+        if (prefs.getBoolean(KEY_DEVICE_REAUTH_REQUIRED, false)) {
+            record("device_reauth_required")
+            return@withContext Result.success()
+        }
         // Remove tokens written by pre-encryption versions before any backup or retry.
         prefs.edit().remove("relay_token").remove("relay_url").remove("relay_expires_at").commit()
         // Credentials are isolated from the durable event queue so Android backup
