@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Build
 import android.os.StatFs
 import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -100,6 +101,7 @@ class MainActivity : AppCompatActivity() {
         private const val FILE_CHOOSER_REQUEST = 4103
         private const val SAVE_EXPORT_REQUEST = 4104
         private const val NOTIFICATION_PERMISSION_REQUEST = 4102
+        private const val LOCAL_UNLOCK_REQUEST = 4105
         private const val NOTIFICATION_CHANNEL_ID = "bazaar_notifications"
     }
 
@@ -125,6 +127,11 @@ class MainActivity : AppCompatActivity() {
             }
 
             callback?.onReceiveValue(selectedFiles)
+            return
+        }
+
+        if (requestCode == LOCAL_UNLOCK_REQUEST) {
+            if (resultCode == RESULT_OK) resumeLockedSession()
             return
         }
 
@@ -166,9 +173,6 @@ class MainActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             registerReceiver(deviceReauthReceiver, IntentFilter(RelaySyncWorker.ACTION_DEVICE_REAUTH_REQUIRED))
         }
-        scheduleRelaySync()
-        // Drain any durable outbox entries left pending before the app was closed.
-        scheduleRelaySync(true)
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         // Android now has one supported transport: Supabase Cloud.
         // Clear legacy LAN/tunnel endpoints so older settings cannot re-enable them.
@@ -183,7 +187,11 @@ class MainActivity : AppCompatActivity() {
         // The re-approval flag is stored with relay-worker state, not connection settings.
         val relayPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
         val requiresDeviceReauth = relayPrefs.getBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, false)
-        if (!requiresDeviceReauth && RelayCredentialStore.read(this) != null) {
+        val locallyLocked = relayPrefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOCKED, false)
+        if (!requiresDeviceReauth && !locallyLocked && RelayCredentialStore.read(this) != null) {
+            scheduleRelaySync()
+            // Drain any durable outbox entries left pending before the app was closed.
+            scheduleRelaySync(true)
             openWebView()
         } else {
             showLogin()
@@ -565,8 +573,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLogin() {
-        // Destroy the signed-out page so its timers cannot keep running next to
-        // the page created by the following login. IndexedDB is not touched.
+        // Retire the previous WebView without touching its IndexedDB cache.
         if (::webView.isInitialized && !webViewRetired) {
             webViewRetired = true
             val retired = webView
@@ -576,10 +583,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
         setContentView(R.layout.login_screen)
-        val user = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.username_input)
-        val pass = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
-        val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.login_button)
         val status = findViewById<TextView>(R.id.login_status)
+        val pairScan = findViewById<com.google.android.material.button.MaterialButton>(R.id.pair_scan_button)
+        val pairManual = findViewById<TextView>(R.id.pair_manual_link)
+        val resumeButton = findViewById<com.google.android.material.button.MaterialButton>(R.id.resume_device_button)
+        val relayPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
+        val requiresDeviceReauth = relayPrefs.getBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, false)
+        val locallyLocked = relayPrefs.getBoolean(RelaySyncWorker.KEY_LOCAL_LOCKED, false)
+        val canResume = locallyLocked && !requiresDeviceReauth && RelayCredentialStore.read(this) != null
+        resumeButton.visibility = if (canResume) View.VISIBLE else View.GONE
 
         fun showStatus(message: String, isError: Boolean = true) {
             status.text = message
@@ -587,21 +599,37 @@ class MainActivity : AppCompatActivity() {
             status.setTextColor(ContextCompat.getColor(this, if (isError) android.R.color.holo_red_dark else android.R.color.holo_green_dark))
         }
 
-        val pairScan = findViewById<com.google.android.material.button.MaterialButton>(R.id.pair_scan_button)
-        val pairManual = findViewById<TextView>(R.id.pair_manual_link)
+        resumeButton.setOnClickListener {
+            val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+            if (!keyguard.isDeviceSecure) {
+                showStatus("فعّل قفل شاشة الهاتف برقم سري أو نمط أو كلمة مرور أولاً، ثم أعد المحاولة.")
+                return@setOnClickListener
+            }
+            val confirmation = keyguard.createConfirmDeviceCredentialIntent(
+                "فتح PayZina",
+                "أكّد هوية صاحب الهاتف للعودة إلى الجلسة المحفوظة."
+            )
+            if (confirmation == null) {
+                showStatus("تعذر فتح شاشة التحقق المحلية. يمكنك المحاولة لاحقاً أو استعمال رمز ربط جديد.")
+            } else {
+                startActivityForResult(confirmation, LOCAL_UNLOCK_REQUEST)
+            }
+        }
+
         pairCodeHandler = { code ->
-            btn.isEnabled = false
             pairScan.isEnabled = false
-            showStatus("جارٍ الربط بالكمبيوتر...", false)
+            pairManual.isEnabled = false
+            showStatus("جارٍ ربط الهاتف بالمحل...", false)
             Thread {
                 var connection: HttpURLConnection? = null
                 var successToken = ""
                 var errorMessage = ""
                 try {
-                    val relayPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
                     val deviceId = relayPrefs.getString(RelaySyncWorker.KEY_DEVICE_ID, "")?.takeIf { it.isNotBlank() }
                         ?: java.util.UUID.randomUUID().toString().also {
-                            relayPrefs.edit().putString(RelaySyncWorker.KEY_DEVICE_ID, it).commit()
+                            check(relayPrefs.edit().putString(RelaySyncWorker.KEY_DEVICE_ID, it).commit()) {
+                                "تعذر حفظ معرّف تثبيت الهاتف."
+                            }
                         }
                     val body = JSONObject()
                         .put("action", "redeem_pairing")
@@ -640,11 +668,13 @@ class MainActivity : AppCompatActivity() {
                     connection?.disconnect()
                 }
                 runOnUiThread {
-                    btn.isEnabled = true
                     pairScan.isEnabled = true
+                    pairManual.isEnabled = true
                     if (successToken.isNotBlank()) {
+                        relayPrefs.edit().remove(RelaySyncWorker.KEY_LOCAL_LOCKED).commit()
                         getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
                         scheduleRelaySync()
+                        scheduleRelaySync(true)
                         openWebView()
                     } else {
                         showStatus(errorMessage.ifBlank { "فشل ربط الهاتف." })
@@ -654,96 +684,39 @@ class MainActivity : AppCompatActivity() {
         }
         pairScan.setOnClickListener { startPairScan() }
         pairManual.setOnClickListener { askPairCodeManually() }
-
-        btn.setOnClickListener {
-            val storeKey = getSharedPreferences("cloud_store_identity", MODE_PRIVATE)
-                .getString("store_name", "").orEmpty().trim()
-            val username = user.text?.toString()?.trim() ?: ""
-            val password = pass.text?.toString() ?: ""
-            if (storeKey.length !in 2..120) {
-                showStatus("اربط الهاتف بالكمبيوتر عبر رمز QR أولاً لحفظ هوية المحل.")
-                return@setOnClickListener
-            }
-            if (username.isBlank() || !Regex("^\\d{4,15}$").matches(password)) {
-                showStatus("أدخل اسم المستخدم وكلمة المرور الرقمية")
-                return@setOnClickListener
-            }
-
-            btn.isEnabled = false
-            btn.text = "جارٍ الدخول..."
-            showStatus("جارٍ الاتصال الآمن بالسحابة...", false)
-
-            Thread {
-                var connection: HttpURLConnection? = null
-                var successToken = ""
-                var errorMessage = ""
-                try {
-                    val relayPrefs = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE)
-                    val deviceId = relayPrefs.getString(RelaySyncWorker.KEY_DEVICE_ID, "")?.takeIf { it.isNotBlank() }
-                        ?: java.util.UUID.randomUUID().toString().also {
-                            relayPrefs.edit().putString(RelaySyncWorker.KEY_DEVICE_ID, it).commit()
-                        }
-                    val body = JSONObject()
-                        .put("action", "login")
-                        .put("storeName", storeKey)
-                        .put("username", username)
-                        .put("password", password)
-                        .put("deviceId", deviceId)
-                        .put("appVersion", BuildConfig.VERSION_NAME)
-                        .put("deviceInfo", deviceAuditInfo())
-                        .toString()
-                    connection = (URL(CLOUD_RELAY_URL).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        connectTimeout = 12000
-                        readTimeout = 20000
-                        doOutput = true
-                        setRequestProperty("Content-Type", "application/json")
-                        setRequestProperty("Accept", "application/json")
-                    }
-                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                    val statusCode = connection.responseCode
-                    val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
-                    val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    val response = JSONObject(if (responseText.isBlank()) "{}" else responseText)
-                    val data = response.optJSONObject("data") ?: JSONObject()
-                    if (statusCode !in 200..299 || !response.optBoolean("ok", false)) {
-                        val activationCode = response.optString("code", response.optString("errorCode"))
-                        errorMessage = when (activationCode) {
-                            "DEVICE_PENDING" -> "طلب تفعيل هذا الهاتف قيد الانتظار. وافق عليه مالك المحل من برنامج Windows أولاً."
-                            "DEVICE_REJECTED" -> "تم رفض هذا الهاتف من مالك المحل. تواصل معه لإعادة تفعيله."
-                            "STORE_NOT_FOUND" -> "لم يتم العثور على محل بهذا الاسم. تحقق من الاسم الثابت."
-                            "STORE_NAME_CONFLICT" -> "اسم المحل غير فريد. يجب حل التعارض من برنامج Windows."
-                            else -> response.optString("error", "تعذر تسجيل الدخول. تحقق من البيانات والاتصال.")
-                        }
-                    } else {
-                        successToken = data.optString("token", data.optString("accessToken"))
-                        val persistError = persistLoginSession(data, successToken, deviceId, relayPrefs, storeKey)
-                        if (persistError.isNotBlank()) {
-                            successToken = ""
-                            errorMessage = persistError
-                        }
-                    }
-                } catch (error: Exception) {
-                    errorMessage = "تعذر الاتصال بخدمة الدخول السحابية: " + (error.message ?: "خطأ اتصال")
-                } finally {
-                    connection?.disconnect()
-                }
-
-                runOnUiThread {
-                    btn.isEnabled = true
-                    btn.text = "دخول"
-                    if (successToken.isNotBlank()) {
-                        getSharedPreferences("auth", MODE_PRIVATE).edit().remove("token").apply()
-                        scheduleRelaySync()
-                        openWebView()
-                    } else {
-                        showStatus(errorMessage.ifBlank { "فشل تسجيل الدخول." })
-                    }
-                }
-            }.start()
-        }
     }
 
+    private fun resumeLockedSession() {
+        val status = findViewById<TextView>(R.id.login_status)
+        val resume = findViewById<com.google.android.material.button.MaterialButton>(R.id.resume_device_button)
+        resume.isEnabled = false
+        status.text = "جارٍ تجديد جلسة هذا الهاتف..."
+        status.visibility = View.VISIBLE
+        status.setTextColor(ContextCompat.getColor(this, android.R.color.holo_green_dark))
+        Thread {
+            val refreshed = RelayCredentialStore.refresh(this)
+            runOnUiThread {
+                resume.isEnabled = true
+                if (refreshed != null) {
+                    val saved = getSharedPreferences(RelaySyncWorker.PREFS, MODE_PRIVATE).edit()
+                        .remove(RelaySyncWorker.KEY_LOCAL_LOCKED)
+                        .remove(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED)
+                        .commit()
+                    if (saved) {
+                        scheduleRelaySync()
+                        scheduleRelaySync(true)
+                        openWebView()
+                    } else {
+                        status.text = "تعذر حفظ حالة فتح الهاتف. أعد المحاولة."
+                        status.setTextColor(ContextCompat.getColor(this, android.R.color.holo_red_dark))
+                    }
+                } else {
+                    status.text = "تعذر تجديد الجلسة. تحقق من الإنترنت. إذا ألغى صاحب المحل اعتماد الهاتف أو انتهت صلاحية الجلسة، اطلب منه إنشاء رمز ربط جديد وإرساله إليك."
+                    status.setTextColor(ContextCompat.getColor(this, android.R.color.holo_red_dark))
+                }
+            }
+        }.start()
+    }
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -1225,36 +1198,23 @@ class MainActivity : AppCompatActivity() {
             val hasPendingEvents = synchronized(RelaySyncWorker.QUEUE_LOCK) {
                 val queued = RelaySyncWorker.readProtectedArray(this@MainActivity, workerPrefs, RelaySyncWorker.KEY_QUEUE)
                     ?: return@synchronized true
-                if (queued.length() > 0) true
-                else {
-                    workerPrefs.edit()
-                        .remove(RelaySyncWorker.KEY_ACKS)
-                        .remove(RelaySyncWorker.KEY_INBOX)
-                        .remove(RelaySyncWorker.KEY_CURSOR)
-                        .remove(RelaySyncWorker.KEY_BOOTSTRAP_READY)
-                        .commit()
-                    false
-                }
+                queued.length() > 0
             }
             if (hasPendingEvents) {
-                // Never discard an unsent sale or attribute it to a different user.
+                // Never discard an unsent sale or attribute it to another user.
                 scheduleRelaySync()
                 scheduleRelaySync(true)
                 return false
             }
 
-            // Invalidate the old session synchronously before showing login. Capture
-            // its relay credentials first, then revoke that snapshot in the background.
-            // A delayed network request must never clear credentials from a new login.
-            val credentialsToRevoke = try {
-                RelayCredentialStore.logoutLocally(this@MainActivity)
-            } catch (_: Exception) {
+            // Logout is a local lock, not a device unlink or server-side session revocation.
+            // Keep the encrypted refresh credential and approved device identity so this
+            // phone can resume with the phone's screen PIN without a new QR.
+            if (!workerPrefs.edit().putBoolean(RelaySyncWorker.KEY_LOCAL_LOCKED, true).commit()) {
+                scheduleRelaySync()
                 return false
             }
-            Thread { RelayCredentialStore.revoke(credentialsToRevoke) }.start()
             runOnUiThread {
-                // Preserve WebView DOM storage and IndexedDB: logout ends the session,
-                // but cached business data remains available for offline use.
                 if (::webView.isInitialized) {
                     webView.clearCache(true)
                     webView.clearHistory()
