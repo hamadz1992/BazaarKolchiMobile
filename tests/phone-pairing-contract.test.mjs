@@ -56,7 +56,7 @@ test('every phone installation enrolls an RSA public key and keeps its private k
   assert.match(credentialStore, /AndroidKeyStore/);
   assert.match(credentialStore, /KEY_ALGORITHM_RSA/);
   assert.match(credentialStore, /PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY/);
-  assert.match(credentialStore, /signingPublicKey/);
+  assert.match(credentialStore, /SIGNING_KEY_ALIAS/);
   assert.match(main, /ensureSigningIdentity/);
   assert.match(main, /\.put\("signingPublicKey", installationIdentity\.second\)/);
   assert.doesNotMatch(main, /ANDROID_ID/);
