@@ -92,7 +92,7 @@ class RelaySyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     .put("deviceId", deviceId)
                     .put("refreshToken", refreshToken)
                     .toString()
-                val signed = RelayCredentialStore.signedRequestHeaders(applicationContext, "POST", URL(relayUrl).path)
+                val signed = RelayCredentialStore.signedRequestHeaders(applicationContext, "POST", URL(relayUrl).file, body)
                     ?: return@withContext Result.retry()
                 refreshConnection = (URL(relayUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
