@@ -45,5 +45,5 @@ test('local logout locks the app but preserves approved device credentials for r
   assert.match(main, /KEY_LOCAL_LOGGED_OUT, true/);
   assert.match(main, /RelayCredentialStore\.refresh\(this\)/);
   assert.match(worker, /KEY_LOCAL_LOGGED_OUT, false/);
-  assert.match(worker, /locally_locked/);
+  assert.match(worker, /locally_logged_out/);
 });
