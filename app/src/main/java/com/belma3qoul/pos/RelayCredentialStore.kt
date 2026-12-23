@@ -9,6 +9,10 @@ import java.nio.ByteBuffer
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.SecureRandom
+import java.security.PrivateKey
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -22,10 +26,73 @@ object RelayCredentialStore {
     private const val PREFS = "bazaar_relay_credentials"
     private const val KEY_BLOB = "encrypted_credential_v1"
     private const val KEY_ALIAS = "bazaar.mobile.relay.credentials.v1"
+    private const val SIGNING_KEY_ALIAS = "payzina.mobile.installation.signing.v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val TAG_BITS = 128
     private const val EXPECTED_RELAY_HOST = "sfkexloenuyjkofkrktl.supabase.co"
     private val EXPECTED_RELAY_PATHS = setOf("/functions/v1/payzina-sync-relay", "/functions/v1/mobile-sync-relay")
+
+
+    /** Per-installation RSA keypair. Reinstall/restore without the Keystore key rotates deviceId. */
+    @Synchronized
+    fun ensureSigningIdentity(context: Context): Pair<String, String> {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        var publicKey = keyStore.getCertificate(SIGNING_KEY_ALIAS)?.publicKey
+        var privateKey = keyStore.getKey(SIGNING_KEY_ALIAS, null) as? PrivateKey
+        if (publicKey == null || privateKey == null) {
+            if (keyStore.containsAlias(SIGNING_KEY_ALIAS)) keyStore.deleteEntry(SIGNING_KEY_ALIAS)
+            val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore")
+            generator.initialize(
+                KeyGenParameterSpec.Builder(SIGNING_KEY_ALIAS, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
+                    .setDigests(KeyProperties.DIGEST_SHA256)
+                    .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
+                    .setKeySize(2048)
+                    .build()
+            )
+            val pair = generator.generateKeyPair()
+            publicKey = pair.public
+            privateKey = pair.private
+            val prefs = context.getSharedPreferences("bazaar_relay_worker", Context.MODE_PRIVATE)
+            check(prefs.edit().putString("relay_device_id", java.util.UUID.randomUUID().toString()).commit()) {
+                "Could not persist the new phone installation identity"
+            }
+        }
+        val prefs = context.getSharedPreferences("bazaar_relay_worker", Context.MODE_PRIVATE)
+        var deviceId = prefs.getString("relay_device_id", "").orEmpty()
+        if (deviceId.isBlank()) {
+            deviceId = java.util.UUID.randomUUID().toString()
+            check(prefs.edit().putString("relay_device_id", deviceId).commit()) {
+                "Could not persist the phone installation identity"
+            }
+        }
+        val encoded = Base64.encodeToString(publicKey.encoded, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return deviceId to encoded
+    }
+
+    /** Private signing key is used only inside Android Keystore. */
+    fun signedRequestHeaders(context: Context, method: String, path: String): JSONObject? = try {
+        val credentials = read(context) ?: return null
+        val (deviceId, _) = ensureSigningIdentity(context)
+        if (deviceId != credentials.optString("deviceId")) return null
+        val storeId = credentials.optString("storeId")
+        if (storeId.isBlank()) return null
+        val timestamp = (System.currentTimeMillis() / 1000L).toString()
+        val nonceBytes = ByteArray(24).also { SecureRandom().nextBytes(it) }
+        val nonce = Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        val canonical = "$timestamp.$nonce.${method.uppercase(java.util.Locale.ROOT)}.$path"
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val privateKey = keyStore.getKey(SIGNING_KEY_ALIAS, null) as? PrivateKey ?: return null
+        val signer = Signature.getInstance("SHA256withRSA")
+        signer.initSign(privateKey)
+        signer.update(canonical.toByteArray(Charsets.UTF_8))
+        val signature = Base64.encodeToString(signer.sign(), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        JSONObject()
+            .put("X-Bazaar-Timestamp", timestamp)
+            .put("X-Bazaar-Nonce", nonce)
+            .put("X-Bazaar-Signature", signature)
+            .put("X-Bazaar-Device-Id", deviceId)
+            .put("X-Bazaar-Store-Id", storeId)
+    } catch (_: Exception) { null }
 
     fun isAllowedRelayUrl(value: String): Boolean = try {
         val parsed = URL(value)
