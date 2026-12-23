@@ -67,6 +67,7 @@ test('WebView, refresh, logout and background sync use the installation request 
   const mobileJs = fs.readFileSync('app/src/main/assets/mobile/mobile.js', 'utf8');
   assert.match(main, /fun signRequest\(method: String, path: String\)/);
   assert.match(mobileJs, /AndroidAuth\.signRequest\(requestMethod,new URL\(requestUrl\)\.pathname\)/);
+  assert.match(mobileJs, /AndroidAuth\.signRequest\('POST',new URL\(SUPABASE_FCM_FUNCTION_URL\)\.pathname\)/);
   assert.match(credentialStore, /signedRequestHeaders\(context, "POST", URL\(relayUrl\)\.path\)/);
   assert.match(credentialStore, /signHeadersForIdentity\(context, "POST", URL\(relayUrl\)\.path/);
   assert.match(worker, /signedRequestHeaders\(applicationContext, "POST", URL\(relayUrl\)\.path\)/);
