@@ -80,8 +80,22 @@ object RelayCredentialStore {
         val credentials = read(context) ?: return null
         val (deviceId, _) = ensureSigningIdentity(context)
         if (deviceId != credentials.optString("deviceId")) {
-            context.getSharedPreferences(RelaySyncWorker.PREFS, Context.MODE_PRIVATE).edit()
-                .putBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, true).commit()
+            val prefs = context.getSharedPreferences(RelaySyncWorker.PREFS, Context.MODE_PRIVATE)
+            // QR redemption rotates/enrols the installation identity before its new
+            // relay credentials are persisted. Do not treat that transient window as revocation.
+            if (prefs.getBoolean(RelaySyncWorker.KEY_PAIRING_IN_PROGRESS, false)) return null
+
+            // The credential snapshot may have been replaced while this request prepared
+            // its signature. Re-check it before raising a durable re-pair requirement.
+            val current = read(context) ?: return null
+            val sameSession = current.optString("token") == credentials.optString("token") &&
+                current.optString("refreshToken") == credentials.optString("refreshToken") &&
+                current.optString("storeId") == credentials.optString("storeId") &&
+                current.optString("deviceId") == credentials.optString("deviceId") &&
+                current.optString("userId") == credentials.optString("userId")
+            if (!sameSession || prefs.getBoolean(RelaySyncWorker.KEY_PAIRING_IN_PROGRESS, false)) return null
+
+            prefs.edit().putBoolean(RelaySyncWorker.KEY_DEVICE_REAUTH_REQUIRED, true).commit()
             context.sendBroadcast(android.content.Intent(RelaySyncWorker.ACTION_DEVICE_REAUTH_REQUIRED)
                 .setPackage(context.packageName))
             return null
