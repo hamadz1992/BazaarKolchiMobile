@@ -3383,7 +3383,7 @@ async function bulkDeleteProductsMobile(){
   const failed=[];let deleted=0;
   for(const id of ids){
     try{
-      await api(`/products/${encodeURIComponent(id)}`,{method:'DELETE'});
+      await api(`/products/${encodeURIComponent(id)}`,{method:'DELETE',body:JSON.stringify({operationId:uid()})});
       state.products=(state.products||[]).filter(p=>String(p.id)!==id);
       await del('products',id);
       deleted++;
@@ -3982,7 +3982,7 @@ async function deleteProductMobile(id){
   if(!bazaarConnected())return setStatus('حذف السلعة يحتاج اتصالًا ببرنامج سطح المكتب.','warn');
   if(!confirm(`هل تريد حذف السلعة «${p.name}»؟`))return;
   try{
-    await api(`/products/${encodeURIComponent(id)}`,{method:'DELETE'});
+    await api(`/products/${encodeURIComponent(id)}`,{method:'DELETE',body:JSON.stringify({operationId:uid()})});
     state.products=state.products.filter(x=>String(x.id)!==String(id));
     selectedInventoryProducts.delete(String(id));
     await del('products',id);
