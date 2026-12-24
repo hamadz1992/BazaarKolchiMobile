@@ -1116,7 +1116,6 @@ async function reconcileAppliedQueueOperations(operationIds){
     else if(row.entityType==='customer'||row.entityType==='customer_update')add('customers',p.id||p.localId);
     else if(row.entityType==='sale'){add('sales',row.id);if(p.customerId)add('debtors',p.customerId);for(const item of p.items||[])add('products',item.productId);}
     else if(row.entityType==='expense')add('expenses',row.id);
-    else if(row.entityType==='expense_delete')add('expenses',p.expenseId||p.expense?.id);
     else if(row.entityType==='customer_payment'){add('debtors',p.customerId);add('customerPayments',p.payment?.id);}
     else if(row.entityType==='return'){
       add('returns',p.returnId||p.return?.id);add('sales',p.saleId);
@@ -4025,6 +4024,8 @@ async function deleteExpenseMobile(id){
   try{
     if(connectionMode()!=='cloud'&&bazaarConnected()){
       await api(`/expenses/${encodeURIComponent(id)}`,{method:'DELETE'});
+      state.expenses=(state.expenses||[]).filter(x=>String(x.id)!==String(id));
+      await del('expenses',id);
     }else{
       const op=await enqueue('expense_delete',{expenseId:String(id),expense:{...item,status:'cancelled'}});
       const cancelled={...item,status:'cancelled',updated_at:op.createdAt,local_pending:true,relay_pending:true};
@@ -4032,8 +4033,6 @@ async function deleteExpenseMobile(id){
       await put('expenses',cancelled);
       await syncQueue(true);
     }
-    state.expenses=(state.expenses||[]).filter(x=>String(x.id)!==String(id));
-    await del('expenses',id);
     renderExpenses();renderStats();
     setStatus('تم إلغاء المصروف.','ok',{action:true});
   }catch(e){setStatus(e.message||'تعذر إلغاء المصروف.','error')}
