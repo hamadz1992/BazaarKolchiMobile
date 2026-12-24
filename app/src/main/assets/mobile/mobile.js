@@ -1104,7 +1104,7 @@ async function reconcileAppliedQueueOperations(operationIds){
       (['sale','return'].includes(row.entityType)&&(p.items||[]).some(item=>String(item.productId||'')===id));
     if(store==='customers')return ['customer','customer_update'].includes(row.entityType)&&String(p.id||p.localId||'')===id;
     if(store==='sales')return row.entityType==='sale'&&String(row.id)===id||row.entityType==='return'&&String(p.saleId||'')===id;
-    if(store==='expenses')return row.entityType==='expense'&&String(row.id)===id;
+    if(store==='expenses')return row.entityType==='expense'&&String(row.id)===id||row.entityType==='expense_delete'&&String(p.expenseId||p.expense?.id||'')===id;
     if(store==='returns')return row.entityType==='return'&&String(p.returnId||p.return?.id||'')===id;
     if(store==='debtors')return (row.entityType==='customer_payment'||row.entityType==='sale')&&String(p.customerId||'')===id;
     if(store==='customerPayments')return row.entityType==='customer_payment'&&String(p.payment?.id||'')===id;
@@ -1712,6 +1712,7 @@ async function markRelayOperationPending(row){
   else if(row.entityType==='customer'||row.entityType==='customer_update')add('customers',p.id||p.localId);
   else if(row.entityType==='sale'){add('sales',row.id);if(p.customerId)add('debtors',p.customerId);for(const item of p.items||[])add('products',item.productId);}
   else if(row.entityType==='expense')add('expenses',row.id);
+  else if(row.entityType==='expense_delete')add('expenses',p.expenseId||p.expense?.id);
   else if(row.entityType==='customer_payment'){add('debtors',p.customerId);add('customerPayments',p.payment?.id);}
   else if(row.entityType==='return'){add('returns',p.returnId||p.return?.id);add('sales',p.saleId);for(const item of p.items||[])add('products',item.productId);}
   const unique=[...new Map(updates.map(item=>[item.store+'|'+item.id,item])).values()];
@@ -2955,6 +2956,13 @@ function relayEventForQueueRow(row,auth){
     if(!Number.isFinite(amount)||amount<=0)return invalid('expense_fields');
     eventType='expense.created';entityType='expense';entityId=String(row.id);
     eventPayload={expense:{id:entityId,amount,category:payload.category||'عام',note:payload.note||payload.description||null,status:'active',created_at:row.createdAt}};
+  }else if(row.entityType==='expense_delete'){
+    const expense=payload.expense||{};
+    const expenseId=String(payload.expenseId||expense.id||'');
+    const amount=Number(expense.amount);
+    if(!expenseId||!Number.isFinite(amount)||amount<=0)return invalid('expense_delete_fields');
+    eventType='expense.cancelled';entityType='expense';entityId=expenseId;
+    eventPayload={expense:{id:expenseId,amount,category:expense.category||'عام',note:expense.note||expense.description||null,status:'cancelled',created_at:expense.created_at||row.createdAt,updated_at:row.createdAt,cancelled_at:row.createdAt}};
   }else if(row.entityType==='return'){
     const ret=payload.return,saleId=String(payload.saleId||ret?.sale_id||'');
     const items=Array.isArray(payload.items)?payload.items:[];
@@ -3000,7 +3008,7 @@ let lastRelayQueueDiagnostic='not_checked';
 let lastRelayQueueRows=0;
 let lastRelayQueueInvalidReason='';
 async function appendRelayQueueRow(row){
-  if(!['product','product_update','customer','customer_update','sale','customer_payment','return','expense','settings_update'].includes(row?.entityType)){lastRelayQueueDiagnostic='unsupported_type';return false;}
+  if(!['product','product_update','customer','customer_update','sale','customer_payment','return','expense','expense_delete','settings_update'].includes(row?.entityType)){lastRelayQueueDiagnostic='unsupported_type';return false;}
   const auth=await getRelayToken();if(!auth?.token||!auth?.relayUrl){lastRelayQueueDiagnostic='auth_missing';return false;}
   const event=relayEventForQueueRow(row,auth);if(!event){lastRelayQueueDiagnostic='event_invalid:'+lastRelayQueueInvalidReason;return false;}
   // On Android, the native WorkManager outbox is the sole network sender.
@@ -3028,7 +3036,7 @@ async function appendRelayQueueRow(row){
 async function syncQueue(silent=false){
   await applyNativeRelayAcknowledgements();
   let totalOk=0;
-  const priorities={settings_update:1,product:1,product_update:1,customer:1,customer_update:1,customer_payment:2,sale:3,expense:4};
+  const priorities={settings_update:1,product:1,product_update:1,customer:1,customer_update:1,customer_payment:2,sale:3,expense:4,expense_delete:4};
   const rows=(await all('queue')).sort((a,b)=>(priorities[a.entityType]||9)-(priorities[b.entityType]||9)||String(a.createdAt).localeCompare(String(b.createdAt)));
   lastRelayQueueRows=rows.length;
   lastRelayQueueDiagnostic=rows.length?'processing':'indexeddb_empty';
@@ -3698,6 +3706,7 @@ function getFilteredExpensesMobile(){
   const q=($('expenseSearchMobile')?.value||'').trim().toLocaleLowerCase('ar');
   const from=$('expenseFromMobile')?.value||'',to=$('expenseToMobile')?.value||'';
   return rows.filter(e=>{
+    if(String(e.status||'active')!=='active')return false;
     const searchable=`${e.description||''} ${e.category||''} ${e.note||''}`.toLocaleLowerCase('ar');
     const date=expenseDateKey(e.created_at);
     return (!q||searchable.includes(q))&&(!from||(date&&date>=from))&&(!to||(date&&date<=to));
@@ -3721,7 +3730,7 @@ function renderExpenses(){
   if($('expensesTotalMobile'))$('expensesTotalMobile').textContent=`${money(total)} دج`;
   if($('expensesCountMobile'))$('expensesCountMobile').textContent=String(rows.length);
   if($('expensesMonthMobile'))$('expensesMonthMobile').textContent=`${money(monthTotal)} دج`;
-  el.innerHTML=rows.map(e=>`<div class="row expenseMobileRow"><span><b>${esc(e.description||e.category||e.note||'مصروف')}</b><small>${esc(e.category||'عام')} · ${fmtDate(e.created_at)}</small></span><strong>${money(e.amount)} دج</strong><button class="expenseDeleteBtn" data-delete-expense="${esc(e.id)}" type="button" title="حذف">⌫</button></div>`).join('')||'<p class="empty">لا توجد مصاريف مطابقة للفلاتر.</p>';
+  el.innerHTML=rows.map(e=>`<div class="row expenseMobileRow"><span><b>${esc(e.description||e.category||e.note||'مصروف')}</b><small>${esc(e.category||'عام')} · ${fmtDate(e.created_at)}</small></span><strong>${money(e.amount)} دج</strong>${can('expenses.delete')?`<button class="expenseDeleteBtn" data-delete-expense="${esc(e.id)}" type="button" title="حذف">⌫</button>`:''}</div>`).join('')||'<p class="empty">لا توجد مصاريف مطابقة للفلاتر.</p>';
 }
 
 // The desktop POS exposes five temporary carts. They belong to the current
@@ -4010,16 +4019,23 @@ async function deleteProductMobile(id){
 
 async function deleteExpenseMobile(id){
   const item=(state.expenses||[]).find(x=>String(x.id)===String(id));
-  if(!item)return;
-  if(!bazaarConnected())return setStatus('حذف المصروف يحتاج اتصالًا ببرنامج سطح المكتب.','warn');
-  if(!confirm('هل تريد حذف هذا المصروف؟'))return;
+  if(!item||!can('expenses.delete'))return;
+  if(!confirm('هل تريد إلغاء هذا المصروف؟'))return;
   try{
-    await api(`/expenses/${encodeURIComponent(id)}`,{method:'DELETE'});
-    state.expenses=(state.expenses||[]).filter(x=>String(x.id)!==String(id));
-    await del('expenses',id);
+    if(connectionMode()!=='cloud'&&bazaarConnected()){
+      await api(`/expenses/${encodeURIComponent(id)}`,{method:'DELETE'});
+      state.expenses=(state.expenses||[]).filter(x=>String(x.id)!==String(id));
+      await del('expenses',id);
+    }else{
+      const op=await enqueue('expense_delete',{expenseId:String(id),expense:{...item,status:'cancelled'}});
+      const cancelled={...item,status:'cancelled',updated_at:op.createdAt,local_pending:true,relay_pending:true};
+      state.expenses=(state.expenses||[]).map(row=>String(row.id)===String(id)?cancelled:row);
+      await put('expenses',cancelled);
+      await syncQueue(true);
+    }
     renderExpenses();renderStats();
-    setStatus('تم حذف المصروف.','ok',{action:true});
-  }catch(e){setStatus(e.message||'تعذر حذف المصروف.','error')}
+    setStatus('تم إلغاء المصروف.','ok',{action:true});
+  }catch(e){setStatus(e.message||'تعذر إلغاء المصروف.','error')}
 }
 
 let reportPeriod='today';
