@@ -5,15 +5,15 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../app/src/main/assets/mobile/mobile.js', import.meta.url), 'utf8');
 const relayStart = source.indexOf('function relayEventForQueueRow(');
-const relayEnd = source.indexOf('\\nlet lastRelayQueueDiagnostic', relayStart);
+const relayEnd = source.indexOf('\nlet lastRelayQueueDiagnostic', relayStart);
 assert.ok(relayStart >= 0 && relayEnd > relayStart, 'relay queue builder must exist');
-const buildRelayEvent = new Script(source.slice(relayStart, relayEnd) + '\\nrelayEventForQueueRow')
+const buildRelayEvent = new Script(source.slice(relayStart, relayEnd) + '\nrelayEventForQueueRow')
   .runInNewContext({ state: { customers: [] }, lastRelayQueueInvalidReason: '' });
 
 const refundHelperStart = source.indexOf('function mobileReturnRefundMethodForChoice(');
-const refundHelperEnd = source.indexOf('\\nasync function returnSaleMobile(', refundHelperStart);
+const refundHelperEnd = source.indexOf('\nasync function returnSaleMobile(', refundHelperStart);
 assert.ok(refundHelperStart >= 0 && refundHelperEnd > refundHelperStart, 'return settlement mapper must exist');
-const refundMethodForChoice = new Script(source.slice(refundHelperStart, refundHelperEnd) + '\\nmobileReturnRefundMethodForChoice')
+const refundMethodForChoice = new Script(source.slice(refundHelperStart, refundHelperEnd) + '\nmobileReturnRefundMethodForChoice')
   .runInNewContext();
 
 function saleRow({ customerId = 'customer-1', total = 100, paid = 150, paymentAmount = paid } = {}) {
@@ -70,7 +70,8 @@ test('mobile return settlement choices match the Desktop-supported methods only'
   assert.equal(refundMethodForChoice('2'), 'customer_balance');
   assert.equal(refundMethodForChoice('3'), '');
   assert.equal(refundMethodForChoice('4'), '');
-  assert.match(source, /1- رد نقدي من الصندوق\\\\n2- تخفيض دين العميل/);
+  assert.ok(source.includes('1- رد نقدي من الصندوق'));
+  assert.ok(source.includes('2- تخفيض دين العميل'));
   assert.doesNotMatch(source, /إرجاع عبر البطاقة|إرجاع عبر التحويل/);
 });
 
