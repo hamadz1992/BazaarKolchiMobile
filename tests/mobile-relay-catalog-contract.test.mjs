@@ -540,3 +540,26 @@ test('opening an invoice defines its optional customer phone before rendering re
   assert.ok(detail.indexOf('const customerPhone=') < detail.indexOf('${customerPhone?'));
   assert.doesNotMatch(detail, /(?:let|var) customerPhone\s*=/);
 });
+
+
+test('authoritative Windows product deletions cannot be overridden by stale pending mobile rows', async () => {
+  const start=source.indexOf('function bootstrapRowMatchesPendingEdit(');
+  const end=source.indexOf('// A snapshot does not know about sales still waiting',start);
+  assert.ok(start>=0&&end>start);
+  const implementation=source.slice(start,end);
+  const cachedProducts=[
+    {id:'soft-deleted',active:true,updated_at:'2099-01-01T00:00:00.000Z',local_pending:true},
+    {id:'hard-deleted',active:true,updated_at:'2099-01-01T00:00:00.000Z',relay_pending:true},
+    {id:'offline-create',active:true,local_pending:true,relay_pending:true}
+  ];
+  const queue=[
+    {id:'create-op',entityType:'product',payload:{id:'offline-create'}}
+  ];
+  const all=async store=>store==='products'?cachedProducts:store==='queue'?queue:[];
+  const merge=new Function('CACHE_DATA_STORES','all',implementation+'return mergeBootstrapWithPendingLocalRows;')(['products'],all);
+  const result=await merge({products:[{id:'soft-deleted',active:false,updated_at:'2026-12-24T00:00:00.000Z'}]});
+  assert.deepEqual(result.products,[
+    {id:'soft-deleted',active:false,updated_at:'2026-12-24T00:00:00.000Z'},
+    {id:'offline-create',active:true,local_pending:true,relay_pending:true}
+  ]);
+});
