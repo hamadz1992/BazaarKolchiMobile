@@ -259,8 +259,13 @@ test('background worker removes acknowledged events one at a time without restor
   assert.match(worker, /Result\.retry\(\)/);
 });
 
-test('offline relay refuses customer overpayments and guest debt without a customer ledger', () => {
-  assert.match(source, /\(!payload\.customerId&&paid<total\)\|\|\(payload\.customerId&&paid>total\)/);
+test('offline relay allows customer overpayments but refuses unpaid guest sales without a customer ledger', () => {
+  const saleStart=source.indexOf("}else if(row.entityType==='sale'){");
+  const saleEnd=source.indexOf("}else if(row.entityType==='expense'){",saleStart);
+  const sale=source.slice(saleStart,saleEnd);
+  assert.ok(saleStart>=0&&saleEnd>saleStart,'sale relay validation block is present');
+  assert.match(sale, /\(!payload\.customerId&&paid<total\)/);
+  assert.doesNotMatch(sale, /payload\.customerId\s*&&\s*paid\s*>\s*total/);
 });
 
 test('product and customer edits are queued locally for Supabase relay instead of requiring Windows', () => {
@@ -594,4 +599,26 @@ test('mobile expense categories match the Windows expense catalog', async () => 
   const select = html.slice(start, html.indexOf('</select>', start));
   for (const category of expected) assert.ok(select.includes('value="' + category + '"'), 'missing expense category: ' + category);
   assert.doesNotMatch(select, /value="شراء"|value="رواتب"/);
+});
+
+
+test('offline customer sales allow overpayment and keep the relay payment ledger balanced', () => {
+  const saleStart=source.indexOf("}else if(row.entityType==='sale'){");
+  const saleEnd=source.indexOf("}else if(row.entityType==='expense'){",saleStart);
+  const sale=source.slice(saleStart,saleEnd);
+  assert.ok(saleStart>=0&&saleEnd>saleStart,'sale relay payload block is present');
+  assert.match(sale, /Number\.isFinite\(paid\)\|\|paid<0/);
+  assert.doesNotMatch(sale, /payload\.customerId\s*&&\s*paid\s*>\s*total/);
+  assert.match(sale, /paymentRows\.reduce\(\(sum,payment\)=>sum\+payment\.amount,0\).*paid/);
+  assert.match(sale, /eventPayload=\{sale:\{id:saleId[\s\S]*?paid[\s\S]*?\},items:normalizedItems,payments:paymentRows/);
+});
+
+test('local customer debt mirrors desktop overpayment settlement without changing the server ledger rules', () => {
+  assert.match(source, /customer_debt_paid_from_overpayment:Math\.min\(Math\.max\(0,Number\(payload\.paid\|\|0\)-total\),Math\.max\(0,Number\(payload\.customerPreviousDebt\|\|0\)\)\)/);
+  assert.match(source, /updateLocalDebt\(customerId,Math\.max\(0,localSale\.total-localSale\.paid\)-Math\.min\(Math\.max\(0,localSale\.paid-localSale\.total\),customerPreviousDebt\),op\.id\)/);
+});
+
+test('mobile return settlement choices remain explicit and match the desktop relay contract', () => {
+  assert.match(source, /'1':'cash','2':'card','3':'transfer','4':'customer_balance'/);
+  assert.match(source, /refundMethod,returnId/);
 });
