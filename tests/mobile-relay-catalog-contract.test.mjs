@@ -563,3 +563,14 @@ test('authoritative Windows product deletions cannot be overridden by stale pend
     {id:'offline-create',active:true,local_pending:true,relay_pending:true}
   ]);
 });
+
+
+test('mobile catalog screens and product selectors read categories and units from bootstrap IndexedDB cache', () => {
+  assert.match(source, /async function refreshCatalogCacheFromBootstrap\(\)[\s\S]*?loadCachedAuxiliary\(\)[\s\S]*?cached\.catalog\?\.categories[\s\S]*?cached\.catalog\?\.units/);
+  const screen = source.slice(source.indexOf('async function loadCatalogMobile(){'), source.indexOf('async function catalogAction('));
+  assert.match(screen, /await refreshCatalogCacheFromBootstrap\(\)/);
+  assert.doesNotMatch(screen, /api\('\/catalog\/(categories|units)'/);
+  const selectors = source.slice(source.indexOf('async function loadCatalogs(){'), source.indexOf('function resetProductForm()'));
+  assert.match(selectors, /await refreshCatalogCacheFromBootstrap\(\)/);
+  assert.doesNotMatch(selectors, /api\('\/catalog\/(categories|units)'/);
+});

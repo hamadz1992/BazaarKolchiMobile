@@ -3925,14 +3925,7 @@ async function addExpense(){
 let productEditId=null;
 let productStockAtOpen='';
 async function loadCatalogs(){
-  try{
-    const [categories,units]=await Promise.all([api('/catalog/categories',{preserveConnection:true}),api('/catalog/units',{preserveConnection:true})]);
-    catalogCache={categories:categories||[],units:units||[]};
-    await put('catalog',{id:'catalog',categories:catalogCache.categories,units:catalogCache.units});
-  }catch{
-    const cached=await loadCachedAuxiliary();
-    catalogCache={categories:cached.catalog?.categories||[],units:cached.catalog?.units||[]};
-  }
+  await refreshCatalogCacheFromBootstrap();
   $('productCategory').innerHTML='<option value="">بدون تصنيف</option>'+(catalogCache.categories||[]).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
   $('productUnit').innerHTML='<option value="">بدون وحدة</option>'+(catalogCache.units||[]).map(x=>`<option value="${x.id}">${esc(x.name)}${x.symbol?` (${esc(x.symbol)})`:''}</option>`).join('');
 }
@@ -4807,15 +4800,16 @@ async function openCustomerDetail(id){
     renderActivity();
   }catch(e){el.innerHTML=`<div class="card"><p class="errorText">${esc(e.message||'تعذر فتح ملف العميل.')}</p></div>`}
 }
+async function refreshCatalogCacheFromBootstrap(){
+  const cached=await loadCachedAuxiliary();
+  catalogCache={categories:Array.isArray(cached.catalog?.categories)?cached.catalog.categories:[],units:Array.isArray(cached.catalog?.units)?cached.catalog.units:[]};
+  return catalogCache;
+}
 async function loadCatalogMobile(){
   try{
-    if(bazaarConnected()){
-      catalogCache.categories=await api('/catalog/categories');catalogCache.units=await api('/catalog/units');
-      await put('catalog',{id:'catalog',categories:catalogCache.categories||[],units:catalogCache.units||[]});
-    }else{
-      const cached=await loadCachedAuxiliary();
-      catalogCache={categories:cached.catalog?.categories||[],units:cached.catalog?.units||[]};
-    }
+    // Android receives catalog data in /mobile/bootstrap and relay catalog events.
+    // The separate /catalog/* routes are Windows-local API routes, not Cloud Relay routes.
+    await refreshCatalogCacheFromBootstrap();
     $('categoriesList').innerHTML=(catalogCache.categories||[]).map(x=>`<div class="row"><span><b>${esc(x.name)}</b></span><div class="rowActions"><button class="smallAction" data-edit-category="${esc(x.id)}">تعديل</button><button class="smallAction dangerText" data-delete-category="${esc(x.id)}">حذف</button></div></div>`).join('')||'<p class="empty">لا توجد تصنيفات.</p>';
     $('unitsList').innerHTML=(catalogCache.units||[]).map(x=>`<div class="row"><span><b>${esc(x.name)}</b><small>${esc(x.symbol||'')}</small></span><div class="rowActions"><button class="smallAction" data-edit-unit="${esc(x.id)}">تعديل</button><button class="smallAction dangerText" data-delete-unit="${esc(x.id)}">حذف</button></div></div>`).join('')||'<p class="empty">لا توجد وحدات.</p>';
   }catch(e){setStatus(e.message,'warn')}
