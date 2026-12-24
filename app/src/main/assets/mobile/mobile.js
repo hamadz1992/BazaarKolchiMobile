@@ -2943,7 +2943,7 @@ function relayEventForQueueRow(row,auth){
     if(!items.length||!payload.invoiceNumber||!Array.isArray(payload.payments)||!payload.payments.length)return invalid('sale_fields');
     const subtotal=items.reduce((sum,item)=>sum+Number(item.price||0)*Number(item.quantity||0),0);
     const discount=Number(payload.discount||0),total=Math.max(0,subtotal-discount),paid=Number(payload.paid||0);
-    if(!Number.isFinite(subtotal)||!Number.isFinite(discount)||discount<0||discount>subtotal||!Number.isFinite(paid)||paid<0||(!payload.customerId&&paid<total)||(payload.customerId&&paid>total))return null;
+    if(!Number.isFinite(subtotal)||!Number.isFinite(discount)||discount<0||discount>subtotal||!Number.isFinite(paid)||paid<0||(!payload.customerId&&paid<total))return invalid('sale_amounts');
     const saleId=String(row.id);
     const normalizedItems=items.map(item=>{const quantity=Number(item.quantity),price=Number(item.price||0),purchasePrice=Number(item.productPurchasePrice||0);if(!item.productId||!item.saleItemId||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(price)||price<0||!Number.isFinite(purchasePrice)||purchasePrice<0)return null;return {saleItemId:String(item.saleItemId),productId:String(item.productId),name:String(item.productName||'سلعة'),barcode:item.productBarcode||null,unitPrice:price,purchasePrice,quantity,lineTotal:Math.round(price*quantity*100)/100,itemType:'product'};});
     if(normalizedItems.some(item=>!item)||normalizedItems.some(item=>item.productId.startsWith('local-')))return null;
@@ -4599,6 +4599,7 @@ async function editSaleMobile(id){
   }catch(e){setStatus(e.message||'تعذر فتح الفاتورة للتعديل.','error')}
 }
 
+function mobileReturnRefundMethodForChoice(choice){return ({'1':'cash','2':'customer_balance'})[String(choice).trim()]||'';}
 async function returnSaleMobile(id){
   const sale=(state.sales||[]).find(x=>String(x.id)===String(id));if(!sale)return;
   if(!saleStatusMetaMobile(sale).canReturn)return setStatus('لا يمكن إرجاع فاتورة ملغاة أو مرتجعة بالكامل.','warn');
@@ -4625,10 +4626,10 @@ async function returnSaleMobile(id){
   const quantities=raw.split(',').map(value=>Math.max(0,Math.floor(Number(value.trim()||0))));
   const selected=items.map((item,index)=>{const product=item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId);const key=String(item.saleItemId||item.sale_item_id||item.id);const remaining=product?Math.max(0,Number(item.quantity||0)-(alreadyReturned.get(key)||0)):0;return {item,quantity:Math.min(quantities[index]||0,remaining)}}).filter(row=>row.quantity>0);
   if(!selected.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
-  const methodChoice=prompt('طريقة التسوية: يُخصم المرتجع من دين الفاتورة أولاً إن وُجد، ثم يُردّ الباقي. اختر الطريقة:\\n1- رد نقدي من الصندوق\\n2- إرجاع عبر البطاقة\\n3- إرجاع عبر التحويل\\n4- تخفيض دين العميل','1');
+  const methodChoice=prompt('طريقة التسوية: اختر طريقة يدعمها الكمبيوتر. في الرد النقدي يُخصم دين الفاتورة أولاً إن وُجد، ثم يُردّ الباقي. تخفيض دين العميل يتطلب أن يغطي الدين كامل مبلغ المرتجع.\\n1- رد نقدي من الصندوق\\n2- تخفيض دين العميل','1');
   if(methodChoice===null)return;
-  const refundMethod=({'1':'cash','2':'card','3':'transfer','4':'customer_balance'})[String(methodChoice).trim()];
-  if(!refundMethod)return setStatus('طريقة رد المبلغ غير صحيحة؛ اختر رقمًا من 1 إلى 4.','warn');
+  const refundMethod=mobileReturnRefundMethodForChoice(methodChoice);
+  if(!refundMethod)return setStatus('طريقة التسوية غير مدعومة؛ اختر 1 أو 2.','warn');
   if(!direct){
     const subtotal=Number(full.subtotal||0),saleTotal=Number(full.total||0);
     const discountFactor=subtotal>0?Math.max(0,Math.min(1,saleTotal/subtotal)):0;
