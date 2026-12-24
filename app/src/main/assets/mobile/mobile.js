@@ -614,7 +614,7 @@ function normalizeScannerKey(ch){
 function installScannerKeyNormalization(){
   document.addEventListener('keydown',e=>{
     const el=e.target;
-    if(!(el instanceof HTMLInputElement)||!['productSearch','productBarcode'].includes(el.id))return;
+    if(!(el instanceof HTMLInputElement)||el.id!=='productBarcode')return;
     if(e.key==='Enter'){barcodeScannerKeyBuffer='';return}
     if(e.key.length!==1)return;
     const n=normalizeScannerKey(e.key); if(!n)return;
@@ -5694,7 +5694,8 @@ async function initMobile(){
     initConnectionModes();
     if(DEMO_MODE){state.online=true;state.connection='معاينة تجريبية';}
     else await recoverConnection('startup-cloud');
-     fixScannerInput('productSearch');
+     // Keep free-text POS search multilingual. Barcode-only normalization stays on the barcode field;
+     // scanned POS barcodes are normalized when the user submits the search with Enter.
      installScannerKeyNormalization();
     fixScannerInput('productBarcode');
     $('saleBtn').onclick=openPaymentModal;
