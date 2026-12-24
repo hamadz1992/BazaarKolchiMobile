@@ -111,7 +111,7 @@ test('local sale debt applies only the overpayment portion that offsets existing
 
 
 test('mobile user password validation matches the Desktop 4-to-15 digit contract', () => {
-  assert.match(source, /payload\.password&&!\/^\\d\{4,15\}\$\/.test\(payload\.password\)/);
-  assert.match(source, /كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً فقط/);
-  assert.doesNotMatch(source, /payload\.password&&!\/^\\d\{2,6\}\$\/.test\(payload\.password\)/);
+  assert.ok(source.includes("if(payload.password&&!/^\\d{4,15}$/.test(payload.password))"));
+  assert.ok(source.includes('كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً فقط'));
+  assert.ok(!source.includes('/^\\d{2,6}$/'));
 });
