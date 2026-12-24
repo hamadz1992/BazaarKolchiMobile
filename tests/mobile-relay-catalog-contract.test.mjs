@@ -393,6 +393,10 @@ test('mobile keeps PostgreSQL backup ownership on Windows and uses Android nativ
   assert.match(source, /function printInvoiceMobile\(id\)/);
   assert.match(source, /function printBarcodeLabelsMobile\(\)/);
   assert.match(html, /id="printBarcodeLabelsBtn"/);
+  assert.match(html, /id="requestDesktopBackupBtn"/);
+  assert.match(source, /api\('\/mobile\/backup\/request'/);
+  assert.match(source, /api\('\/mobile\/backup\/requests'/);
+  assert.match(source, /function requestDesktopBackupMobile\(\)/);
   assert.match(source, /mobileStoreInvoiceFooter/);
   assert.match(css, /@media print/);
   assert.match(css, /barcodePrintLabel/);
