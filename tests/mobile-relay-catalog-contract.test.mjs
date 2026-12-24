@@ -259,8 +259,13 @@ test('background worker removes acknowledged events one at a time without restor
   assert.match(worker, /Result\.retry\(\)/);
 });
 
-test('offline relay refuses customer overpayments and guest debt without a customer ledger', () => {
-  assert.match(source, /\(!payload\.customerId&&paid<total\)\|\|\(payload\.customerId&&paid>total\)/);
+test('offline relay allows customer overpayments but refuses unpaid guest sales without a customer ledger', () => {
+  const saleStart=source.indexOf("}else if(row.entityType==='sale'){");
+  const saleEnd=source.indexOf("}else if(row.entityType==='expense'){",saleStart);
+  const sale=source.slice(saleStart,saleEnd);
+  assert.ok(saleStart>=0&&saleEnd>saleStart,'sale relay validation block is present');
+  assert.match(sale, /\(!payload\.customerId&&paid<total\)/);
+  assert.doesNotMatch(sale, /payload\.customerId\s*&&\s*paid\s*>\s*total/);
 });
 
 test('product and customer edits are queued locally for Supabase relay instead of requiring Windows', () => {
@@ -598,7 +603,10 @@ test('mobile expense categories match the Windows expense catalog', async () => 
 
 
 test('offline customer sales allow overpayment and keep the relay payment ledger balanced', () => {
-  const sale = source.slice(source.indexOf("}else if(row.entityType==='sale')"), source.indexOf("}else if(row.entityType==='expense')"));
+  const saleStart=source.indexOf("}else if(row.entityType==='sale'){");
+  const saleEnd=source.indexOf("}else if(row.entityType==='expense'){",saleStart);
+  const sale=source.slice(saleStart,saleEnd);
+  assert.ok(saleStart>=0&&saleEnd>saleStart,'sale relay payload block is present');
   assert.match(sale, /Number\.isFinite\(paid\)\|\|paid<0/);
   assert.doesNotMatch(sale, /payload\.customerId\s*&&\s*paid\s*>\s*total/);
   assert.match(sale, /paymentRows\.reduce\(\(sum,payment\)=>sum\+payment\.amount,0\).*paid/);
