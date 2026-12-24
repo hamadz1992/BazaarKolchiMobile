@@ -279,6 +279,12 @@
 
     <section id="settingsScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الإعدادات</h2><p class="subtle">إعدادات المحل والمخزون الراكد</p></div><button id="refreshSettingsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card" id="mobileDiagnosticsCard">
+        <div class="sectionTitle"><span class="sectionIcon">🩺</span><h3>فحص الهاتف والمزامنة</h3></div>
+        <p class="subtle">فحص اتصال الإنترنت، Relay، وطابور العمليات المحلي. فحص PostgreSQL المحلي يتم على الكمبيوتر فقط.</p>
+        <button id="runMobileDiagnosticsBtn" class="secondaryAction bigBtn" type="button">ابدأ الفحص</button>
+        <ul id="mobileDiagnosticsList" class="mobileDiagnosticsList" aria-live="polite"><li>لم يبدأ الفحص بعد.</li></ul>
+      </div>
       <div class="card" id="mobileBackupRequestCard">
         <div class="sectionTitle"><span class="sectionIcon">🗄️</span><h3>نسخة احتياطية من الكمبيوتر</h3></div>
         <p class="subtle">يُنشئ الكمبيوتر نسخة PostgreSQL محلياً. لا تُنقل قاعدة البيانات إلى الهاتف أو السحابة، ولا يمكن استعادة النسخة من الهاتف.</p>
