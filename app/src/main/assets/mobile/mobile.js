@@ -4600,7 +4600,7 @@ async function editSaleMobile(id){
   }catch(e){setStatus(e.message||'تعذر فتح الفاتورة للتعديل.','error')}
 }
 
-function mobileReturnRefundMethodForChoice(choice){return ({cash:'cash',card:'card',transfer:'transfer',customer_balance:'customer_balance'})[String(choice).trim()]||'';}
+function mobileReturnRefundMethodForChoice(choice){return ({cash:'cash',customer_balance:'customer_balance'})[String(choice).trim()]||'';}
 function showMobileReturnDialog(content){
   const modal=$('mobileReturnDialog'),body=$('mobileReturnDialogBody');
   if(!modal||!body)return Promise.resolve(null);
@@ -4642,7 +4642,7 @@ async function returnSaleMobile(id){
   const quantities=quantityDialog.quantities.map(value=>Math.max(0,Math.floor(Number(value)||0)));
   const selected=items.map((item,index)=>{const product=item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId);const key=String(item.saleItemId||item.sale_item_id||item.id);const remaining=product?Math.max(0,Number(item.quantity||0)-(alreadyReturned.get(key)||0)):0;return {item,quantity:Math.min(quantities[index]||0,remaining)}}).filter(row=>row.quantity>0);
   if(!selected.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
-  const methodDialog=await showMobileReturnDialog('<div class="scannerHead"><strong>طريقة تسوية المرتجع</strong><button type="button" data-return-cancel aria-label="إغلاق">×</button></div><p class="subtle">يُخصم المرتجع من دين الفاتورة أولاً إن وُجد، ثم يُردّ الباقي بالطريقة المختارة. رد البطاقة أو التحويل يتطلب دفعة أصلية كافية بنفس الطريقة.</p><div class="formStack"><button type="button" class="bigBtn" data-refund-method="cash">رد نقدي من الصندوق</button><button type="button" class="bigBtn" data-refund-method="card">إرجاع عبر البطاقة</button><button type="button" class="bigBtn" data-refund-method="transfer">إرجاع عبر التحويل</button><button type="button" class="bigBtn" data-refund-method="customer_balance">تخفيض دين العميل</button></div>');
+  const methodDialog=await showMobileReturnDialog('<div class="scannerHead"><strong>طريقة تسوية المرتجع</strong><button type="button" data-return-cancel aria-label="إغلاق">×</button></div><p class="subtle">يُخصم المرتجع من دين الفاتورة أولاً إن وُجد، ثم يُردّ الباقي بالطريقة المختارة. </p><div class="formStack"><button type="button" class="bigBtn" data-refund-method="cash">رد نقدي من الصندوق</button><button type="button" class="bigBtn" data-refund-method="customer_balance">تخفيض دين العميل</button></div>');
   if(!methodDialog)return;
   const refundMethod=mobileReturnRefundMethodForChoice(methodDialog.refundMethod);
   if(!direct){
@@ -4942,7 +4942,7 @@ async function saveUserMobile(){
  const payload={name:$('userName').value.trim(),username:$('userUsername').value.trim(),role:$('userRole').value,password:$('userPassword').value.trim()};
  if(!payload.name||!payload.username)return setStatus('أدخل اسم المستخدم والاسم.','error');
  if(!editingUserId&&!payload.password)return setStatus('كلمة المرور مطلوبة عند إنشاء المستخدم.','error');
- if(payload.password&&!/^\d{2,6}$/.test(payload.password))return setStatus('كلمة المرور يجب أن تتكون من رقمين إلى 6 أرقام.','error');
+ if(payload.password&&!/^\d{4,15}$/.test(payload.password))return setStatus('كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً فقط.','error');
  try{const u=await api('/users',{method:'POST',body:JSON.stringify({...payload,id:editingUserId||undefined})});await api(`/users/${u.id}/roles`,{method:'POST',body:JSON.stringify({roles:[payload.role]})});editingUserId=null;$('saveUserBtn').textContent='إضافة مستخدم';$('cancelUserEditBtn').hidden=true;$('userName').value='';$('userUsername').value='';$('userPassword').value='';await loadUsersMobile();setStatus('تم حفظ المستخدم','ok',{action:true})}catch(e){setStatus(e.message,'error')}
 }
 async function editUserMobile(id){try{const u=(await api('/users')).find(x=>String(x.id)===String(id));if(!u)return;editingUserId=String(id);$('userName').value=u.name||'';$('userUsername').value=u.username||'';$('userRole').value=(u.roles||[])[0]||'موظف';$('userPassword').value='';$('saveUserBtn').textContent='حفظ التعديل';$('cancelUserEditBtn').hidden=false;showScreen('usersScreen');}catch(e){setStatus(e.message,'error')}}
