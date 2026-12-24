@@ -80,7 +80,7 @@ test('mobile return settlement buttons map to the Desktop-supported methods only
 });
 
 test('both supported mobile return methods produce valid return relay payloads', () => {
-  for (const choice of ['1', '2', '3', '4']) {
+  for (const choice of ['cash', 'card', 'transfer', 'customer_balance']) {
     const refundMethod = refundMethodForChoice(choice);
     const returnRow = {
       id: 'return-mobile-1',
