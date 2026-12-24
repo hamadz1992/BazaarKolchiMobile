@@ -878,6 +878,17 @@ function bootstrapRowIsNewerOrEqual(serverRow,localRow){
 }
 async function mergeBootstrapWithPendingLocalRows(data){
   const merged={...data};
+  // Keep an offline product create only while its create operation is still
+  // outstanding. A pending edit/stock marker must never resurrect a product
+  // that the authoritative Windows snapshot has deleted.
+  const pendingOperations=[
+    ...(await all('queue').catch(()=>[])),
+    ...(await all('relayPendingOps').catch(()=>[]))
+  ];
+  const pendingProductCreates=new Set(pendingOperations
+    .filter(row=>row?.entityType==='product')
+    .map(row=>String(row?.payload?.id||''))
+    .filter(Boolean));
   for(const store of CACHE_DATA_STORES){
     if(!Array.isArray(data?.[store]))continue;
     const cached=await all(store).catch(()=>[]);
@@ -889,6 +900,14 @@ async function mergeBootstrapWithPendingLocalRows(data){
       const local=pending.get(String(serverRow?.id));
       if(!local)return serverRow;
       pending.delete(String(serverRow.id));
+      // A Windows deactivation/deletion is authoritative even if the phone
+      // clock is ahead or a stale local edit is still marked pending.
+      if(store==='products'&&serverRow?.active===false){
+        const confirmed={...serverRow};
+        delete confirmed.local_pending;
+        delete confirmed.relay_pending;
+        return confirmed;
+      }
       // Once the Windows snapshot carries an equal/newer update timestamp,
       // it has incorporated the cloud event; clear the local pending markers.
       const pendingLocalReturn=store==='products'&&Array.isArray(local.local_return_operation_ids)&&local.local_return_operation_ids.length>0;
@@ -903,7 +922,10 @@ async function mergeBootstrapWithPendingLocalRows(data){
       }
       return {...serverRow,...local};
     });
-    for(const row of pending.values())rows.push(row);
+    for(const row of pending.values()){
+      if(store==='products'&&!pendingProductCreates.has(String(row.id)))continue;
+      rows.push(row);
+    }
     merged[store]=rows;
   }
   return merged;
