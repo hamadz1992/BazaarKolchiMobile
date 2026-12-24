@@ -383,20 +383,25 @@ test('Android module visibility preferences are device-local and hide only selec
   assert.match(html, /id="inventoryMovementsScreen"/);
 });
 
-test('removed mobile backup, printing and barcode-label services stay absent while scanner remains available', async () => {
+test('mobile keeps PostgreSQL backup ownership on Windows and uses Android native printing for invoices and barcode labels', async () => {
   const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
   const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
   const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /id="(?:backupScreen|printScreen|barcodeLabelsScreen|showBackupModule|showPrintModule|showBarcodeLabelsModule|settingsInvoiceFooter)"/);
   assert.match(html, /id="continueSaleBtn"/);
-  assert.doesNotMatch(source, /\/backup|backupScreen|printScreen|printHtmlAsPdf|printInvoiceMobile|barcodeLabelsScreen|renderBarcodeLabelsMobile|copySelectedBarcode|savePendingMobilePdf|settingsInvoiceFooter|MOBILE_PRINT_DEFAULTS|mobilePrintSettings/);
+  assert.doesNotMatch(source, /backupScreen|printScreen|printHtmlAsPdf|barcodeLabelsScreen|renderBarcodeLabelsMobile|copySelectedBarcode|savePendingMobilePdf|MOBILE_PRINT_DEFAULTS|mobilePrintSettings/);
+  assert.match(source, /function printInvoiceMobile\(id\)/);
+  assert.match(source, /function printBarcodeLabelsMobile\(\)/);
+  assert.match(html, /id="printBarcodeLabelsBtn"/);
   assert.match(source, /mobileStoreInvoiceFooter/);
-  assert.doesNotMatch(css, /@media print|backupTimesList|printInvoiceMode|printStocktakeMode|printZakatMode|barcodeLabelPreview|printLabel/);
+  assert.match(css, /@media print/);
+  assert.match(css, /barcodePrintLabel/);
   assert.match(source, /openBarcodeScanner/);
   assert.match(source, /productBarcodeScanBtn/);
-  assert.doesNotMatch(activity, /printHtmlAsPdf|activePdfPrint|android\.print/);
+  assert.match(activity, /android\.print\.PrintManager/);
+  assert.match(activity, /webView\.createPrintDocumentAdapter/);
+  assert.match(activity, /BarcodeFormat\.CODE_128/);
 });
-
 test('background refresh asks only for a newer snapshot', () => {
   assert.match(source, /if\(lastSnapshotKey\|\|!snapshotBase\)return false;/);
   assert.match(source, /silent&&lastSnapshotKey/);
