@@ -67,16 +67,18 @@ test('mobile relay rejects payment rows that do not reconcile with the paid amou
 
 test('mobile return settlement choices match the Desktop-supported methods only', () => {
   assert.equal(refundMethodForChoice('1'), 'cash');
-  assert.equal(refundMethodForChoice('2'), 'customer_balance');
-  assert.equal(refundMethodForChoice('3'), '');
-  assert.equal(refundMethodForChoice('4'), '');
+  assert.equal(refundMethodForChoice('2'), 'card');
+  assert.equal(refundMethodForChoice('3'), 'transfer');
+  assert.equal(refundMethodForChoice('4'), 'customer_balance');
+  assert.equal(refundMethodForChoice('5'), '');
   assert.ok(source.includes('1- رد نقدي من الصندوق'));
-  assert.ok(source.includes('2- تخفيض دين العميل'));
-  assert.doesNotMatch(source, /إرجاع عبر البطاقة|إرجاع عبر التحويل/);
+  assert.ok(source.includes('2- إرجاع عبر البطاقة'));
+  assert.ok(source.includes('3- إرجاع عبر التحويل'));
+  assert.ok(source.includes('4- تخفيض دين العميل'));
 });
 
 test('both supported mobile return methods produce valid return relay payloads', () => {
-  for (const choice of ['1', '2']) {
+  for (const choice of ['1', '2', '3', '4']) {
     const refundMethod = refundMethodForChoice(choice);
     const returnRow = {
       id: 'return-mobile-1',
@@ -98,4 +100,10 @@ test('both supported mobile return methods produce valid return relay payloads',
     assert.equal(event.event_type, 'return.created');
     assert.equal(event.payload.return.refund_method, refundMethod);
   }
+});
+
+
+test('local sale debt applies only the overpayment portion that offsets existing customer debt', () => {
+  assert.match(source, /customer_debt_paid_from_overpayment:Math\.min\(Math\.max\(0,Number\(payload\.paid\|\|0\)-total\),Math\.max\(0,Number\(payload\.customerPreviousDebt\|\|0\)\)\)/);
+  assert.match(source, /updateLocalDebt\(customerId,Math\.max\(0,localSale\.total-localSale\.paid\)-Math\.min\(Math\.max\(0,localSale\.paid-localSale\.total\),customerPreviousDebt\),op\.id\)/);
 });
