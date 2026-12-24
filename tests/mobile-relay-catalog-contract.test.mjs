@@ -574,3 +574,24 @@ test('mobile catalog screens and product selectors read categories and units fro
   assert.match(selectors, /await refreshCatalogCacheFromBootstrap\(\)/);
   assert.doesNotMatch(selectors, /api\('\/catalog\/(categories|units)'/);
 });
+
+
+test('mobile expense cancellations use the Cloud Relay outbox and retain the local tombstone until Windows snapshot confirms it', () => {
+  assert.match(source, /async function deleteExpenseMobile\(id\)[\s\S]*?enqueue\('expense_delete',[\s\S]*?status:'cancelled'[\s\S]*?syncQueue\(true\)/);
+  const eventBuilder = source.slice(source.indexOf('function relayEventForQueueRow('), source.indexOf('let lastRelayQueueDiagnostic='));
+  assert.match(eventBuilder, /row\.entityType==='expense_delete'[\s\S]*?eventType='expense\.cancelled';entityType='expense';entityId=expenseId/);
+  assert.match(source, /async function appendRelayQueueRow\(row\)[\s\S]*?'expense_delete'/);
+  assert.match(source, /function getFilteredExpensesMobile\(\)[\s\S]*?String\(e\.status\|\|'active'\)!=='active'/);
+  assert.ok(source.includes("can('expenses.delete')?") && source.includes('class="expenseDeleteBtn"'));
+  const reconciliation = source.slice(source.indexOf('function reconcileAppliedQueueOperations('), source.indexOf('async function incrementalRefresh('));
+  assert.match(reconciliation, /row\.entityType==='expense_delete'&&String\(p\.expenseId\|\|p\.expense\?\.id/);
+});
+
+test('mobile expense categories match the Windows expense catalog', async () => {
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const expected = ['عام', 'كهرباء', 'ماء', 'إيجار', 'نقل', 'أجور', 'شراء مستلزمات', 'أخرى'];
+  const start = html.indexOf('id="expenseCategory"');
+  const select = html.slice(start, html.indexOf('</select>', start));
+  for (const category of expected) assert.ok(select.includes('value="' + category + '"'), 'missing expense category: ' + category);
+  assert.doesNotMatch(select, /value="شراء"|value="رواتب"/);
+});
