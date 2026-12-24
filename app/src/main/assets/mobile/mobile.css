@@ -3408,3 +3408,12 @@ input:focus,select:focus,textarea:focus{
 .customerRow>.customerMainInfo{align-items:stretch!important;}
 .customerMainInfo>b{display:block!important;width:100%!important;max-width:100%!important;white-space:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;overflow-wrap:normal!important;word-break:keep-all!important;text-overflow:clip!important;direction:rtl!important;unicode-bidi:plaintext!important;line-height:1.7!important;}
 .customerMainInfo>small{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;}
+
+
+/* Native in-app return selection dialog */
+.returnDialogPanel{display:grid;gap:12px}
+.returnQuantityList{display:grid;gap:8px}
+.returnDialogPanel .formStack{display:grid;gap:9px}
+.returnDialogPanel button{width:100%;min-height:46px;white-space:normal}
+.returnDialogPanel .quantityLabel{margin:0}
+.returnDialogPanel .quantityLabel input{min-height:44px}
