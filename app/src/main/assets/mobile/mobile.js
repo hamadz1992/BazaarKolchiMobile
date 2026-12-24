@@ -3539,6 +3539,7 @@ async function openInvoiceDetail(id){
   const items=Array.isArray(s.items)?s.items:[];
   const card=$('invoiceDetailCard');
   const customerName=s.customer_name||s.customer?.name||s.customer||'زبون';
+  const customerPhone=String(s.customer_phone??s.customerPhone??s.customer?.phone??s.customer?.phone_number??'').trim();
   const isDefaultCustomer=Boolean(s.customer_is_default??s.customerIsDefault??s.is_default_customer??s.isDefaultCustomer??(customerName==='زبون'||customerName==='زبون نقدي'));
   const invoiceTitle=isDefaultCustomer?'زبون':'عميل';
   const saleStatus=saleStatusMetaMobile(s);
