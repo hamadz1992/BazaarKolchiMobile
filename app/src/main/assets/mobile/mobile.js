@@ -4578,7 +4578,7 @@ let editingUserId=null;
 function mobileSaleCreatedAtTimestamp(row){
   const raw=row?.created_at??row?.createdAt??row?.created_at_ms??row?.createdAtMs;
   if(raw===null||raw===undefined||raw==='')return 0;
-  if(typeof raw==='number'||(/^\\d{10,13}$/.test(String(raw).trim()))){
+  if(typeof raw==='number'||(/^[0-9]{10,13}$/.test(String(raw).trim()))){
     const numeric=Number(raw);
     if(!Number.isFinite(numeric))return 0;
     const milliseconds=numeric<1e12?numeric*1000:numeric;
