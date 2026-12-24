@@ -625,3 +625,24 @@ test('mobile return settlement choices match the current Desktop UI', () => {
   assert.doesNotMatch(source, /data-refund-method="(?:card|transfer)"/);
   assert.match(source, /refundMethod,returnId/);
 });
+
+
+test('Android printing uses the native Print Framework and generates Code 128 product labels', async () => {
+  const native = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  const gradle = await readFile(new URL('../app/build.gradle.kts', import.meta.url), 'utf8');
+  assert.match(native, /fun printCurrentPage\(jobName: String\): Boolean/);
+  assert.match(native, /PrintManager/);
+  assert.match(native, /webView\.createPrintDocumentAdapter\(safeName\)/);
+  assert.match(native, /fun barcodeSvg\(value: String\): String/);
+  assert.match(native, /BarcodeFormat\.CODE_128/);
+  assert.match(native, /isTrustedOfflineCryptoCall\(\)/);
+  assert.match(gradle, /com\.google\.zxing:core:3\.5\.3/);
+  assert.match(source, /function printInvoiceMobile\(id\)/);
+  assert.match(source, /function printBarcodeLabelsMobile\(\)/);
+  assert.match(source, /data-print-invoice=/);
+  assert.match(html, /id="printBarcodeLabelsBtn"/);
+  assert.match(css, /@media print/);
+  assert.match(css, /#barcodePrintSheet/);
+});
