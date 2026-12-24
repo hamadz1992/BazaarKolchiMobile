@@ -4900,6 +4900,43 @@ async function approveCloudInstallationRekey(){
  }finally{if(button)button.disabled=false;}
 }
 
+function renderMobileDiagnosticChecks(checks){
+  const list=$('mobileDiagnosticsList');if(!list)return;
+  list.replaceChildren();
+  for(const check of checks){
+    const item=document.createElement('li');
+    item.className='mobileDiagnosticRow '+(check.status||'warning');
+    const label=document.createElement('b');label.textContent=check.name;
+    const value=document.createElement('span');value.textContent=check.text;
+    item.append(label,value);list.appendChild(item);
+  }
+}
+async function runMobileDiagnostics(){
+  const button=$('runMobileDiagnosticsBtn');if(button)button.disabled=true;
+  const checks=[];
+  try{
+    const online=navigator.onLine===true;
+    checks.push({name:'اتصال الإنترنت',status:online?'ok':'error',text:online?'الجهاز متصل بالشبكة':'لا يوجد اتصال بالشبكة'});
+    let cloudOk=false;
+    try{await api('/health',{timeoutMs:8000});cloudOk=true;}catch{}
+    checks.push({name:'خدمة Relay السحابية',status:cloudOk?'ok':'error',text:cloudOk?'الخدمة تستجيب':'تعذر الوصول إلى Relay حالياً'});
+    let queueCount=-1;
+    try{queueCount=(await all('queue')).length;}catch{}
+    const nativeStatus=(()=>{try{return JSON.parse(window.AndroidAuth?.getRelaySyncStatus?.()||'{}')}catch{return {}}})();
+    const stage=String(nativeStatus.stage||'not_run');
+    const http=Number(nativeStatus.httpStatus||0);
+    const queued=Number(nativeStatus.queuedEvents??queueCount);
+    const at=Number(nativeStatus.at||0);
+    const stageText=stage==='success'||stage==='idle'?'مزامنة سليمة':stage==='not_run'?'لم تُنفّذ مزامنة بعد':stage;
+    const syncStatus=http>=500||stage.includes('failed')?'warning':'ok';
+    checks.push({name:'حالة Relay على Android',status:syncStatus,text:stageText+(http?' · HTTP '+http:'')+(queued>=0?' · عمليات معلّقة '+queued:'')+(at?' · '+new Date(at).toLocaleString('ar-DZ'):'')});
+    checks.push({name:'قاعدة PostgreSQL على الكمبيوتر',status:'warning',text:'لا يفحص الهاتف قاعدة الكمبيوتر مباشرة؛ الكمبيوتر هو مصدر البيانات ويجب فحصها من تشخيص Windows.'});
+    if(lastRelayQueueDiagnostic&&lastRelayQueueDiagnostic!=='not_checked')checks.push({name:'آخر عملية إرسال محلية',status:lastRelayQueueDiagnostic.includes('invalid')||lastRelayQueueDiagnostic.includes('rejected')?'warning':'ok',text:lastRelayQueueDiagnostic.slice(0,100)});
+    renderMobileDiagnosticChecks(checks);
+  }catch(error){
+    renderMobileDiagnosticChecks([{name:'الفحص',status:'error',text:sanitizeDiagnosticText(error?.message||'تعذر إكمال الفحص',180)}]);
+  }finally{if(button)button.disabled=false;}
+}
 let mobileStoreInvoiceFooter='';
 function mobileBackupStatusLabel(row){
   if(!row)return 'لا يوجد طلب حديث.';
@@ -5085,7 +5122,7 @@ async function savePermissionsMobile(){
     await loadPermissionsMobile();await bootstrap(true,true);applyPermissionVisibility();
   }catch(e){setStatus(e.message,'error')}
 }
-function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',settings:'settings.manage',users:'users.manage',permissions:'',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');hide('barcodeBtn','products.view');hide('productBarcodeScanBtn','products.view');hide('requestDesktopBackupBtn','backup.manage');const backupCard=$('mobileBackupRequestCard');if(backupCard)backupCard.hidden=!can('backup.manage');}
+function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',settings:'settings.manage',users:'users.manage',permissions:'',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');hide('barcodeBtn','products.view');hide('productBarcodeScanBtn','products.view');hide('requestDesktopBackupBtn','backup.manage');const backupCard=$('mobileBackupRequestCard');if(backupCard)backupCard.hidden=!can('backup.manage');const diagnosticsCard=$('mobileDiagnosticsCard');if(diagnosticsCard)diagnosticsCard.hidden=!can('settings.manage');}
 let activeSupplierId=null;
 const fmtMoney=v=>`${money(Number(v||0))} دج`;
 function zakatDateLabel(value){
@@ -5906,6 +5943,7 @@ async function initMobile(){
     if($('addCategoryBtn'))$('addCategoryBtn').onclick=()=>{const n=$('catalogCategoryName').value.trim();if(n)void catalogAction('/catalog/categories','POST',{name:n},'تمت إضافة التصنيف');$('catalogCategoryName').value=''};
     if($('addUnitBtn'))$('addUnitBtn').onclick=()=>{const n=$('catalogUnitName').value.trim();if(n)void catalogAction('/catalog/units','POST',{name:n,symbol:$('catalogUnitSymbol').value.trim()||null},'تمت إضافة الوحدة');$('catalogUnitName').value='';$('catalogUnitSymbol').value=''};
     if($('refreshSettingsBtn'))$('refreshSettingsBtn').onclick=loadSettingsMobile;
+    if($('runMobileDiagnosticsBtn'))$('runMobileDiagnosticsBtn').onclick=runMobileDiagnostics;
     if($('requestDesktopBackupBtn'))$('requestDesktopBackupBtn').onclick=requestDesktopBackupMobile;
     if($('refreshDesktopBackupStatusBtn'))$('refreshDesktopBackupStatusBtn').onclick=refreshMobileBackupRequests;
     if($('approveCloudRekeyBtn'))$('approveCloudRekeyBtn').onclick=approveCloudInstallationRekey;
