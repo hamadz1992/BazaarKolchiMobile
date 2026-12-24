@@ -3523,7 +3523,7 @@ function saleStatusMetaMobile(sale){
   if(status==='partially_returned')return {key:'partially_returned',label:'مرتجع جزئي',note:'تم تسجيل مرتجع جزئي. لا يمكن إلغاء الفاتورة بعد تسجيل مرتجع؛ يمكنك إرجاع الكمية المتبقية فقط.',canEdit:false,canCancel:false,canReturn:true};
   return {key:'completed',label:'مكتملة',note:'',canEdit:true,canCancel:true,canReturn:true};
 }
-async async function openInvoiceDetail(id){
+async function openInvoiceDetail(id){
   let s=state.sales.find(x=>String(x.id)===String(id));
   // Fetch the current invoice while online: its status may have changed after a return/cancellation.
   if(bazaarConnected()){
