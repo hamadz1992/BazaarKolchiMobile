@@ -3606,9 +3606,42 @@ async function openInvoiceDetail(id){
     <div class="desktopInvoiceCount">عدد المنتجات: ${productCount}</div><div class="desktopInvoiceDash"></div>
     <section class="desktopInvoiceTotals">${totals}</section>
   </div>
-  <div class="invoiceDetailActions">${saleStatus.canEdit?`<button class="smallAction" data-detail-edit-sale="${esc(s.id)}" type="button">تعديل</button>`:''}${saleStatus.canReturn?`<button class="smallAction" data-detail-return-sale="${esc(s.id)}" type="button">مرتجع</button>`:''}${saleStatus.canCancel?`<button class="smallAction dangerText" data-detail-cancel-sale="${esc(s.id)}" type="button">إلغاء</button>`:''}<button class="smallAction" data-share-invoice="${esc(s.id)}" type="button">مشاركة</button></div>`;
+  <div class="invoiceDetailActions"><button class="smallAction" data-print-invoice="${esc(s.id)}" type="button">طباعة</button>${saleStatus.canEdit?`<button class="smallAction" data-detail-edit-sale="${esc(s.id)}" type="button">تعديل</button>`:''}${saleStatus.canReturn?`<button class="smallAction" data-detail-return-sale="${esc(s.id)}" type="button">مرتجع</button>`:''}${saleStatus.canCancel?`<button class="smallAction dangerText" data-detail-cancel-sale="${esc(s.id)}" type="button">إلغاء</button>`:''}<button class="smallAction" data-share-invoice="${esc(s.id)}" type="button">مشاركة</button></div>`;
   showScreen('invoiceDetailScreen');
 }
+function printInvoiceMobile(id){
+  if(!can('sales.view'))return setStatus('ليس لديك صلاحية عرض الفواتير.','warn');
+  const invoice=(state.sales||[]).find(row=>String(row.id)===String(id));
+  if(!invoice)return setStatus('الفاتورة غير موجودة للطباعة.','warn');
+  const started=window.AndroidAuth?.printCurrentPage?.('PayZina - Invoice '+String(invoice.invoice_number||invoice.id).slice(0,40));
+  if(started)setStatus('تم فتح خدمة الطباعة في Android.','ok',{action:true});
+  else setStatus('خدمة الطباعة الأصلية غير متاحة في هذا الإصدار.','warn',{autoHide:false});
+}
+function printBarcodeLabelsMobile(){
+  if(!can('products.view'))return setStatus('ليس لديك صلاحية عرض المنتجات.','warn');
+  const selected=inventoryProductsSnapshot().filter(p=>selectedInventoryProducts.has(String(p.id))&&p.active!==false);
+  if(!selected.length)return setStatus('حدد سلعة واحدة على الأقل لطباعة ملصقاتها.','warn');
+  const labels=[];
+  for(const product of selected){
+    const codes=[product.barcode,...(Array.isArray(product.barcodes)?product.barcodes:[])].map(v=>String(v||'').trim()).filter(Boolean);
+    for(const code of [...new Set(codes)]){
+      const svg=window.AndroidAuth?.barcodeSvg?.(code)||'';
+      if(svg)labels.push({name:String(product.name||'سلعة'),code,svg});
+    }
+  }
+  if(!labels.length)return setStatus('السلع المحددة لا تحتوي على باركود صالح للطباعة.','warn');
+  let sheet=document.getElementById('barcodePrintSheet');
+  if(!sheet){sheet=document.createElement('section');sheet.id='barcodePrintSheet';document.body.appendChild(sheet);}
+  sheet.innerHTML=labels.map(label=>'<article class="barcodePrintLabel"><b>'+esc(label.name)+'</b>'+label.svg+'<small>'+esc(label.code)+'</small></article>').join('');
+  document.body.classList.add('printBarcodeLabels');
+  const started=window.AndroidAuth?.printCurrentPage?.('PayZina - Barcode Labels');
+  if(started)setStatus('تم تجهيز '+labels.length+' ملصقاً وفتح خدمة طباعة Android.','ok',{action:true});
+  else{document.body.classList.remove('printBarcodeLabels');sheet.remove();setStatus('خدمة الطباعة الأصلية غير متاحة في هذا الإصدار.','warn',{autoHide:false});}
+}
+window.addEventListener('afterprint',()=>{
+  document.body.classList.remove('printBarcodeLabels');
+  document.getElementById('barcodePrintSheet')?.remove();
+});
 async function shareInvoiceMobile(id){
   const s=(state.sales||[]).find(x=>String(x.id)===String(id)); if(!s)return;
   const text=`فاتورة #${s.invoice_number||s.id}\n${s.customer_name||'زبون'}\nالإجمالي: ${money(s.total)} دج\nالمدفوع: ${money(s.paid)} دج`;
@@ -5280,6 +5313,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.detailEditSale){void editSaleMobile(b.dataset.detailEditSale);return;}
   if(b.dataset.detailReturnSale){void returnSaleMobile(b.dataset.detailReturnSale);return;}
   if(b.dataset.detailCancelSale){void cancelSaleMobile(b.dataset.detailCancelSale);return;}
+  if(b.dataset.printInvoice){printInvoiceMobile(b.dataset.printInvoice);return;}
   if(b.dataset.shareInvoice){void shareInvoiceMobile(b.dataset.shareInvoice);return;}
   if(b.id==='toggleFavoriteProductsBtn'){const modal=$('favoritesModal');if(modal){modal.hidden=false;modal.setAttribute('aria-hidden','false');b.setAttribute('aria-expanded','true');renderFavoriteProducts()}return;}
   if(b.id==='closeFavoritesBtn'||b.id==='favoritesModal'){const modal=$('favoritesModal');if(modal&& (b.id==='closeFavoritesBtn'||e.target===modal)){modal.hidden=true;modal.setAttribute('aria-hidden','true');$('toggleFavoriteProductsBtn')?.setAttribute('aria-expanded','false')}return;}
@@ -5753,6 +5787,7 @@ async function initMobile(){
     $('excelFile').onchange=()=>chooseExcel($('excelFile').files[0]);
     $('excelImportBtn').onclick=importExcel;
     if($('exportProductsBtn'))$('exportProductsBtn').onclick=exportProductsMobile;
+    if($('printBarcodeLabelsBtn'))$('printBarcodeLabelsBtn').onclick=printBarcodeLabelsMobile;
     if($('exportLowStockBtn'))$('exportLowStockBtn').onclick=()=>exportStockAlertsMobile('low');
     if($('exportOutOfStockBtn'))$('exportOutOfStockBtn').onclick=()=>exportStockAlertsMobile('out');
     if($('refreshInventoryBtn'))$('refreshInventoryBtn').onclick=()=>void loadInventoryProductsMobile(false);
