@@ -1191,7 +1191,8 @@ function localSaleFromPayload(op,payload){
     subtotal,discount:Number(payload.discount||0),total,paid:Number(payload.paid||0),
     customer_invoice_debt:Math.max(0,total-Number(payload.paid||0)),
     customer_previous_debt:Number(payload.customerPreviousDebt||0),
-    customer_total_debt:Number(payload.customerPreviousDebt||0)+Math.max(0,total-Number(payload.paid||0)),
+    customer_debt_paid_from_overpayment:Math.min(Math.max(0,Number(payload.paid||0)-total),Math.max(0,Number(payload.customerPreviousDebt||0))),
+    customer_total_debt:Math.max(0,Number(payload.customerPreviousDebt||0)-Math.max(0,Number(payload.paid||0)-total))+Math.max(0,total-Number(payload.paid||0)),
     payment_method:payload.paymentMethod||'cash',status:'local_pending',
     created_at:now,updated_at:now,local_pending:true
   };
@@ -3867,7 +3868,7 @@ async function createSale(){
           await put('products',p);
         }
       }
-      if(customerId)updateLocalDebt(customerId,Math.max(0,localSale.total-localSale.paid),op.id);
+      if(customerId)updateLocalDebt(customerId,Math.max(0,localSale.total-localSale.paid)-Math.min(Math.max(0,localSale.paid-localSale.total),customerPreviousDebt),op.id);
       if(customerId)await replaceCacheRows('debtors',state.debtors||[]);
     }
     const saleTotal=payload.items.reduce((sum,item)=>sum+Number(item.price||0)*Number(item.quantity||0),0)-Number(payload.discount||0);
@@ -4599,7 +4600,7 @@ async function editSaleMobile(id){
   }catch(e){setStatus(e.message||'تعذر فتح الفاتورة للتعديل.','error')}
 }
 
-function mobileReturnRefundMethodForChoice(choice){return ({'1':'cash','2':'customer_balance'})[String(choice).trim()]||'';}
+function mobileReturnRefundMethodForChoice(choice){return ({'1':'cash','2':'card','3':'transfer','4':'customer_balance'})[String(choice).trim()]||'';}
 async function returnSaleMobile(id){
   const sale=(state.sales||[]).find(x=>String(x.id)===String(id));if(!sale)return;
   if(!saleStatusMetaMobile(sale).canReturn)return setStatus('لا يمكن إرجاع فاتورة ملغاة أو مرتجعة بالكامل.','warn');
@@ -4626,10 +4627,10 @@ async function returnSaleMobile(id){
   const quantities=raw.split(',').map(value=>Math.max(0,Math.floor(Number(value.trim()||0))));
   const selected=items.map((item,index)=>{const product=item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId);const key=String(item.saleItemId||item.sale_item_id||item.id);const remaining=product?Math.max(0,Number(item.quantity||0)-(alreadyReturned.get(key)||0)):0;return {item,quantity:Math.min(quantities[index]||0,remaining)}}).filter(row=>row.quantity>0);
   if(!selected.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
-  const methodChoice=prompt('طريقة التسوية: اختر طريقة يدعمها الكمبيوتر. في الرد النقدي يُخصم دين الفاتورة أولاً إن وُجد، ثم يُردّ الباقي. تخفيض دين العميل يتطلب أن يغطي الدين كامل مبلغ المرتجع.\\n1- رد نقدي من الصندوق\\n2- تخفيض دين العميل','1');
+  const methodChoice=prompt('طريقة التسوية: يُخصم المرتجع من دين الفاتورة أولاً إن وُجد، ثم يُردّ الباقي بالطريقة المختارة. رد البطاقة أو التحويل يتطلب وجود دفعة أصلية كافية بنفس الطريقة.\\n1- رد نقدي من الصندوق\\n2- إرجاع عبر البطاقة\\n3- إرجاع عبر التحويل\\n4- تخفيض دين العميل','1');
   if(methodChoice===null)return;
   const refundMethod=mobileReturnRefundMethodForChoice(methodChoice);
-  if(!refundMethod)return setStatus('طريقة التسوية غير مدعومة؛ اختر 1 أو 2.','warn');
+  if(!refundMethod)return setStatus('طريقة رد المبلغ غير صحيحة؛ اختر رقمًا من 1 إلى 4.','warn');
   if(!direct){
     const subtotal=Number(full.subtotal||0),saleTotal=Number(full.total||0);
     const discountFactor=subtotal>0?Math.max(0,Math.min(1,saleTotal/subtotal)):0;
