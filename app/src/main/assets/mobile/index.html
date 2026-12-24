@@ -279,6 +279,13 @@
 
     <section id="settingsScreen" class="screen" hidden>
       <div class="sectionBar"><div><span class="eyebrow">النظام</span><h2>الإعدادات</h2><p class="subtle">إعدادات المحل والمخزون الراكد</p></div><button id="refreshSettingsBtn" class="iconBtn" type="button">↻</button></div>
+      <div class="card" id="mobileBackupRequestCard">
+        <div class="sectionTitle"><span class="sectionIcon">🗄️</span><h3>نسخة احتياطية من الكمبيوتر</h3></div>
+        <p class="subtle">يُنشئ الكمبيوتر نسخة PostgreSQL محلياً. لا تُنقل قاعدة البيانات إلى الهاتف أو السحابة، ولا يمكن استعادة النسخة من الهاتف.</p>
+        <button id="requestDesktopBackupBtn" class="primary bigBtn" type="button">طلب إنشاء نسخة احتياطية</button>
+        <button id="refreshDesktopBackupStatusBtn" class="secondaryAction bigBtn" type="button">تحديث حالة الطلب</button>
+        <p id="desktopBackupRequestStatus" class="subtle" aria-live="polite">لا يوجد طلب حديث.</p>
+      </div>
       <div class="card">
         <div class="sectionTitle"><span class="sectionIcon">👁️</span><h3>تخصيص واجهة الهاتف</h3></div>
         <p class="subtle">يمكنك إظهار أو إخفاء الأقسام التالية على هذا الهاتف فقط. لن تتغير إعدادات Windows أو البيانات.</p>
