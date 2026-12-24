@@ -1216,17 +1216,16 @@ class MainActivity : AppCompatActivity() {
             return try {
                 val matrix = MultiFormatWriter().encode(value, BarcodeFormat.CODE_128, 520, 120,
                     mapOf(EncodeHintType.MARGIN to 8))
-                val path = StringBuilder()
-                for (y in 0 until matrix.height) {
-                    var x = 0
-                    while (x < matrix.width) {
-                        if (!matrix[x, y]) { x++; continue }
-                        val start = x
-                        while (x < matrix.width && matrix[x, y]) x++
-                        path.append("M").append(start).append(" ").append(y).append("h").append(x - start).append("v1h-").append(x - start).append("z")
-                    }
+                val bars = StringBuilder()
+                var x = 0
+                while (x < matrix.width) {
+                    if (!matrix[x, 0]) { x++; continue }
+                    val start = x
+                    while (x < matrix.width && matrix[x, 0]) x++
+                    bars.append("<rect x=\"").append(start).append("\" y=\"0\" width=\"")
+                        .append(x - start).append("\" height=\"").append(matrix.height).append("\"/>")
                 }
-                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 " + matrix.width + " " + matrix.height + "\" role=\"img\" aria-label=\"barcode\"><path d=\"" + path + "\" fill=\"#000\"/></svg>"
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 " + matrix.width + " " + matrix.height + "\" role=\"img\" aria-label=\"barcode\"><g fill=\"#000\">" + bars + "</g></svg>"
             } catch (_: Exception) { "" }
         }
 
