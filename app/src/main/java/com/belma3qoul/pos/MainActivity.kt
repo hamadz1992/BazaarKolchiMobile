@@ -14,6 +14,8 @@ import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.print.PrintManager
+import android.print.PrintAttributes
 import android.content.Intent
 import android.view.Gravity
 import android.view.View
@@ -51,6 +53,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import org.json.JSONObject
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.MultiFormatWriter
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
@@ -1188,6 +1193,41 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 false
             }
+        }
+
+        @JavascriptInterface
+        fun printCurrentPage(jobName: String): Boolean {
+            if (!isTrustedOfflineCryptoCall() || !::webView.isInitialized || webViewRetired) return false
+            val safeName = jobName.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(80).ifBlank { "PayZina" }
+            runOnUiThread {
+                try {
+                    val manager = getSystemService(Context.PRINT_SERVICE) as PrintManager
+                    manager.print(safeName, webView.createPrintDocumentAdapter(safeName), PrintAttributes.Builder().build())
+                } catch (error: Exception) {
+                    notifyWebFileAction("__nativePrintFinished", false, error.message ?: "تعذرت تهيئة الطباعة")
+                }
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun barcodeSvg(value: String): String {
+            if (!isTrustedOfflineCryptoCall() || value.isBlank() || value.length > 80) return ""
+            return try {
+                val matrix = MultiFormatWriter().encode(value, BarcodeFormat.CODE_128, 520, 120,
+                    mapOf(EncodeHintType.MARGIN to 8))
+                val path = StringBuilder()
+                for (y in 0 until matrix.height) {
+                    var x = 0
+                    while (x < matrix.width) {
+                        if (!matrix[x, y]) { x++; continue }
+                        val start = x
+                        while (x < matrix.width && matrix[x, y]) x++
+                        path.append("M").append(start).append(" ").append(y).append("h").append(x - start).append("v1h-").append(x - start).append("z")
+                    }
+                }
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 " + matrix.width + " " + matrix.height + "\" role=\"img\" aria-label=\"barcode\"><path d=\"" + path + "\" fill=\"#000\"/></svg>"
+            } catch (_: Exception) { "" }
         }
 
         @JavascriptInterface
