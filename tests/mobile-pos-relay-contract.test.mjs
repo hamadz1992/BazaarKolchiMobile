@@ -65,16 +65,18 @@ test('mobile relay rejects payment rows that do not reconcile with the paid amou
   assert.equal(event, null);
 });
 
-test('mobile return settlement choices match the Desktop-supported methods only', () => {
-  assert.equal(refundMethodForChoice('1'), 'cash');
-  assert.equal(refundMethodForChoice('2'), 'card');
-  assert.equal(refundMethodForChoice('3'), 'transfer');
-  assert.equal(refundMethodForChoice('4'), 'customer_balance');
+test('mobile return settlement buttons map to the Desktop-supported methods only', () => {
+  assert.equal(refundMethodForChoice('cash'), 'cash');
+  assert.equal(refundMethodForChoice('card'), 'card');
+  assert.equal(refundMethodForChoice('transfer'), 'transfer');
+  assert.equal(refundMethodForChoice('customer_balance'), 'customer_balance');
   assert.equal(refundMethodForChoice('5'), '');
-  assert.ok(source.includes('1- رد نقدي من الصندوق'));
-  assert.ok(source.includes('2- إرجاع عبر البطاقة'));
-  assert.ok(source.includes('3- إرجاع عبر التحويل'));
-  assert.ok(source.includes('4- تخفيض دين العميل'));
+  assert.ok(source.includes('data-refund-method="cash">رد نقدي من الصندوق'));
+  assert.ok(source.includes('data-refund-method="card">إرجاع عبر البطاقة'));
+  assert.ok(source.includes('data-refund-method="transfer">إرجاع عبر التحويل'));
+  assert.ok(source.includes('data-refund-method="customer_balance">تخفيض دين العميل'));
+  assert.ok(source.includes('data-return-quantity'));
+  assert.ok(source.includes('data-return-quantities'));
 });
 
 test('both supported mobile return methods produce valid return relay payloads', () => {
