@@ -3683,7 +3683,7 @@ function showScreen(id,push=true){
   if(id==='catalogScreen')void loadCatalogMobile();
   if(id==='settingsScreen')void loadSettingsMobile();
   if(id==='usersScreen')void loadUsersMobile();
-  if(id==='connectionScreen')renderConnectionModes();
+  if(id==='connectionScreen'){renderConnectionModes();void refreshMobileBackupRequests();}
   if(id==='zakatScreen')void loadZakatMobile();
   if(id==='stocktakeScreen'){renderStocktakeRange();void loadStocktakeMobile();}
   if(id==='suppliersScreen')void loadSuppliersMobile();
