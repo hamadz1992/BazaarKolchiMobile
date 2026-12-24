@@ -4600,7 +4600,23 @@ async function editSaleMobile(id){
   }catch(e){setStatus(e.message||'تعذر فتح الفاتورة للتعديل.','error')}
 }
 
-function mobileReturnRefundMethodForChoice(choice){return ({'1':'cash','2':'card','3':'transfer','4':'customer_balance'})[String(choice).trim()]||'';}
+function mobileReturnRefundMethodForChoice(choice){return ({cash:'cash',card:'card',transfer:'transfer',customer_balance:'customer_balance'})[String(choice).trim()]||'';}
+function showMobileReturnDialog(content){
+  const modal=$('mobileReturnDialog'),body=$('mobileReturnDialogBody');
+  if(!modal||!body)return Promise.resolve(null);
+  body.innerHTML=content;modal.hidden=false;modal.setAttribute('aria-hidden','false');
+  return new Promise(resolve=>{
+    const finish=value=>{modal.hidden=true;modal.setAttribute('aria-hidden','true');body.innerHTML='';modal.removeEventListener('click',onClick);resolve(value);};
+    const onClick=e=>{
+      if(e.target===modal||e.target.closest('[data-return-cancel]')){finish(null);return;}
+      const quantities=e.target.closest('[data-return-quantities]');
+      if(quantities){finish({quantities:[...body.querySelectorAll('[data-return-quantity]')].map(input=>input.value)});return;}
+      const method=e.target.closest('[data-refund-method]');
+      if(method)finish({refundMethod:method.dataset.refundMethod});
+    };
+    modal.addEventListener('click',onClick);
+  });
+}
 async function returnSaleMobile(id){
   const sale=(state.sales||[]).find(x=>String(x.id)===String(id));if(!sale)return;
   if(!saleStatusMetaMobile(sale).canReturn)return setStatus('لا يمكن إرجاع فاتورة ملغاة أو مرتجعة بالكامل.','warn');
@@ -4621,16 +4637,14 @@ async function returnSaleMobile(id){
   if(!items.length)return setStatus('لا توجد تفاصيل للمرتجع في الفاتورة.','error');
   const alreadyReturned=new Map();
   for(const prior of state.returns||[])if(String(prior.sale_id||prior.saleId)===String(full.id))for(const row of prior.items||[]){const key=String(row.saleItemId||row.sale_item_id);alreadyReturned.set(key,(alreadyReturned.get(key)||0)+Number(row.quantity||0));}
-  const promptText=items.map((x,i)=>{const product=x.item_type!=='direct_amount'&&x.itemType!=='direct_amount'&&(x.product_id||x.productId);const key=String(x.saleItemId||x.sale_item_id||x.id);const remaining=product?Math.max(0,Number(x.quantity||0)-(alreadyReturned.get(key)||0)):0;return (i+1)+'. '+(x.name||x.product_name||'سلعة')+' — '+(product?('المتبقي للإرجاع '+remaining):'غير قابل للإرجاع');}).join('\n');
-  const raw=prompt('أدخل كميات المرتجع بنفس ترتيب العناصر، مفصولة بفواصل. العناصر النقدية غير قابلة للإرجاع.\n\n'+promptText,'0'.repeat(items.length).split('').join(','));
-  if(raw===null)return;
-  const quantities=raw.split(',').map(value=>Math.max(0,Math.floor(Number(value.trim()||0))));
+  const quantityDialog=await showMobileReturnDialog('<div class="scannerHead"><strong>كميات المرتجع</strong><button type="button" data-return-cancel aria-label="إغلاق">×</button></div><p class="subtle">أدخل الكمية المراد إرجاعها لكل سلعة. العناصر النقدية غير قابلة للإرجاع.</p><div class="returnQuantityList">'+items.map(item=>{const product=item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId);const key=String(item.saleItemId||item.sale_item_id||item.id);const remaining=product?Math.max(0,Number(item.quantity||0)-(alreadyReturned.get(key)||0)):0;return '<label class="quantityLabel"><span>'+esc(item.name||item.product_name||'سلعة')+' — '+(product?'المتبقي: '+remaining:'غير قابل للإرجاع')+'</span><input data-return-quantity type="number" min="0" max="'+remaining+'" step="1" inputmode="numeric" value="0" '+(!product||remaining===0?'disabled':'')+'></label>';}).join('')+'<button type="button" class="primary bigBtn" data-return-quantities>متابعة</button><button type="button" class="bigBtn" data-return-cancel>إلغاء</button></div>');
+  if(!quantityDialog)return;
+  const quantities=quantityDialog.quantities.map(value=>Math.max(0,Math.floor(Number(value)||0)));
   const selected=items.map((item,index)=>{const product=item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId);const key=String(item.saleItemId||item.sale_item_id||item.id);const remaining=product?Math.max(0,Number(item.quantity||0)-(alreadyReturned.get(key)||0)):0;return {item,quantity:Math.min(quantities[index]||0,remaining)}}).filter(row=>row.quantity>0);
   if(!selected.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
-  const methodChoice=prompt('طريقة التسوية: يُخصم المرتجع من دين الفاتورة أولاً إن وُجد، ثم يُردّ الباقي بالطريقة المختارة. رد البطاقة أو التحويل يتطلب وجود دفعة أصلية كافية بنفس الطريقة.\\n1- رد نقدي من الصندوق\\n2- إرجاع عبر البطاقة\\n3- إرجاع عبر التحويل\\n4- تخفيض دين العميل','1');
-  if(methodChoice===null)return;
-  const refundMethod=mobileReturnRefundMethodForChoice(methodChoice);
-  if(!refundMethod)return setStatus('طريقة رد المبلغ غير صحيحة؛ اختر رقمًا من 1 إلى 4.','warn');
+  const methodDialog=await showMobileReturnDialog('<div class="scannerHead"><strong>طريقة تسوية المرتجع</strong><button type="button" data-return-cancel aria-label="إغلاق">×</button></div><p class="subtle">يُخصم المرتجع من دين الفاتورة أولاً إن وُجد، ثم يُردّ الباقي بالطريقة المختارة. رد البطاقة أو التحويل يتطلب دفعة أصلية كافية بنفس الطريقة.</p><div class="formStack"><button type="button" class="bigBtn" data-refund-method="cash">رد نقدي من الصندوق</button><button type="button" class="bigBtn" data-refund-method="card">إرجاع عبر البطاقة</button><button type="button" class="bigBtn" data-refund-method="transfer">إرجاع عبر التحويل</button><button type="button" class="bigBtn" data-refund-method="customer_balance">تخفيض دين العميل</button></div>');
+  if(!methodDialog)return;
+  const refundMethod=mobileReturnRefundMethodForChoice(methodDialog.refundMethod);
   if(!direct){
     const subtotal=Number(full.subtotal||0),saleTotal=Number(full.total||0);
     const discountFactor=subtotal>0?Math.max(0,Math.min(1,saleTotal/subtotal)):0;
@@ -5248,6 +5262,7 @@ function esc(v){return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&l
 function fmtDate(v){try{return new Date(v).toLocaleString('ar-DZ')}catch{return ''}}
 
 document.addEventListener('click',e=>{
+  if(e.target?.id==='mobileReturnDialog'){const modal=$('mobileReturnDialog');if(modal){modal.hidden=true;modal.setAttribute('aria-hidden','true');$('mobileReturnDialogBody').innerHTML='';}return;}
   if(e.target?.id==='favoritesModal'){const modal=$('favoritesModal');if(modal){modal.hidden=true;modal.setAttribute('aria-hidden','true');$('toggleFavoriteProductsBtn')?.setAttribute('aria-expanded','false')}return;}
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='saveZakatBtn'){void saveZakatMobile();return;}

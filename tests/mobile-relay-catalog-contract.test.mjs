@@ -619,6 +619,10 @@ test('local customer debt mirrors desktop overpayment settlement without changin
 });
 
 test('mobile return settlement choices remain explicit and match the desktop relay contract', () => {
-  assert.match(source, /'1':'cash','2':'card','3':'transfer','4':'customer_balance'/);
+  assert.match(source, /cash:'cash',card:'card',transfer:'transfer',customer_balance:'customer_balance'/);
+  assert.match(source, /data-refund-method="cash"/);
+  assert.match(source, /data-refund-method="card"/);
+  assert.match(source, /data-refund-method="transfer"/);
+  assert.match(source, /data-refund-method="customer_balance"/);
   assert.match(source, /refundMethod,returnId/);
 });
