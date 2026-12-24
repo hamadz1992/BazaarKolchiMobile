@@ -4579,7 +4579,8 @@ function renderSalesManagement(){
   const el=$('salesManagementList'); if(!el)return;
   const q=($('salesManagementSearch')?.value||'').trim().toLowerCase();
   const now=Date.now();
-  let rows=[...(state.sales||[])].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+  const saleCreatedAt=row=>{const value=row?.created_at??row?.createdAt;const timestamp=Date.parse(value||'');return Number.isFinite(timestamp)?timestamp:0;};
+  let rows=[...(state.sales||[])].sort((a,b)=>saleCreatedAt(b)-saleCreatedAt(a));
   rows=rows.filter(s=>{
     const d=new Date(s.created_at||0).getTime();
     if(salesManagementPeriod==='today' && new Date(s.created_at).toDateString()!==new Date().toDateString())return false;
