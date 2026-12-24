@@ -618,11 +618,10 @@ test('local customer debt mirrors desktop overpayment settlement without changin
   assert.match(source, /updateLocalDebt\(customerId,Math\.max\(0,localSale\.total-localSale\.paid\)-Math\.min\(Math\.max\(0,localSale\.paid-localSale\.total\),customerPreviousDebt\),op\.id\)/);
 });
 
-test('mobile return settlement choices remain explicit and match the desktop relay contract', () => {
-  assert.match(source, /cash:'cash',card:'card',transfer:'transfer',customer_balance:'customer_balance'/);
+test('mobile return settlement choices match the current Desktop UI', () => {
+  assert.match(source, /cash:'cash',customer_balance:'customer_balance'/);
   assert.match(source, /data-refund-method="cash"/);
-  assert.match(source, /data-refund-method="card"/);
-  assert.match(source, /data-refund-method="transfer"/);
   assert.match(source, /data-refund-method="customer_balance"/);
+  assert.doesNotMatch(source, /data-refund-method="(?:card|transfer)"/);
   assert.match(source, /refundMethod,returnId/);
 });
