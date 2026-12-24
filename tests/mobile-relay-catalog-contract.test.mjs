@@ -530,3 +530,12 @@ test('product delete requests carry an idempotency key for the Relay event', asy
   assert.match(mobile, /async function bulkDeleteProductsMobile[\s\S]*?operationId:uid\(\)/);
   assert.match(mobile, /async function deleteProductMobile[\s\S]*?operationId:uid\(\)/);
 });
+
+test('opening an invoice defines its optional customer phone before rendering receipt metadata', () => {
+  const start = source.indexOf('async function openInvoiceDetail(id){');
+  const end = source.indexOf('async function shareInvoiceMobile(id){', start);
+  const detail = source.slice(start, end);
+  assert.match(detail, /const customerPhone=String\(s\.customer_phone\?\?s\.customerPhone\?\?s\.customer\?\.phone\?\?s\.customer\?\.phone_number\?\?''\)\.trim\(\);/);
+  assert.ok(detail.indexOf('const customerPhone=') < detail.indexOf('${customerPhone?'));
+  assert.doesNotMatch(detail, /(?:let|var) customerPhone\s*=/);
+});
