@@ -532,6 +532,7 @@ test('product delete requests carry an idempotency key for the Relay event', asy
 });
 
 test('opening an invoice defines its optional customer phone before rendering receipt metadata', () => {
+  assert.match(source, /async function openInvoiceDetail\(id\)\{/);
   const start = source.indexOf('async function openInvoiceDetail(id){');
   const end = source.indexOf('async function shareInvoiceMobile(id){', start);
   const detail = source.slice(start, end);
