@@ -3606,9 +3606,42 @@ async function openInvoiceDetail(id){
     <div class="desktopInvoiceCount">عدد المنتجات: ${productCount}</div><div class="desktopInvoiceDash"></div>
     <section class="desktopInvoiceTotals">${totals}</section>
   </div>
-  <div class="invoiceDetailActions">${saleStatus.canEdit?`<button class="smallAction" data-detail-edit-sale="${esc(s.id)}" type="button">تعديل</button>`:''}${saleStatus.canReturn?`<button class="smallAction" data-detail-return-sale="${esc(s.id)}" type="button">مرتجع</button>`:''}${saleStatus.canCancel?`<button class="smallAction dangerText" data-detail-cancel-sale="${esc(s.id)}" type="button">إلغاء</button>`:''}<button class="smallAction" data-share-invoice="${esc(s.id)}" type="button">مشاركة</button></div>`;
+  <div class="invoiceDetailActions"><button class="smallAction" data-print-invoice="${esc(s.id)}" type="button">طباعة</button>${saleStatus.canEdit?`<button class="smallAction" data-detail-edit-sale="${esc(s.id)}" type="button">تعديل</button>`:''}${saleStatus.canReturn?`<button class="smallAction" data-detail-return-sale="${esc(s.id)}" type="button">مرتجع</button>`:''}${saleStatus.canCancel?`<button class="smallAction dangerText" data-detail-cancel-sale="${esc(s.id)}" type="button">إلغاء</button>`:''}<button class="smallAction" data-share-invoice="${esc(s.id)}" type="button">مشاركة</button></div>`;
   showScreen('invoiceDetailScreen');
 }
+function printInvoiceMobile(id){
+  if(!can('sales.view'))return setStatus('ليس لديك صلاحية عرض الفواتير.','warn');
+  const invoice=(state.sales||[]).find(row=>String(row.id)===String(id));
+  if(!invoice)return setStatus('الفاتورة غير موجودة للطباعة.','warn');
+  const started=window.AndroidAuth?.printCurrentPage?.('PayZina - Invoice '+String(invoice.invoice_number||invoice.id).slice(0,40));
+  if(started)setStatus('تم فتح خدمة الطباعة في Android.','ok',{action:true});
+  else setStatus('خدمة الطباعة الأصلية غير متاحة في هذا الإصدار.','warn',{autoHide:false});
+}
+function printBarcodeLabelsMobile(){
+  if(!can('products.view'))return setStatus('ليس لديك صلاحية عرض المنتجات.','warn');
+  const selected=inventoryProductsSnapshot().filter(p=>selectedInventoryProducts.has(String(p.id))&&p.active!==false);
+  if(!selected.length)return setStatus('حدد سلعة واحدة على الأقل لطباعة ملصقاتها.','warn');
+  const labels=[];
+  for(const product of selected){
+    const codes=[product.barcode,...(Array.isArray(product.barcodes)?product.barcodes:[])].map(v=>String(v||'').trim()).filter(Boolean);
+    for(const code of [...new Set(codes)]){
+      const svg=window.AndroidAuth?.barcodeSvg?.(code)||'';
+      if(svg)labels.push({name:String(product.name||'سلعة'),code,svg});
+    }
+  }
+  if(!labels.length)return setStatus('السلع المحددة لا تحتوي على باركود صالح للطباعة.','warn');
+  let sheet=document.getElementById('barcodePrintSheet');
+  if(!sheet){sheet=document.createElement('section');sheet.id='barcodePrintSheet';document.body.appendChild(sheet);}
+  sheet.innerHTML=labels.map(label=>'<article class="barcodePrintLabel"><b>'+esc(label.name)+'</b>'+label.svg+'<small>'+esc(label.code)+'</small></article>').join('');
+  document.body.classList.add('printBarcodeLabels');
+  const started=window.AndroidAuth?.printCurrentPage?.('PayZina - Barcode Labels');
+  if(started)setStatus('تم تجهيز '+labels.length+' ملصقاً وفتح خدمة طباعة Android.','ok',{action:true});
+  else{document.body.classList.remove('printBarcodeLabels');sheet.remove();setStatus('خدمة الطباعة الأصلية غير متاحة في هذا الإصدار.','warn',{autoHide:false});}
+}
+window.addEventListener('afterprint',()=>{
+  document.body.classList.remove('printBarcodeLabels');
+  document.getElementById('barcodePrintSheet')?.remove();
+});
 async function shareInvoiceMobile(id){
   const s=(state.sales||[]).find(x=>String(x.id)===String(id)); if(!s)return;
   const text=`فاتورة #${s.invoice_number||s.id}\n${s.customer_name||'زبون'}\nالإجمالي: ${money(s.total)} دج\nالمدفوع: ${money(s.paid)} دج`;
@@ -3650,7 +3683,7 @@ function showScreen(id,push=true){
   if(id==='catalogScreen')void loadCatalogMobile();
   if(id==='settingsScreen')void loadSettingsMobile();
   if(id==='usersScreen')void loadUsersMobile();
-  if(id==='connectionScreen')renderConnectionModes();
+  if(id==='connectionScreen'){renderConnectionModes();void refreshMobileBackupRequests();}
   if(id==='zakatScreen')void loadZakatMobile();
   if(id==='stocktakeScreen'){renderStocktakeRange();void loadStocktakeMobile();}
   if(id==='suppliersScreen')void loadSuppliersMobile();
@@ -4600,7 +4633,7 @@ async function editSaleMobile(id){
   }catch(e){setStatus(e.message||'تعذر فتح الفاتورة للتعديل.','error')}
 }
 
-function mobileReturnRefundMethodForChoice(choice){return ({cash:'cash',card:'card',transfer:'transfer',customer_balance:'customer_balance'})[String(choice).trim()]||'';}
+function mobileReturnRefundMethodForChoice(choice){return ({cash:'cash',customer_balance:'customer_balance'})[String(choice).trim()]||'';}
 function showMobileReturnDialog(content){
   const modal=$('mobileReturnDialog'),body=$('mobileReturnDialogBody');
   if(!modal||!body)return Promise.resolve(null);
@@ -4642,7 +4675,7 @@ async function returnSaleMobile(id){
   const quantities=quantityDialog.quantities.map(value=>Math.max(0,Math.floor(Number(value)||0)));
   const selected=items.map((item,index)=>{const product=item.item_type!=='direct_amount'&&item.itemType!=='direct_amount'&&(item.product_id||item.productId);const key=String(item.saleItemId||item.sale_item_id||item.id);const remaining=product?Math.max(0,Number(item.quantity||0)-(alreadyReturned.get(key)||0)):0;return {item,quantity:Math.min(quantities[index]||0,remaining)}}).filter(row=>row.quantity>0);
   if(!selected.length)return setStatus('لم تحدد كمية مرتجعة.','warn');
-  const methodDialog=await showMobileReturnDialog('<div class="scannerHead"><strong>طريقة تسوية المرتجع</strong><button type="button" data-return-cancel aria-label="إغلاق">×</button></div><p class="subtle">يُخصم المرتجع من دين الفاتورة أولاً إن وُجد، ثم يُردّ الباقي بالطريقة المختارة. رد البطاقة أو التحويل يتطلب دفعة أصلية كافية بنفس الطريقة.</p><div class="formStack"><button type="button" class="bigBtn" data-refund-method="cash">رد نقدي من الصندوق</button><button type="button" class="bigBtn" data-refund-method="card">إرجاع عبر البطاقة</button><button type="button" class="bigBtn" data-refund-method="transfer">إرجاع عبر التحويل</button><button type="button" class="bigBtn" data-refund-method="customer_balance">تخفيض دين العميل</button></div>');
+  const methodDialog=await showMobileReturnDialog('<div class="scannerHead"><strong>طريقة تسوية المرتجع</strong><button type="button" data-return-cancel aria-label="إغلاق">×</button></div><p class="subtle">يُخصم المرتجع من دين الفاتورة أولاً إن وُجد، ثم يُردّ الباقي بالطريقة المختارة. </p><div class="formStack"><button type="button" class="bigBtn" data-refund-method="cash">رد نقدي من الصندوق</button><button type="button" class="bigBtn" data-refund-method="customer_balance">تخفيض دين العميل</button></div>');
   if(!methodDialog)return;
   const refundMethod=mobileReturnRefundMethodForChoice(methodDialog.refundMethod);
   if(!direct){
@@ -4867,8 +4900,85 @@ async function approveCloudInstallationRekey(){
  }finally{if(button)button.disabled=false;}
 }
 
+function renderMobileDiagnosticChecks(checks){
+  const list=$('mobileDiagnosticsList');if(!list)return;
+  list.replaceChildren();
+  for(const check of checks){
+    const item=document.createElement('li');
+    item.className='mobileDiagnosticRow '+(check.status||'warning');
+    const label=document.createElement('b');label.textContent=check.name;
+    const value=document.createElement('span');value.textContent=check.text;
+    item.append(label,value);list.appendChild(item);
+  }
+}
+async function runMobileDiagnostics(){
+  const button=$('runMobileDiagnosticsBtn');if(button)button.disabled=true;
+  const checks=[];
+  try{
+    const online=navigator.onLine===true;
+    checks.push({name:'اتصال الإنترنت',status:online?'ok':'error',text:online?'الجهاز متصل بالشبكة':'لا يوجد اتصال بالشبكة'});
+    let cloudOk=false;
+    try{await api('/health',{timeoutMs:8000});cloudOk=true;}catch{}
+    checks.push({name:'خدمة Relay السحابية',status:cloudOk?'ok':'error',text:cloudOk?'الخدمة تستجيب':'تعذر الوصول إلى Relay حالياً'});
+    let queueCount=-1;
+    try{queueCount=(await all('queue')).length;}catch{}
+    const nativeStatus=(()=>{try{return JSON.parse(window.AndroidAuth?.getRelaySyncStatus?.()||'{}')}catch{return {}}})();
+    const stage=String(nativeStatus.stage||'not_run');
+    const http=Number(nativeStatus.httpStatus||0);
+    const queued=Number(nativeStatus.queuedEvents??queueCount);
+    const at=Number(nativeStatus.at||0);
+    const stageText=stage==='success'||stage==='idle'?'مزامنة سليمة':stage==='not_run'?'لم تُنفّذ مزامنة بعد':stage;
+    const syncStatus=http>=500||stage.includes('failed')?'warning':'ok';
+    checks.push({name:'حالة Relay على Android',status:syncStatus,text:stageText+(http?' · HTTP '+http:'')+(queued>=0?' · عمليات معلّقة '+queued:'')+(at?' · '+new Date(at).toLocaleString('ar-DZ'):'')});
+    checks.push({name:'قاعدة PostgreSQL على الكمبيوتر',status:'warning',text:'لا يفحص الهاتف قاعدة الكمبيوتر مباشرة؛ الكمبيوتر هو مصدر البيانات ويجب فحصها من تشخيص Windows.'});
+    if(lastRelayQueueDiagnostic&&lastRelayQueueDiagnostic!=='not_checked')checks.push({name:'آخر عملية إرسال محلية',status:lastRelayQueueDiagnostic.includes('invalid')||lastRelayQueueDiagnostic.includes('rejected')?'warning':'ok',text:lastRelayQueueDiagnostic.slice(0,100)});
+    renderMobileDiagnosticChecks(checks);
+  }catch(error){
+    renderMobileDiagnosticChecks([{name:'الفحص',status:'error',text:sanitizeDiagnosticText(error?.message||'تعذر إكمال الفحص',180)}]);
+  }finally{if(button)button.disabled=false;}
+}
 let mobileStoreInvoiceFooter='';
-async function loadSettingsMobile(){try{let x=null;if(bazaarConnected()){x=await api('/settings',{preserveConnection:true});await put('settings',{id:'settings',value:x});}else{x=(await loadCachedAuxiliary()).settings;}const s=x?.store||{};const st=x?.stagnant||{};$('settingsShopName').value=s.store_name||'';$('settingsPhone').value=s.phone||'';$('settingsAddress').value=s.address||'';$('settingsCurrency').value=s.currency==='DZD'?'دج':(s.currency||'دج');mobileStoreInvoiceFooter=String(s.invoice_footer||'');$('stagnantDays').value=st.days??30;$('stagnantProfit').value=st.minProfitPercent??5;$('stagnantDiscount1').value=st.discountFirst??10;$('stagnantDiscount2').value=st.discountSecond??15;$('stagnantDiscount3').value=st.discountThird??20;}catch(e){$('settingsStatus').textContent='لا توجد إعدادات محلية محفوظة.'}}
+function mobileBackupStatusLabel(row){
+  if(!row)return 'لا يوجد طلب حديث.';
+  if(row.status==='pending')return 'الطلب في الانتظار. سيعالجه الكمبيوتر عند اتصاله بالإنترنت.';
+  if(row.status==='processing')return 'الكمبيوتر ينشئ النسخة الاحتياطية الآن…';
+  if(row.status==='completed'){
+    const file=String(row.result?.fileName||'نسخة احتياطية');
+    const size=Math.max(0,Number(row.result?.size||0));
+    const date=row.completedAt?new Date(row.completedAt).toLocaleString('ar-DZ'):'';
+    return 'تم إنشاء النسخة على الكمبيوتر: '+file+' · '+(size/1024/1024).toFixed(2)+' MB'+(date?' · '+date:'');
+  }
+  if(row.status==='failed')return row.errorMessage||'تعذر إنشاء النسخة الاحتياطية على الكمبيوتر.';
+  return 'حالة الطلب غير معروفة.';
+}
+async function refreshMobileBackupRequests(){
+  const card=$('mobileBackupRequestCard');
+  if(!card)return;
+  const allowed=can('backup.manage');
+  card.hidden=!allowed;
+  if(!allowed)return;
+  try{
+    const rows=await api('/mobile/backup/requests');
+    const latest=Array.isArray(rows)?rows[0]:null;
+    $('desktopBackupRequestStatus').textContent=mobileBackupStatusLabel(latest);
+  }catch(error){
+    $('desktopBackupRequestStatus').textContent=error?.message||'تعذر قراءة حالة طلب النسخ الاحتياطي.';
+  }
+}
+async function requestDesktopBackupMobile(){
+  if(!can('backup.manage'))return setStatus('ليس لديك صلاحية طلب نسخة احتياطية.','warn');
+  const button=$('requestDesktopBackupBtn');
+  if(button)button.disabled=true;
+  try{
+    const request=await api('/mobile/backup/request',{method:'POST',body:JSON.stringify({})});
+    $('desktopBackupRequestStatus').textContent='تم إرسال الطلب. سينشئ الكمبيوتر النسخة محلياً عند اتصاله بالسحابة.';
+    setStatus('تم إرسال طلب النسخ الاحتياطي إلى الكمبيوتر.','ok',{action:true});
+    await refreshMobileBackupRequests();
+  }catch(error){
+    setStatus(error?.message||'تعذر إرسال طلب النسخ الاحتياطي.','error');
+  }finally{if(button)button.disabled=false;}
+}
+async function loadSettingsMobile(){try{let x=null;if(bazaarConnected()){x=await api('/settings',{preserveConnection:true});await put('settings',{id:'settings',value:x});}else{x=(await loadCachedAuxiliary()).settings;}const s=x?.store||{};const st=x?.stagnant||{};$('settingsShopName').value=s.store_name||'';$('settingsPhone').value=s.phone||'';$('settingsAddress').value=s.address||'';$('settingsCurrency').value=s.currency==='DZD'?'دج':(s.currency||'دج');mobileStoreInvoiceFooter=String(s.invoice_footer||'');$('stagnantDays').value=st.days??30;$('stagnantProfit').value=st.minProfitPercent??5;$('stagnantDiscount1').value=st.discountFirst??10;$('stagnantDiscount2').value=st.discountSecond??15;$('stagnantDiscount3').value=st.discountThird??20;void refreshMobileBackupRequests();}catch(e){$('settingsStatus').textContent='لا توجد إعدادات محلية محفوظة.'}}
 async function saveSettingsMobile(){
  try{
   const store={shopName:$('settingsShopName').value.trim(),phone:$('settingsPhone').value.trim(),address:$('settingsAddress').value.trim(),currency:$('settingsCurrency').value.trim()||'دج',invoiceFooter:mobileStoreInvoiceFooter};
@@ -4942,7 +5052,7 @@ async function saveUserMobile(){
  const payload={name:$('userName').value.trim(),username:$('userUsername').value.trim(),role:$('userRole').value,password:$('userPassword').value.trim()};
  if(!payload.name||!payload.username)return setStatus('أدخل اسم المستخدم والاسم.','error');
  if(!editingUserId&&!payload.password)return setStatus('كلمة المرور مطلوبة عند إنشاء المستخدم.','error');
- if(payload.password&&!/^\d{2,6}$/.test(payload.password))return setStatus('كلمة المرور يجب أن تتكون من رقمين إلى 6 أرقام.','error');
+ if(payload.password&&!/^\d{4,15}$/.test(payload.password))return setStatus('كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً فقط.','error');
  try{const u=await api('/users',{method:'POST',body:JSON.stringify({...payload,id:editingUserId||undefined})});await api(`/users/${u.id}/roles`,{method:'POST',body:JSON.stringify({roles:[payload.role]})});editingUserId=null;$('saveUserBtn').textContent='إضافة مستخدم';$('cancelUserEditBtn').hidden=true;$('userName').value='';$('userUsername').value='';$('userPassword').value='';await loadUsersMobile();setStatus('تم حفظ المستخدم','ok',{action:true})}catch(e){setStatus(e.message,'error')}
 }
 async function editUserMobile(id){try{const u=(await api('/users')).find(x=>String(x.id)===String(id));if(!u)return;editingUserId=String(id);$('userName').value=u.name||'';$('userUsername').value=u.username||'';$('userRole').value=(u.roles||[])[0]||'موظف';$('userPassword').value='';$('saveUserBtn').textContent='حفظ التعديل';$('cancelUserEditBtn').hidden=false;showScreen('usersScreen');}catch(e){setStatus(e.message,'error')}}
@@ -5012,7 +5122,7 @@ async function savePermissionsMobile(){
     await loadPermissionsMobile();await bootstrap(true,true);applyPermissionVisibility();
   }catch(e){setStatus(e.message,'error')}
 }
-function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',settings:'settings.manage',users:'users.manage',permissions:'',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');hide('barcodeBtn','products.view');hide('productBarcodeScanBtn','products.view');}
+function applyPermissionVisibility(){const rules={sales:'sales.view',reports:'reports.view',movements:'inventory.view',history:'inventory.view',catalog:'products.view',settings:'settings.manage',users:'users.manage',permissions:'',expenses:'expenses.view',inventory:'products.view',customers:'customers.view'};document.querySelectorAll('[data-more-action]').forEach(el=>{const code=rules[el.dataset.moreAction];if(code)el.hidden=!can(code)});const hide=(id,code)=>{const el=$(id);if(el)el.hidden=!can(code)};hide('saleBtn','sales.create');hide('expenseBtn','expenses.create');hide('addCategoryBtn','products.create');hide('addUnitBtn','products.create');hide('barcodeBtn','products.view');hide('productBarcodeScanBtn','products.view');hide('printBarcodeLabelsBtn','products.view');hide('requestDesktopBackupBtn','backup.manage');const backupCard=$('mobileBackupRequestCard');if(backupCard)backupCard.hidden=!can('backup.manage');const diagnosticsCard=$('mobileDiagnosticsCard');if(diagnosticsCard)diagnosticsCard.hidden=!can('settings.manage');}
 let activeSupplierId=null;
 const fmtMoney=v=>`${money(Number(v||0))} دج`;
 function zakatDateLabel(value){
@@ -5280,6 +5390,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.detailEditSale){void editSaleMobile(b.dataset.detailEditSale);return;}
   if(b.dataset.detailReturnSale){void returnSaleMobile(b.dataset.detailReturnSale);return;}
   if(b.dataset.detailCancelSale){void cancelSaleMobile(b.dataset.detailCancelSale);return;}
+  if(b.dataset.printInvoice){printInvoiceMobile(b.dataset.printInvoice);return;}
   if(b.dataset.shareInvoice){void shareInvoiceMobile(b.dataset.shareInvoice);return;}
   if(b.id==='toggleFavoriteProductsBtn'){const modal=$('favoritesModal');if(modal){modal.hidden=false;modal.setAttribute('aria-hidden','false');b.setAttribute('aria-expanded','true');renderFavoriteProducts()}return;}
   if(b.id==='closeFavoritesBtn'||b.id==='favoritesModal'){const modal=$('favoritesModal');if(modal&& (b.id==='closeFavoritesBtn'||e.target===modal)){modal.hidden=true;modal.setAttribute('aria-hidden','true');$('toggleFavoriteProductsBtn')?.setAttribute('aria-expanded','false')}return;}
@@ -5753,6 +5864,7 @@ async function initMobile(){
     $('excelFile').onchange=()=>chooseExcel($('excelFile').files[0]);
     $('excelImportBtn').onclick=importExcel;
     if($('exportProductsBtn'))$('exportProductsBtn').onclick=exportProductsMobile;
+    if($('printBarcodeLabelsBtn'))$('printBarcodeLabelsBtn').onclick=printBarcodeLabelsMobile;
     if($('exportLowStockBtn'))$('exportLowStockBtn').onclick=()=>exportStockAlertsMobile('low');
     if($('exportOutOfStockBtn'))$('exportOutOfStockBtn').onclick=()=>exportStockAlertsMobile('out');
     if($('refreshInventoryBtn'))$('refreshInventoryBtn').onclick=()=>void loadInventoryProductsMobile(false);
@@ -5831,6 +5943,9 @@ async function initMobile(){
     if($('addCategoryBtn'))$('addCategoryBtn').onclick=()=>{const n=$('catalogCategoryName').value.trim();if(n)void catalogAction('/catalog/categories','POST',{name:n},'تمت إضافة التصنيف');$('catalogCategoryName').value=''};
     if($('addUnitBtn'))$('addUnitBtn').onclick=()=>{const n=$('catalogUnitName').value.trim();if(n)void catalogAction('/catalog/units','POST',{name:n,symbol:$('catalogUnitSymbol').value.trim()||null},'تمت إضافة الوحدة');$('catalogUnitName').value='';$('catalogUnitSymbol').value=''};
     if($('refreshSettingsBtn'))$('refreshSettingsBtn').onclick=loadSettingsMobile;
+    if($('runMobileDiagnosticsBtn'))$('runMobileDiagnosticsBtn').onclick=runMobileDiagnostics;
+    if($('requestDesktopBackupBtn'))$('requestDesktopBackupBtn').onclick=requestDesktopBackupMobile;
+    if($('refreshDesktopBackupStatusBtn'))$('refreshDesktopBackupStatusBtn').onclick=refreshMobileBackupRequests;
     if($('approveCloudRekeyBtn'))$('approveCloudRekeyBtn').onclick=approveCloudInstallationRekey;
     if($('cloudRekeyCode'))$('cloudRekeyCode').oninput=e=>{e.target.value=String(e.target.value||'').replace(/\D/g,'').slice(0,8)};
     initMobileModuleVisibilityControls();

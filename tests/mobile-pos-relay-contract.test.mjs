@@ -65,22 +65,21 @@ test('mobile relay rejects payment rows that do not reconcile with the paid amou
   assert.equal(event, null);
 });
 
-test('mobile return settlement buttons map to the Desktop-supported methods only', () => {
+test('mobile return settlement matches the Desktop UI methods exactly', () => {
   assert.equal(refundMethodForChoice('cash'), 'cash');
-  assert.equal(refundMethodForChoice('card'), 'card');
-  assert.equal(refundMethodForChoice('transfer'), 'transfer');
   assert.equal(refundMethodForChoice('customer_balance'), 'customer_balance');
+  assert.equal(refundMethodForChoice('card'), '');
+  assert.equal(refundMethodForChoice('transfer'), '');
   assert.equal(refundMethodForChoice('5'), '');
   assert.ok(source.includes('data-refund-method="cash">رد نقدي من الصندوق'));
-  assert.ok(source.includes('data-refund-method="card">إرجاع عبر البطاقة'));
-  assert.ok(source.includes('data-refund-method="transfer">إرجاع عبر التحويل'));
   assert.ok(source.includes('data-refund-method="customer_balance">تخفيض دين العميل'));
+  assert.doesNotMatch(source, /data-refund-method="(?:card|transfer)"/);
   assert.ok(source.includes('data-return-quantity'));
   assert.ok(source.includes('data-return-quantities'));
 });
 
 test('both supported mobile return methods produce valid return relay payloads', () => {
-  for (const choice of ['cash', 'card', 'transfer', 'customer_balance']) {
+  for (const choice of ['cash', 'customer_balance']) {
     const refundMethod = refundMethodForChoice(choice);
     const returnRow = {
       id: 'return-mobile-1',
@@ -108,4 +107,11 @@ test('both supported mobile return methods produce valid return relay payloads',
 test('local sale debt applies only the overpayment portion that offsets existing customer debt', () => {
   assert.match(source, /customer_debt_paid_from_overpayment:Math\.min\(Math\.max\(0,Number\(payload\.paid\|\|0\)-total\),Math\.max\(0,Number\(payload\.customerPreviousDebt\|\|0\)\)\)/);
   assert.match(source, /updateLocalDebt\(customerId,Math\.max\(0,localSale\.total-localSale\.paid\)-Math\.min\(Math\.max\(0,localSale\.paid-localSale\.total\),customerPreviousDebt\),op\.id\)/);
+});
+
+
+test('mobile user password validation matches the Desktop 4-to-15 digit contract', () => {
+  assert.ok(source.includes("if(payload.password&&!/^\\d{4,15}$/.test(payload.password))"));
+  assert.ok(source.includes('كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً فقط'));
+  assert.ok(!source.includes('/^\\d{2,6}$/'));
 });

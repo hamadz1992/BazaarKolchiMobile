@@ -383,20 +383,34 @@ test('Android module visibility preferences are device-local and hide only selec
   assert.match(html, /id="inventoryMovementsScreen"/);
 });
 
-test('removed mobile backup, printing and barcode-label services stay absent while scanner remains available', async () => {
+test('mobile keeps PostgreSQL backup ownership on Windows and uses Android native printing for invoices and barcode labels', async () => {
   const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
   const activity = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
   const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /id="(?:backupScreen|printScreen|barcodeLabelsScreen|showBackupModule|showPrintModule|showBarcodeLabelsModule|settingsInvoiceFooter)"/);
   assert.match(html, /id="continueSaleBtn"/);
-  assert.doesNotMatch(source, /\/backup|backupScreen|printScreen|printHtmlAsPdf|printInvoiceMobile|barcodeLabelsScreen|renderBarcodeLabelsMobile|copySelectedBarcode|savePendingMobilePdf|settingsInvoiceFooter|MOBILE_PRINT_DEFAULTS|mobilePrintSettings/);
+  assert.doesNotMatch(source, /backupScreen|printScreen|printHtmlAsPdf|barcodeLabelsScreen|renderBarcodeLabelsMobile|copySelectedBarcode|savePendingMobilePdf|MOBILE_PRINT_DEFAULTS|mobilePrintSettings/);
+  assert.match(source, /function printInvoiceMobile\(id\)/);
+  assert.match(source, /function printBarcodeLabelsMobile\(\)/);
+  assert.match(html, /id="printBarcodeLabelsBtn"/);
+  assert.match(html, /id="requestDesktopBackupBtn"/);
+  assert.match(source, /api\('\/mobile\/backup\/request'/);
+  assert.match(source, /api\('\/mobile\/backup\/requests'/);
+  assert.match(source, /function requestDesktopBackupMobile\(\)/);
+  assert.match(html, /id="mobileDiagnosticsCard"/);
+  assert.match(html, /id="runMobileDiagnosticsBtn"/);
+  assert.match(source, /function runMobileDiagnostics\(\)/);
+  assert.match(source, /getRelaySyncStatus/);
+  assert.match(source, /api\('\/health'/);
   assert.match(source, /mobileStoreInvoiceFooter/);
-  assert.doesNotMatch(css, /@media print|backupTimesList|printInvoiceMode|printStocktakeMode|printZakatMode|barcodeLabelPreview|printLabel/);
+  assert.match(css, /@media print/);
+  assert.match(css, /barcodePrintLabel/);
   assert.match(source, /openBarcodeScanner/);
   assert.match(source, /productBarcodeScanBtn/);
-  assert.doesNotMatch(activity, /printHtmlAsPdf|activePdfPrint|android\.print/);
+  assert.match(activity, /android\.print\.PrintManager/);
+  assert.match(activity, /webView\.createPrintDocumentAdapter/);
+  assert.match(activity, /BarcodeFormat\.CODE_128/);
 });
-
 test('background refresh asks only for a newer snapshot', () => {
   assert.match(source, /if\(lastSnapshotKey\|\|!snapshotBase\)return false;/);
   assert.match(source, /silent&&lastSnapshotKey/);
@@ -618,11 +632,31 @@ test('local customer debt mirrors desktop overpayment settlement without changin
   assert.match(source, /updateLocalDebt\(customerId,Math\.max\(0,localSale\.total-localSale\.paid\)-Math\.min\(Math\.max\(0,localSale\.paid-localSale\.total\),customerPreviousDebt\),op\.id\)/);
 });
 
-test('mobile return settlement choices remain explicit and match the desktop relay contract', () => {
-  assert.match(source, /cash:'cash',card:'card',transfer:'transfer',customer_balance:'customer_balance'/);
+test('mobile return settlement choices match the current Desktop UI', () => {
+  assert.match(source, /cash:'cash',customer_balance:'customer_balance'/);
   assert.match(source, /data-refund-method="cash"/);
-  assert.match(source, /data-refund-method="card"/);
-  assert.match(source, /data-refund-method="transfer"/);
   assert.match(source, /data-refund-method="customer_balance"/);
+  assert.doesNotMatch(source, /data-refund-method="(?:card|transfer)"/);
   assert.match(source, /refundMethod,returnId/);
+});
+
+
+test('Android printing uses the native Print Framework and generates Code 128 product labels', async () => {
+  const native = await readFile(new URL('../app/src/main/java/com/belma3qoul/pos/MainActivity.kt', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/src/main/assets/mobile/mobile.css', import.meta.url), 'utf8');
+  const gradle = await readFile(new URL('../app/build.gradle.kts', import.meta.url), 'utf8');
+  assert.match(native, /fun printCurrentPage\(jobName: String\): Boolean/);
+  assert.match(native, /PrintManager/);
+  assert.match(native, /webView\.createPrintDocumentAdapter\(safeName\)/);
+  assert.match(native, /fun barcodeSvg\(value: String\): String/);
+  assert.match(native, /BarcodeFormat\.CODE_128/);
+  assert.match(native, /isTrustedOfflineCryptoCall\(\)/);
+  assert.match(gradle, /com\.google\.zxing:core:3\.5\.3/);
+  assert.match(source, /function printInvoiceMobile\(id\)/);
+  assert.match(source, /function printBarcodeLabelsMobile\(\)/);
+  assert.match(source, /data-print-invoice=/);
+  assert.match(html, /id="printBarcodeLabelsBtn"/);
+  assert.match(css, /@media print/);
+  assert.match(css, /#barcodePrintSheet/);
 });
