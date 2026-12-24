@@ -521,3 +521,12 @@ test('permissions screen has a local catalog fallback when the relay catalog res
   assert.match(source, /permissionRows=remoteCatalog\.length\?remoteCatalog:MOBILE_PERMISSION_CATALOG/);
   assert.match(source, /permissionRows\.map\(p=>/);
 });
+
+
+test('product delete requests carry an idempotency key for the Relay event', async () => {
+  const mobile = await read('../app/src/main/assets/mobile/mobile.js');
+  const marker = "method:'DELETE',body:JSON.stringify({operationId:uuid()})";
+  assert.equal(mobile.split(marker).length - 1, 2);
+  assert.match(mobile, /async function bulkDeleteProductsMobile[\\s\\S]*?operationId:uuid\\(\\)/);
+  assert.match(mobile, /async function deleteProductMobile[\\s\\S]*?operationId:uuid\\(\\)/);
+});
