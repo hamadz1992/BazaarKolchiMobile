@@ -4575,23 +4575,42 @@ let customerDirectoryMode='active';
 let catalogCache={categories:[],units:[]};
 let editingUserId=null;
 
+function mobileSaleCreatedAtTimestamp(row){
+  const raw=row?.created_at??row?.createdAt??row?.created_at_ms??row?.createdAtMs;
+  if(raw===null||raw===undefined||raw==='')return 0;
+  if(typeof raw==='number'||(/^[0-9]{10,13}$/.test(String(raw).trim()))){
+    const numeric=Number(raw);
+    if(!Number.isFinite(numeric))return 0;
+    const milliseconds=numeric<1e12?numeric*1000:numeric;
+    return Number.isFinite(milliseconds)?milliseconds:0;
+  }
+  const timestamp=Date.parse(String(raw).trim());
+  return Number.isFinite(timestamp)?timestamp:0;
+}
+function mobileSaleCreatedAtValue(row){
+  const timestamp=mobileSaleCreatedAtTimestamp(row);
+  return timestamp>0?timestamp:null;
+}
 function renderSalesManagement(){
   const el=$('salesManagementList'); if(!el)return;
   const q=($('salesManagementSearch')?.value||'').trim().toLowerCase();
   const now=Date.now();
-  const saleCreatedAt=row=>{const value=row?.created_at??row?.createdAt;const timestamp=Date.parse(value||'');return Number.isFinite(timestamp)?timestamp:0;};
-  let rows=[...(state.sales||[])].sort((a,b)=>saleCreatedAt(b)-saleCreatedAt(a));
+  let rows=[...(state.sales||[])].sort((a,b)=>{
+    const difference=mobileSaleCreatedAtTimestamp(b)-mobileSaleCreatedAtTimestamp(a);
+    return difference||String(b.id||'').localeCompare(String(a.id||''));
+  });
   rows=rows.filter(s=>{
-    const d=new Date(s.created_at||0).getTime();
-    if(salesManagementPeriod==='today' && new Date(s.created_at).toDateString()!==new Date().toDateString())return false;
-    if(salesManagementPeriod==='7' && now-d>7*86400000)return false;
-    if(salesManagementPeriod==='30' && now-d>30*86400000)return false;
+    const timestamp=mobileSaleCreatedAtTimestamp(s);
+    const d=timestamp||0;
+    if(salesManagementPeriod==='today' && (!timestamp||new Date(timestamp).toDateString()!==new Date().toDateString()))return false;
+    if(salesManagementPeriod==='7' && (!timestamp||now-d>7*86400000))return false;
+    if(salesManagementPeriod==='30' && (!timestamp||now-d>30*86400000))return false;
     if(!q)return true;
     return `${s.invoice_number||s.id} ${s.customer_name||'زبون'} ${s.status||''}`.toLowerCase().includes(q);
   });
   el.innerHTML=rows.map(s=>{
     const meta=saleStatusMetaMobile(s);
-    return `<div class="row salesManageRow"><button class="rowMainButton" data-invoice-id="${esc(s.id)}" type="button"><span><b>#${esc(s.invoice_number||s.id)}</b><small>${esc(s.customer_name||'زبون')} · ${esc(fmtDate(s.created_at))}</small></span><strong>${money(s.total)} دج<br><small class="saleStatusText ${meta.key}">${meta.label}</small></strong></button><div class="rowActions">${meta.canEdit?`<button type="button" class="smallAction" data-edit-sale="${esc(s.id)}">تعديل</button>`:''}${meta.canCancel?`<button type="button" class="smallAction" data-cancel-sale="${esc(s.id)}">إلغاء</button>`:''}${meta.canReturn?`<button type="button" class="smallAction" data-return-sale="${esc(s.id)}">مرتجع</button>`:''}</div></div>`;
+    return `<div class="row salesManageRow"><button class="rowMainButton" data-invoice-id="${esc(s.id)}" type="button"><span><b>#${esc(s.invoice_number||s.id)}</b><small>${esc(s.customer_name||'زبون')} · ${esc((mobileSaleCreatedAtValue(s)?fmtDate(mobileSaleCreatedAtValue(s)):'—'))}</small></span><strong>${money(s.total)} دج<br><small class="saleStatusText ${meta.key}">${meta.label}</small></strong></button><div class="rowActions">${meta.canEdit?`<button type="button" class="smallAction" data-edit-sale="${esc(s.id)}">تعديل</button>`:''}${meta.canCancel?`<button type="button" class="smallAction" data-cancel-sale="${esc(s.id)}">إلغاء</button>`:''}${meta.canReturn?`<button type="button" class="smallAction" data-return-sale="${esc(s.id)}">مرتجع</button>`:''}</div></div>`;
   }).join('')||'<p class="empty">لا توجد فواتير.</p>';
 }
 async function loadSalesManagement(){
