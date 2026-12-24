@@ -3417,3 +3417,26 @@ input:focus,select:focus,textarea:focus{
 .returnDialogPanel button{width:100%;min-height:46px;white-space:normal}
 .returnDialogPanel .quantityLabel{margin:0}
 .returnDialogPanel .quantityLabel input{min-height:44px}
+
+
+/* Android Print Framework output: invoice receipts and selected product labels. */
+@media print{
+  @page{margin:8mm}
+  body{background:#fff!important;color:#000!important}
+  body:not(.printBarcodeLabels) .topbar,
+  body:not(.printBarcodeLabels) .bottomNav,
+  body:not(.printBarcodeLabels) .invoiceDetailTop,
+  body:not(.printBarcodeLabels) .invoiceActions,
+  body:not(.printBarcodeLabels) .invoiceDetailActions{display:none!important}
+  body:not(.printBarcodeLabels) #appView{display:block!important}
+  body:not(.printBarcodeLabels) #invoiceDetailScreen{display:block!important}
+  body:not(.printBarcodeLabels) #invoiceDetailCard{display:block!important;max-width:80mm!important;margin:0 auto!important;border:0!important;box-shadow:none!important}
+  body:not(.printBarcodeLabels) .invoicePaper{border:0!important;box-shadow:none!important;padding:0!important}
+  body.printBarcodeLabels>*:not(#barcodePrintSheet){display:none!important}
+  #barcodePrintSheet{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5mm;padding:0}
+  .barcodePrintLabel{display:flex;min-height:34mm;flex-direction:column;align-items:center;justify-content:center;gap:2mm;padding:3mm;border:1px dashed #aaa;break-inside:avoid;text-align:center;color:#000}
+  .barcodePrintLabel b{font-size:10pt;max-width:100%;overflow-wrap:anywhere}
+  .barcodePrintLabel svg{width:100%;height:18mm;max-width:62mm}
+  .barcodePrintLabel small{font:8pt monospace;letter-spacing:.4px}
+}
+#barcodePrintSheet{display:none}
