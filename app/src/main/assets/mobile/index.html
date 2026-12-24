@@ -275,6 +275,13 @@
         <p class="subtle">يستخدم التطبيق Supabase مباشرة للمزامنة مع برنامج Windows. لا توجد إعدادات Wi-Fi أو اتصال محلي.</p>
         <p id="connectionModeLabel" class="subtle" style="margin-top:10px">الاتصال السحابي عبر Supabase فقط</p>
       </div>
+      <div class="card" id="mobileBackupRequestCard">
+        <div class="sectionTitle"><span class="sectionIcon">🗄️</span><h3>نسخة احتياطية من الكمبيوتر</h3></div>
+        <p class="subtle">يُنشئ الكمبيوتر نسخة PostgreSQL محلياً. لا تُنقل قاعدة البيانات إلى الهاتف أو السحابة، ولا يمكن استعادة النسخة من الهاتف.</p>
+        <button id="requestDesktopBackupBtn" class="primary bigBtn" type="button">طلب إنشاء نسخة احتياطية</button>
+        <button id="refreshDesktopBackupStatusBtn" class="secondaryAction bigBtn" type="button">تحديث حالة الطلب</button>
+        <p id="desktopBackupRequestStatus" class="subtle" aria-live="polite">لا يوجد طلب حديث.</p>
+      </div>
     </section>
 
     <section id="settingsScreen" class="screen" hidden>
@@ -285,13 +292,7 @@
         <button id="runMobileDiagnosticsBtn" class="secondaryAction bigBtn" type="button">ابدأ الفحص</button>
         <ul id="mobileDiagnosticsList" class="mobileDiagnosticsList" aria-live="polite"><li>لم يبدأ الفحص بعد.</li></ul>
       </div>
-      <div class="card" id="mobileBackupRequestCard">
-        <div class="sectionTitle"><span class="sectionIcon">🗄️</span><h3>نسخة احتياطية من الكمبيوتر</h3></div>
-        <p class="subtle">يُنشئ الكمبيوتر نسخة PostgreSQL محلياً. لا تُنقل قاعدة البيانات إلى الهاتف أو السحابة، ولا يمكن استعادة النسخة من الهاتف.</p>
-        <button id="requestDesktopBackupBtn" class="primary bigBtn" type="button">طلب إنشاء نسخة احتياطية</button>
-        <button id="refreshDesktopBackupStatusBtn" class="secondaryAction bigBtn" type="button">تحديث حالة الطلب</button>
-        <p id="desktopBackupRequestStatus" class="subtle" aria-live="polite">لا يوجد طلب حديث.</p>
-      </div>
+
       <div class="card">
         <div class="sectionTitle"><span class="sectionIcon">👁️</span><h3>تخصيص واجهة الهاتف</h3></div>
         <p class="subtle">يمكنك إظهار أو إخفاء الأقسام التالية على هذا الهاتف فقط. لن تتغير إعدادات Windows أو البيانات.</p>
