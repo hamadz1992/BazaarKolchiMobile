@@ -28,7 +28,7 @@ const MOBILE_ERROR_QUEUE_LIMIT=40;
 const MOBILE_ERROR_DEDUPE_MS=60*60*1000;
 let mobileErrorFlushBusy=false;
 let mobileErrorRetryTimer=null;
-const mobileErrorBreadcrumbs=[];
+const mobileDiagnosticSteps=[];
 function sanitizeDiagnosticText(value,max=1800){
   return String(value??'')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,' ')
@@ -51,15 +51,29 @@ function readMobileErrorQueue(){
 function writeMobileErrorQueue(rows){
   try{localStorage.setItem(MOBILE_ERROR_QUEUE_KEY,JSON.stringify(rows.slice(-MOBILE_ERROR_QUEUE_LIMIT)));}catch{}
 }
-function recordMobileBreadcrumb(kind,target){
-  mobileErrorBreadcrumbs.push({at:new Date().toISOString(),kind:String(kind).slice(0,30),target:String(target||'').slice(0,80),screen:String(document.querySelector('[data-screen].active')?.id||document.querySelector('section:not([hidden])[id]')?.id||'').slice(0,60)});
-  if(mobileErrorBreadcrumbs.length>20)mobileErrorBreadcrumbs.shift();
+function recordMobileDiagnosticStep(path,method){
+  const safePath=String(path||'').split('?')[0]
+    .replace(/\/[0-9a-f-]{8,}(?=\/|$)/gi,'/:id')
+    .replace(/\/\d+(?=\/|$)/g,'/:id')
+    .slice(0,100);
+  if(safePath==='/health')return;
+  const verb=String(method||'GET').toUpperCase();
+  const action=verb==='GET'?'عرض':verb==='POST'?'إضافة/تنفيذ':verb==='DELETE'?'حذف':'تعديل';
+  const section=safePath.split('/').filter(Boolean)[0]||'النظام';
+  const labels={
+    sales:'الفواتير والمبيعات',products:'السلع',customers:'العملاء والديون',
+    expenses:'المصاريف',inventory:'المخزون',suppliers:'الموردون',
+    returns:'المرتجعات',auth:'المصادقة',catalog:'التصنيفات والوحدات',
+    reports:'التقارير',users:'المستخدمون والصلاحيات'
+  };
+  mobileDiagnosticSteps.push({
+    at:new Date().toISOString(),
+    kind:'step',
+    target:(action+' '+(labels[section]||safePath)).slice(0,80),
+    screen:String(document.querySelector('[data-screen].active')?.id||document.querySelector('section:not([hidden])[id]')?.id||'').slice(0,60)
+  });
+  while(mobileDiagnosticSteps.length>4)mobileDiagnosticSteps.shift();
 }
-window.addEventListener('click',event=>{
-  const el=event.target?.closest?.('button,[role="button"]');
-  if(!el)return;
-  recordMobileBreadcrumb('click',el.id||el.getAttribute('data-action')||el.tagName.toLowerCase());
-},true);
 function enqueueMobileErrorReport(payload){
   const rows=readMobileErrorQueue(),now=Date.now(),fingerprint=mobileErrorFingerprint(payload);
   const existing=rows.find(row=>row.fingerprint===fingerprint&&now-Number(row.lastAt||row.createdAt||0)<MOBILE_ERROR_DEDUPE_MS);
@@ -108,7 +122,7 @@ function reportMobileError(type,error,context={}){
         severity:String(context.severity||'error').slice(0,16),
         screen:String(document.querySelector('section:not([hidden])[id]')?.id||'').slice(0,60)
       },
-      breadcrumbs:mobileErrorBreadcrumbs.slice(-15)
+      breadcrumbs:mobileDiagnosticSteps.filter(item=>Date.now()-Date.parse(item.at)<=10*60*1000).slice(-4)
     };
     enqueueMobileErrorReport(payload);
     if(type==='window_error'||type==='unhandled_rejection'){
@@ -1276,6 +1290,7 @@ async function api(path,options={}){
   if(DEMO_MODE)throw new Error('المعاينة التجريبية لا تتصل بأي خادم ولا تنفذ عمليات حقيقية.');
   const {preserveConnection=false,timeoutMs=20000,_retried=false}=options;
   const requestOptions={...options};delete requestOptions.preserveConnection;delete requestOptions.timeoutMs;delete requestOptions._retried;
+  recordMobileDiagnosticStep(path,requestOptions.method||'GET');
   const mode=connectionMode();
   let candidates=[];
   const cloud=configuredCloudApi();
