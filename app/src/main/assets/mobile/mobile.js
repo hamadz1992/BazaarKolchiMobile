@@ -28,7 +28,7 @@ const MOBILE_ERROR_QUEUE_LIMIT=40;
 const MOBILE_ERROR_DEDUPE_MS=60*60*1000;
 let mobileErrorFlushBusy=false;
 let mobileErrorRetryTimer=null;
-const mobileErrorBreadcrumbs=[];
+const mobileDiagnosticSteps=[];
 function sanitizeDiagnosticText(value,max=1800){
   return String(value??'')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,' ')
@@ -66,13 +66,13 @@ function recordMobileDiagnosticStep(path,method){
     returns:'المرتجعات',auth:'المصادقة',catalog:'التصنيفات والوحدات',
     reports:'التقارير',users:'المستخدمون والصلاحيات'
   };
-  mobileErrorBreadcrumbs.push({
+  mobileDiagnosticSteps.push({
     at:new Date().toISOString(),
     kind:'step',
     target:(action+' '+(labels[section]||safePath)).slice(0,80),
     screen:String(document.querySelector('[data-screen].active')?.id||document.querySelector('section:not([hidden])[id]')?.id||'').slice(0,60)
   });
-  while(mobileErrorBreadcrumbs.length>4)mobileErrorBreadcrumbs.shift();
+  while(mobileDiagnosticSteps.length>4)mobileDiagnosticSteps.shift();
 }
 function enqueueMobileErrorReport(payload){
   const rows=readMobileErrorQueue(),now=Date.now(),fingerprint=mobileErrorFingerprint(payload);
@@ -122,7 +122,7 @@ function reportMobileError(type,error,context={}){
         severity:String(context.severity||'error').slice(0,16),
         screen:String(document.querySelector('section:not([hidden])[id]')?.id||'').slice(0,60)
       },
-      breadcrumbs:mobileErrorBreadcrumbs.filter(item=>Date.now()-Date.parse(item.at)<=10*60*1000).slice(-4)
+      breadcrumbs:mobileDiagnosticSteps.filter(item=>Date.now()-Date.parse(item.at)<=10*60*1000).slice(-4)
     };
     enqueueMobileErrorReport(payload);
     if(type==='window_error'||type==='unhandled_rejection'){
